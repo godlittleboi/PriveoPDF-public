@@ -29,7 +29,7 @@ Open the downloaded `.deb` with your package manager, follow the prompts, then l
 
 ## Inside the new editor
 
-**Source preview** · The screenshots below show the development version. The stable 0.1.0 download predates this interface and the new editor. [Try the source version on Linux](docs/INSTALL_DEV.md).
+**New in 0.2.0** · Find any of the 28 tools from the home screen and edit text directly on the page. Upgrading from 0.1.0? [Open the latest release](https://github.com/godlittleboi/PriveoPDF-public/releases/latest) and install the new `.deb` over your current version.
 
 1. Drop in a PDF and choose **Annotate PDF**. Click where you want to type.
 2. Select a word to change its font or colour. Paste an image or a range of spreadsheet cells with **Ctrl+V**. Fit the table to the page, then select a row or column to format it.
@@ -70,7 +70,7 @@ The new home screen brings together **28 tools** in English, French and Spanish.
 
 ## What’s next
 
-Correct a name throughout a contract, fill a set of forms from Excel or split a scan at blank pages. These are proposals for future versions. Other priorities include keeping images alongside editable text in Office exports and making all 28 development tools easier to use with a keyboard.
+Correct a name throughout a contract, fill a set of forms from Excel or split a scan at blank pages. These are proposals for future versions. Other priorities include keeping images alongside editable text in Office exports and making all 28 tools easier to use with a keyboard.
 
 [Explore the 35 proposals](docs/wiki/en/addons/index.md) · [Français](docs/wiki/addons/index.md) · [Español](docs/wiki/es/addons/index.md)
 
