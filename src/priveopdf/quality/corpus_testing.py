@@ -33,18 +33,24 @@ try:
 except ImportError:  # pragma: no cover - resource is POSIX-only.
     resource = None
 
+from priveopdf.domain.edits import Mark
+from priveopdf.domain.forms import MAX_FIELDS, FormField
 from priveopdf.domain.jobs import (
     OCR_CPU_SECONDS,
     OCR_TIMEOUT_SECONDS,
     PASSWORD_OPERATIONS,
+    ConversionFormat,
+    ConversionOptions,
     JobRequest,
     JobResult,
     OperationType,
 )
 from priveopdf.engine.pdf_structural import run_structural_job
+from priveopdf.quality.form_oracle import validate_form_output
 from priveopdf.quality.pdf_oracles import (
     OracleStatus,
     StructuralOracleResult,
+    validate_conversion_outputs,
     validate_ocr_output,
     validate_photocopy_output,
     validate_redaction_output,
@@ -78,10 +84,17 @@ OCR_DOCUMENTED_REFUSALS = frozenset({"ocr_limit", "ocr_unsupported", "ocr_signed
 # Refusals documented for the strict tools, which never repair a damaged input
 # silently. The versioned gate decides on which corpus origins each one is expected.
 DOCUMENTED_TOOL_REFUSALS = {
+    "convert_pdf": frozenset(
+        {"invalid_pdf", "conversion_limit", "conversion_signed_pdf", "conversion_unsupported"}
+    ),
     "compress": frozenset({"invalid_pdf", "compression_integrity"}),
     "protect": frozenset({"invalid_pdf", "password_integrity"}),
     "unlock_pdf": frozenset({"invalid_pdf", "password_integrity"}),
+    "pdf_forms": frozenset({"invalid_pdf", "share_signed", "form_unsupported"}),
     "share_check": frozenset({"invalid_pdf", "photocopy_unsupported", "photocopy_limit"}),
+    "edit_pdf": frozenset(
+        {"invalid_pdf", "share_signed", "watermark_unsupported", "watermark_limit"}
+    ),
     "redact_pdf": frozenset(
         {"invalid_pdf", "photocopy_unsupported", "photocopy_limit", "redaction_area_invalid"}
     ),
@@ -107,9 +120,12 @@ STRUCTURAL_TOOL_ORDER = (
     "ocr_pdf",
     "protect",
     "unlock_pdf",
+    "pdf_forms",
     "share_check",
+    "edit_pdf",
     "redact_pdf",
     "watermark",
+    "convert_pdf",
 )
 SOURCE_BUCKETS = (
     "manual_safe",
@@ -314,12 +330,14 @@ class ToolCase:
 
 
 def available_operation_tool_ids() -> frozenset[str]:
+    """Every operation accepting PDF input. Creation has its own image/text fixtures."""
     return frozenset(
         spec.key
         for spec in TOOL_SPECS
         if spec.status == "available"
         and spec.view_kind == "operation"
         and spec.operation is not None
+        and spec.input_kind in {"pdf_single", "pdf_multiple"}
     )
 
 
@@ -563,13 +581,11 @@ def discover_testable_tools(options: CorpusRunOptions) -> ToolSelection:
     if requested_unknown:
         raise ValueError(f"Unknown tool(s): {', '.join(requested_unknown)}")
 
+    pdf_operations = available_operation_tool_ids()
     available_operation_specs = [
         spec
         for spec in TOOL_SPECS
-        if spec.status == "available"
-        and spec.view_kind == "operation"
-        and spec.operation is not None
-        and (not requested or spec.key in requested)
+        if spec.key in pdf_operations and (not requested or spec.key in requested)
     ]
     available_operation_specs.sort(key=lambda spec: _tool_order_index(spec.key))
 
@@ -581,7 +597,7 @@ def discover_testable_tools(options: CorpusRunOptions) -> ToolSelection:
         spec.key
         for spec in TOOL_SPECS
         if spec.status == "available"
-        and spec.view_kind != "operation"
+        and spec.key not in pdf_operations
         and spec.key != "view"
         and (not requested or spec.key in requested)
     ]
@@ -1004,6 +1020,28 @@ def _run_password_case(
         return result, True, oracle
 
 
+def _form_case_options(path: Path) -> dict[str, Any]:
+    """Keep transient field values out of ToolCase and all persisted reports."""
+    current = path.stat(follow_symlinks=False)
+    identity = (
+        current.st_dev,
+        current.st_ino,
+        current.st_size,
+        current.st_mtime_ns,
+        current.st_ctime_ns,
+    )
+    report = ProcessSupervisor().inspect_forms(path)
+    if report.error == "unavailable":
+        raise RuntimeError("form inspection failed")
+    names = {item.name for item in report.fields}
+    name = next(f"Corpus_{i}" for i in range(MAX_FIELDS + 1) if f"Corpus_{i}" not in names)
+    marker = FormField(name, "text", (0, 10, 10, 50, 20), "F42")
+    # Unsupported, signed and already full forms still go through the actual
+    # export worker. Its strict source checks must reject the incomplete plan.
+    existing = report.fields if len(report.fields) < MAX_FIELDS else ()
+    return {"fields": (*existing, marker), "source_identity": identity}
+
+
 def _run_tool_case(
     case: ToolCase,
     candidate: PdfCandidate,
@@ -1028,11 +1066,14 @@ def _run_tool_case(
                     options,
                 )
             else:
+                job_options = case.options
+                if case.operation is OperationType.FILL_FORM:
+                    job_options = case.options | _form_case_options(candidate.path)
                 job = JobRequest(
                     operation=case.operation,
                     input_files=case.input_files,
                     output_dir=case.output_dir,
-                    options=case.options,
+                    options=job_options,
                     naming_strategy="explicit",
                     job_id=str(uuid.uuid4()),
                 )
@@ -1043,11 +1084,14 @@ def _run_tool_case(
                     if case.operation
                     in {
                         OperationType.COMPRESS_PDF,
+                        OperationType.FILL_FORM,
                         OperationType.REMOVE_METADATA,
                         OperationType.PHOTOCOPY_PDF,
                         OperationType.OCR_PDF,
+                        OperationType.EDIT_PDF,
                         OperationType.REDACT_PDF,
                         OperationType.WATERMARK_PDF,
+                        OperationType.CONVERT_PDF,
                     }
                     else run_structural_job(job)
                 )
@@ -1062,7 +1106,11 @@ def _run_tool_case(
     expected_outputs = case.output_paths_expected or tuple(_observed_outputs(case))
     output_exists = bool(expected_outputs) and all(path.exists() for path in expected_outputs)
     output_sizes = tuple(path.stat().st_size if path.exists() else 0 for path in expected_outputs)
-    output_openable = _outputs_openable(expected_outputs) if output_exists else False
+    output_openable = (
+        _outputs_openable(expected_outputs, conversion=case.operation is OperationType.CONVERT_PDF)
+        if output_exists
+        else False
+    )
     if case.operation in PASSWORD_OPERATIONS:
         output_openable = output_exists and password_output_openable
     source_unchanged = before.exists and after.exists and before.sha256 == after.sha256
@@ -1082,7 +1130,23 @@ def _run_tool_case(
         and not source_overwritten
     ):
         with best_effort_timeout(options.timeout_sec):
-            if case.operation is OperationType.PHOTOCOPY_PDF:
+            if case.operation is OperationType.CONVERT_PDF:
+                oracle = validate_conversion_outputs(
+                    candidate.path,
+                    expected_outputs,
+                    str(case.options["output_format"]),
+                    tuple(case.options["page_numbers"]),
+                    int(case.options["dpi"]),
+                    render_visual=options.transform_visual_oracle,
+                )
+            elif case.operation is OperationType.FILL_FORM:
+                oracle = validate_form_output(
+                    candidate.path,
+                    expected_outputs[0],
+                    job_options["fields"][-1],
+                    render_visual=options.transform_visual_oracle,
+                )
+            elif case.operation is OperationType.PHOTOCOPY_PDF:
                 oracle = validate_photocopy_output(candidate.path, expected_outputs[0])
             elif case.operation is OperationType.REDACT_PDF:
                 oracle = validate_redaction_output(
@@ -1133,6 +1197,15 @@ def _run_tool_case(
         ):
             status = CorpusTestStatus.OK
             triage = "no reduction; no file created"
+        elif (
+            case.operation is OperationType.CONVERT_PDF
+            and case.options["output_format"] == "txt"
+            and technical_detail == "conversion_no_text"
+            and not job_result.output_files
+            and not any(path.exists() for path in expected_outputs)
+        ):
+            status = CorpusTestStatus.OK
+            triage = "no selectable text; no file created"
         elif (
             case.operation is OperationType.OCR_PDF
             and technical_detail in OCR_NOTHING_TO_DO
@@ -1286,6 +1359,33 @@ def _build_cases_for_tool(
     page_count = classification.page_count or 0
     output_base = f"{index:05d}_{candidate.short_hash}_{spec.key}"
 
+    if spec.key == "convert_pdf":
+        pages = (page_count, 1) if page_count > 1 else (1,)
+        cases = []
+        formats: tuple[ConversionFormat, ...] = ("jpg", "png", "txt")
+        for output_format in formats:
+            conversion = ConversionOptions(
+                output_format=output_format,
+                page_numbers=pages,
+                dpi=72,
+                output_path=outputs_dir / f"{output_base}.txt" if output_format == "txt" else None,
+                base_name=output_base,
+            )
+            cases.append(
+                ToolCase(
+                    spec.key,
+                    spec.operation,
+                    (candidate.path,),
+                    outputs_dir,
+                    conversion.as_dict(),
+                    tuple(outputs_dir / name for name in conversion.output_names),
+                    spec.key,
+                    "last then first source page; independent format/content oracle",
+                    f"convert-{output_format}-selected-pages",
+                )
+            )
+        return tuple(cases)
+
     if spec.key in {"protect", "unlock_pdf"}:
         return (
             _single_output_case(
@@ -1299,6 +1399,18 @@ def _build_cases_for_tool(
             ),
         )
 
+    if spec.key == "pdf_forms":
+        return (
+            _single_output_case(
+                spec,
+                candidate,
+                outputs_dir,
+                f"{output_base}.pdf",
+                {},
+                "inspect existing fields and add one visible text field on page 1",
+                "forms-add-text-first-page",
+            ),
+        )
     if spec.key == "share_check":
         metadata_case = _single_output_case(
             spec,
@@ -1322,6 +1434,18 @@ def _build_cases_for_tool(
                 spec.key,
                 "pixels only; complete object and independent source-render oracle",
                 "share-photocopy-whole-document",
+            ),
+        )
+    if spec.key == "edit_pdf":
+        return (
+            _single_output_case(
+                spec,
+                candidate,
+                outputs_dir,
+                f"{output_base}.pdf",
+                {"marks": (Mark(0, "box", ((12, 12), (58, 28)), "red", 4),)},
+                "red frame on first page, existing annotations and content preserved",
+                "edit-red-box-first-page",
             ),
         )
     if spec.key == "redact_pdf":
@@ -2048,11 +2172,19 @@ def _technical_detail_is_expected(technical_detail: str) -> bool:
     return detail in EXPECTED_TECHNICAL_DETAILS
 
 
-def _outputs_openable(paths: tuple[Path, ...]) -> bool:
+def _outputs_openable(paths: tuple[Path, ...], *, conversion: bool = False) -> bool:
     try:
         for path in paths:
-            with pikepdf.open(path) as pdf:
-                len(pdf.pages)
+            if conversion and path.suffix == ".txt":
+                path.read_text(encoding="utf-8", errors="strict")
+            elif conversion and path.suffix in {".jpg", ".png"}:
+                from PIL import Image
+
+                with Image.open(path) as image:
+                    image.verify()
+            else:
+                with pikepdf.open(path) as pdf:
+                    len(pdf.pages)
     except Exception:
         return False
     return True

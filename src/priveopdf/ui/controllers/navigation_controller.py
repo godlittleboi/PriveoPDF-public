@@ -60,7 +60,10 @@ class NavigationController:
             tool_page.set_tool_launch_context(self._active_tool_launch_context)
         self._stack.setCurrentWidget(page)
         self._sidebar.set_active(key)
-        self._top_bar.set_title(self._page_title(key), uppercase=key != "document")
+        self._top_bar.set_annotate_visible(key in {"dashboard", "document"})
+        self._top_bar.set_title(
+            self._page_title(key), uppercase=key not in {"document", "dashboard"}
+        )
         fade_in(page, reduce_motion=self._reduce_motion())
         return True
 
@@ -73,5 +76,6 @@ class NavigationController:
 
     def refresh_title(self) -> None:
         key = self.current_key()
-        # A file name keeps its original case; screen and tool titles are capitals.
-        self._top_bar.set_title(self._page_title(key), uppercase=key != "document")
+        self._top_bar.set_title(
+            self._page_title(key), uppercase=key not in {"document", "dashboard"}
+        )

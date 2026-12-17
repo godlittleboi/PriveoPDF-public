@@ -10,7 +10,12 @@ from __future__ import annotations
 
 import math
 
-from priveopdf.domain.jobs import WATERMARK_LAYOUTS, WATERMARK_STRENGTHS, validate_watermark_text
+from priveopdf.domain.jobs import (
+    NUMBER_POSITIONS,
+    WATERMARK_LAYOUTS,
+    WATERMARK_STRENGTHS,
+    validate_watermark_text,
+)
 
 # Opacity of the text (PDF constant alpha), per strength.
 OPACITIES = dict(zip(WATERMARK_STRENGTHS, (0.15, 0.3, 0.5), strict=True))
@@ -49,8 +54,19 @@ def text_width(text: str, size: float = 1.0) -> float:
     return sum(_WIDTHS[code - 32] for code in encode_text(text)) * size / 1000
 
 
+def page_label(index: int, count: int, first_number: int, show_total: bool) -> str:
+    """Use the last printed number as the denominator, including the start offset."""
+    number = first_number + index
+    return f"{number}/{first_number + count - 1}" if show_total else str(number)
+
+
 def placements(
-    text: str, layout: str, box: tuple[float, float, float, float], rotation: int = 0
+    text: str,
+    layout: str,
+    box: tuple[float, float, float, float],
+    rotation: int = 0,
+    *,
+    position: str = NUMBER_POSITIONS[0],
 ) -> tuple[float, float, tuple[tuple[float, float], ...]]:
     """Font size, text angle (degrees, counter-clockwise, y up) and the origins
     of every copy of the text, in the coordinates of `box` (x0, y0, x1, y1).
@@ -64,7 +80,13 @@ def placements(
     unit_width = text_width(text)
     diagonal = math.hypot(width, height)
     shown_w, shown_h = (height, width) if rotation in (90, 270) else (width, height)
-    if layout == "diagonal":
+    margin = min(24.0, 0.08 * min(width, height))
+    if layout == "numbers":
+        size = min(12.0, margin, (shown_w - 2 * margin) / unit_width)
+        if size < 4 or position not in NUMBER_POSITIONS:
+            raise ValueError("page number does not fit")
+        angle = 0.0
+    elif layout == "diagonal":
         size = min(0.8 * diagonal / unit_width, 0.16 * min(width, height))
         angle = math.degrees(math.atan2(shown_h, shown_w))
     else:
@@ -82,6 +104,15 @@ def placements(
         # `along` runs with the baseline, `across` perpendicular to it.
         return (cx + along * cos - across * sin, cy + along * sin + across * cos)
 
+    if layout == "numbers":
+        edge, align = position.split("_")
+        x = {
+            "left": margin - shown_w / 2,
+            "center": -line / 2,
+            "right": shown_w / 2 - margin - line,
+        }[align]
+        y = shown_h / 2 - margin if edge == "top" else margin - shown_h / 2
+        return size, angle, (origin(x, y - size * 0.35),)
     if layout == "diagonal":
         return size, angle, (origin(-line / 2, -size * 0.35),)
     radius = diagonal / 2 + line

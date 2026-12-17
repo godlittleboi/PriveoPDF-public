@@ -10,13 +10,14 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QLabel,
     QSizePolicy,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
 from priveopdf.app.settings import AppSettings
 from priveopdf.domain.document_context import ToolLaunchContext
-from priveopdf.domain.jobs import JobRequest, JobResult, OperationType
+from priveopdf.domain.jobs import MAX_CROP_MARGIN, CropMargins, JobRequest, JobResult, OperationType
 from priveopdf.ui.components import (
     GhostButton,
     OutputTargetField,
@@ -36,7 +37,7 @@ from priveopdf.ui.components import (
 from priveopdf.ui.components.tool_flow import page_count_text
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
-from priveopdf.ui.tool_pages.viewer_tool_page import RenderedSourceMixin
+from priveopdf.ui.tool_pages.viewer_tool_page import RenderedSourceMixin, _identity
 from priveopdf.ui.tool_specs import TOOL_SPECS_BY_KEY
 from priveopdf.workers.job_runner import QtJobRunner
 from priveopdf.workers.render_client import RemotePageRenderer as QPdfPageRenderer
@@ -71,6 +72,8 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self._preview_requests: dict[int, int] = {}
         self._preview_rotation_enabled = False
         self._last_valid_angle = 0
+        self._loaded_identity: tuple[int, ...] = ()
+        self._crop_preview: QImage | None = None
 
         self._document = QPdfDocument(self)
         self._document.loaded.connect(self._document_loaded)
@@ -113,6 +116,37 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self._thumbnail_grid.active_page_changed.connect(self._active_page_changed)
         self._thumbnail_grid.setVisible(False)
 
+        self._mode_label = QLabel()
+        self._mode_label.setObjectName("SectionTitle")
+        self._mode = QComboBox()
+        self._mode_label.setBuddy(self._mode)
+        self._mode.addItem("", "rotate")
+        self._mode.addItem("", "crop")
+        self._mode.currentIndexChanged.connect(self._mode_changed)
+        self._crop_controls = QWidget()
+        crop_grid = QGridLayout(self._crop_controls)
+        crop_grid.setContentsMargins(0, 0, 0, 0)
+        crop_grid.setSpacing(SPACING["sm"])
+        self._margins: dict[str, QSpinBox] = {}
+        self._margin_labels: dict[str, QLabel] = {}
+        for index, edge in enumerate(("left", "right", "top", "bottom")):
+            label = QLabel()
+            field = QSpinBox()
+            field.setRange(0, MAX_CROP_MARGIN)
+            field.setSuffix(" %")
+            field.valueChanged.connect(self._margins_changed)
+            label.setBuddy(field)
+            self._margins[edge] = field
+            self._margin_labels[edge] = label
+            row, col = divmod(index, 2)
+            crop_grid.addWidget(label, row, col * 2)
+            crop_grid.addWidget(field, row, col * 2 + 1)
+        self._crop_warning = QLabel()
+        self._crop_warning.setObjectName("WarningText")
+        self._crop_warning.setWordWrap(True)
+        crop_grid.addWidget(self._crop_warning, 2, 0, 1, 4)
+        self._crop_controls.hide()
+
         self._rotate_left_button = SecondaryButton()
         self._rotate_left_button.clicked.connect(self._rotate_left)
         self._rotate_right_button = SecondaryButton()
@@ -129,7 +163,9 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self._target_combo = QComboBox()
         self._target_combo.currentIndexChanged.connect(self._rotation_options_changed)
 
-        self._output = OutputTargetField("file", locale)
+        self._output = OutputTargetField(
+            "file", locale, neutral_names=self._settings.neutral_output_names()
+        )
         self._output.changed.connect(self._output_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key(self._spec.action_button_key)
@@ -153,12 +189,15 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         settings_layout.setHorizontalSpacing(SPACING["md"])
         settings_layout.setVerticalSpacing(SPACING["sm"])
         settings_layout.setColumnStretch(1, 1)
-        settings_layout.addWidget(self._angle_label, 0, 0)
-        settings_layout.addWidget(self._angle_value, 0, 1)
-        settings_layout.addWidget(self._rotate_left_button, 1, 0, 1, 2)
-        settings_layout.addWidget(self._rotate_right_button, 2, 0, 1, 2)
-        settings_layout.addWidget(self._target_label, 3, 0)
-        settings_layout.addWidget(self._target_combo, 3, 1)
+        settings_layout.addWidget(self._mode_label, 0, 0)
+        settings_layout.addWidget(self._mode, 0, 1)
+        settings_layout.addWidget(self._angle_label, 1, 0)
+        settings_layout.addWidget(self._angle_value, 1, 1)
+        settings_layout.addWidget(self._rotate_left_button, 2, 0, 1, 2)
+        settings_layout.addWidget(self._rotate_right_button, 3, 0, 1, 2)
+        settings_layout.addWidget(self._crop_controls, 1, 0, 3, 2)
+        settings_layout.addWidget(self._target_label, 4, 0)
+        settings_layout.addWidget(self._target_combo, 4, 1)
 
         self._output_panel = SurfacePanel(role="primary")
         form_layout = QVBoxLayout(self._output_panel)
@@ -199,6 +238,12 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self._rotate_right_button.setText(tr("button.rotate_right", locale))
         self._rotate_left_button.setAccessibleName(tr("rotation.accessible.left", locale))
         self._rotate_right_button.setAccessibleName(tr("rotation.accessible.right", locale))
+        self._mode_label.setText(tr("rotation.mode.label", locale))
+        self._mode.setItemText(0, tr("rotation.mode.rotate", locale))
+        self._mode.setItemText(1, tr("rotation.mode.crop", locale))
+        for edge, label in self._margin_labels.items():
+            label.setText(tr(f"rotation.margin.{edge}", locale))
+        self._crop_warning.setText(tr("rotation.crop_warning", locale))
         self._angle_label.setText(tr("label.rotation_angle_short", locale))
         self._angle_value.setAccessibleName(tr("label.rotation_angle", locale))
         self._target_label.setText(tr("label.rotation_target_short", locale))
@@ -225,10 +270,11 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
 
     def load_document(self, path: Path) -> None:
         self._input_path = path
+        self._loaded_identity = _identity(path)
         self._page_count = None
         self._active_page = 1
         self._selected_pages = ()
-        self._set_angle(0, preview_enabled=False)
+        self._reset_page_options()
         self._preview_generation += 1
         self._renderer.cancel_pending()
         self._preview_requests.clear()
@@ -282,10 +328,11 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
 
     def _clear_document(self) -> None:
         self._input_path = None
+        self._loaded_identity = ()
         self._page_count = None
         self._active_page = 1
         self._selected_pages = ()
-        self._set_angle(0, preview_enabled=False)
+        self._reset_page_options()
         self._preview_generation += 1
         self._renderer.cancel_pending()
         self._preview_requests.clear()
@@ -299,6 +346,41 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self._load_error = ""
         self._action_bar.clear_result()
         self._output.clear()
+        self._update_action_state()
+
+    def _reset_page_options(self) -> None:
+        self._crop_preview = None
+        for field in self._margins.values():
+            field.setValue(0)
+        self._set_angle(0, preview_enabled=False)
+
+    def _cropping(self) -> bool:
+        return self._mode.currentData() == "crop"
+
+    def _mode_changed(self) -> None:
+        crop = self._cropping()
+        for widget in (
+            self._angle_label,
+            self._angle_value,
+            self._rotate_left_button,
+            self._rotate_right_button,
+        ):
+            widget.setVisible(not crop)
+        self._crop_controls.setVisible(crop)
+        self._action_bar.set_action_text_key(
+            "button.crop" if crop else self._spec.action_button_key
+        )
+        self._propose_output()
+        self._rotation_options_changed()
+
+    def _crop_margins(self) -> CropMargins:
+        m = self._margins
+        return (m["left"].value(), m["top"].value(), m["right"].value(), m["bottom"].value())
+
+    def _margins_changed(self) -> None:
+        self._action_bar.clear_result()
+        if self._crop_preview is not None:
+            self._show_preview(self._crop_preview)
         self._update_action_state()
 
     def _rotate_right(self) -> None:
@@ -337,7 +419,11 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         source = self._input_path
         if source is not None:
             directory = proposed_output_directory(source, self._settings)
-            self._output.propose(directory, source.stem, output_suffix("rotate", self._locale))
+            self._output.propose(
+                directory,
+                source.stem,
+                output_suffix("crop" if self._cropping() else "rotate", self._locale),
+            )
 
     def _output_changed(self) -> None:
         self._action_bar.clear_result()
@@ -364,19 +450,24 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         output_path = self._output.path()
         if output_path is None:
             raise ValueError(tr("rotation.error.no_output", self._locale))
-        angle = self._angle()
-        if angle is None:
-            raise ValueError(tr("rotation.error.invalid_angle", self._locale))
-        if angle == 0:
-            raise ValueError(tr("rotation.required.angle", self._locale))
+        blocker = self._settings_blocker()
+        if blocker:
+            raise ValueError(blocker)
         pages = self._target_pages()
         if not pages:
             raise ValueError(tr("rotation.error.no_pages", self._locale))
+        options: dict[str, object] = {
+            "page_numbers": pages,
+            "output_path": output_path,
+            "angle": 0 if self._cropping() else self._angle(),
+        }
+        if self._cropping():
+            options.update(crop_margins=self._crop_margins(), source_identity=self._loaded_identity)
         return JobRequest(
             operation=OperationType.ROTATE_PAGES,
             input_files=(self._input_path,),
             output_dir=output_path.parent,
-            options={"page_numbers": pages, "output_path": output_path, "angle": angle},
+            options=options,
             naming_strategy="explicit",
             job_id=str(uuid.uuid4()),
         )
@@ -392,6 +483,7 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self.job_completed.emit(result)
 
     def _render_preview(self) -> None:
+        self._crop_preview = None
         if (
             self._input_path is None
             or self._page_count is None
@@ -439,10 +531,34 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         if image.isNull():
             self._preview_label.setText(tr("rotation.preview_unavailable", self._locale))
             return
-        self._preview_label.setPixmap(QPixmap.fromImage(_compose_on_paper(image)))
+        if self._cropping():
+            self._crop_preview = image
+        self._show_preview(image)
+
+    def _show_preview(self, image: QImage) -> None:
+        if self._cropping() and self._active_page in self._target_pages():
+            left, top, right, bottom = self._crop_margins()
+            w, h = image.width(), image.height()
+            image = image.copy(
+                w * left // 100,
+                h * top // 100,
+                max(1, round(w * (100 - left - right) / 100)),
+                max(1, round(h * (100 - top - bottom) / 100)),
+            )
+        pixmap = QPixmap.fromImage(_compose_on_paper(image))
+        bounds = self._preview_label.size()
+        if self._cropping() and (
+            pixmap.width() > bounds.width() or pixmap.height() > bounds.height()
+        ):
+            pixmap = pixmap.scaled(
+                bounds,
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        self._preview_label.setPixmap(pixmap)
 
     def _preview_angle_for_active_page(self) -> int | None:
-        if not self._preview_rotation_enabled:
+        if self._cropping() or not self._preview_rotation_enabled:
             return None
         angle = self._angle()
         if angle is None:
@@ -483,6 +599,26 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
             self._input_panel.set_loaded(True)
         self._update_action_state()
 
+    def _settings_blocker(self) -> str:
+        if self._cropping():
+            if self._source_check.has_signature():
+                return tr("rotate.error.crop_signed", self._locale)
+            if (
+                not self._loaded_identity
+                or self._input_path is None
+                or _identity(self._input_path) != self._loaded_identity
+            ):
+                return tr("rotate.error.input_path_error", self._locale)
+            if not any(self._crop_margins()):
+                return tr("rotation.required.margin", self._locale)
+            return ""
+        if self._angle() is None:
+            return tr("rotation.error.invalid_angle", self._locale)
+        if self._angle() == 0:
+            # 0° would only copy the document (B18).
+            return tr("rotation.required.angle", self._locale)
+        return ""
+
     def _blocker(self) -> str:
         if self._input_path is None:
             return tr("tool.required.source", self._locale)
@@ -493,11 +629,9 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
             return tr("tool.required.valid_source", self._locale)
         if self._page_count is None:
             return tr("viewer.loading", self._locale)
-        if self._angle() is None:
-            return tr("rotation.error.invalid_angle", self._locale)
-        if self._angle() == 0:
-            # 0° would only copy the document (B18).
-            return tr("rotation.required.angle", self._locale)
+        blocker = self._settings_blocker()
+        if blocker:
+            return blocker
         if not self._target_pages():
             return tr("rotation.error.no_pages", self._locale)
         if self._output.path() is None:

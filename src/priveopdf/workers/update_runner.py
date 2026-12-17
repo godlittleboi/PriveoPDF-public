@@ -4,10 +4,21 @@ import os
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
 
+from priveopdf.app import update_checker
 from priveopdf.app.network_broker import request_update_check
 from priveopdf.app.source_update import check_source_update, source_checkout_available
 from priveopdf.app.update_checker import check_for_updates
 from priveopdf.workers.thread_shutdown import shutdown_runner_thread
+
+
+def package_download_available(manifest_url: str) -> bool:
+    """Only the sandboxed app can request a package from the fixed signed channel."""
+    return (
+        os.environ.get("PRIVEOPDF_DOCUMENT_SANDBOX") == "1"
+        and bool(manifest_url)
+        and manifest_url == update_checker.DEFAULT_MANIFEST_URL
+        and update_checker.package_channel_ready()
+    )
 
 
 class UpdateCheckWorker(QObject):
@@ -18,20 +29,26 @@ class UpdateCheckWorker(QObject):
         manifest_url: str = "",
         *,
         allow_source_checkout: bool = False,
+        prepare_package: bool = False,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._manifest_url = manifest_url
         self._allow_source_checkout = allow_source_checkout
+        self._prepare_package = prepare_package
 
     @Slot()
     def run(self) -> None:
         if os.environ.get("PRIVEOPDF_DOCUMENT_SANDBOX") == "1":
-            self.finished.emit(
-                request_update_check(
-                    allow_source_checkout=self._allow_source_checkout,
-                )
-            )
+            if (
+                self._prepare_package is True
+                and not self._allow_source_checkout
+                and package_download_available(self._manifest_url)
+            ):
+                result = request_update_check(allow_source_checkout=False, prepare_package=True)
+            else:
+                result = request_update_check(allow_source_checkout=self._allow_source_checkout)
+            self.finished.emit(result)
             return
         if self._allow_source_checkout and source_checkout_available():
             self.finished.emit(check_source_update())
@@ -63,7 +80,7 @@ class QtUpdateCheckRunner(QObject):
             raise RuntimeError("an update check is already running")
         self._source_checkout_authorized_once = True
 
-    def start(self, manifest_url: str = "") -> None:
+    def start(self, manifest_url: str = "", *, prepare_package: bool = False) -> None:
         if self.is_running():
             raise RuntimeError("an update check is already running")
 
@@ -74,6 +91,7 @@ class QtUpdateCheckRunner(QObject):
         self._worker = UpdateCheckWorker(
             manifest_url,
             allow_source_checkout=allow_source_checkout,
+            prepare_package=prepare_package,
         )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)

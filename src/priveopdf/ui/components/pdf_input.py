@@ -110,6 +110,10 @@ class PdfInputPanel(QWidget):
             tr("pdf_input.add_pdf" if self._multiple else "pdf_input.change_pdf", locale)
         )
 
+    def browse(self) -> None:
+        if self.isEnabled():
+            self._browse_directly()
+
     def accept_paths(self, paths: list[Path]) -> None:
         """PDFs dropped anywhere on the window are routed here (UX contract, rule 2)."""
 

@@ -22,7 +22,7 @@ Le bundle de sources Qt réel doit avoir été construit et vérifié depuis
 ```bash
 uv run python tools/build_official_binary_bundle.py \
   --payload-dir /staging/priveopdf-linux-x86_64 \
-  --third-party-sources /sortie/PriveoPDF-third-party-sources-qt-6.11.3.zip \
+  --third-party-sources /sortie/PriveoPDF-third-party-sources-qt-6.12.1.zip \
   --output-dir /sortie-officielle \
   --version <version-qualifiee> \
   --platform linux-x86_64 \

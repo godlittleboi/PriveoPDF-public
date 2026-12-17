@@ -1,7 +1,13 @@
 from __future__ import annotations
 
+from priveopdf.domain.edits import INKS
 from priveopdf.ui.theme.tokens import (
     BORDER_WIDTH_PIXEL,
+    CATALOG_ACTION,
+    CATALOG_DARK_INK,
+    CATALOG_HOVER,
+    CATALOG_LIGHT_INK,
+    CATALOG_ON_ACTION,
     FONT_FAMILY,
     FONT_MONO,
     RADIUS,
@@ -11,9 +17,20 @@ from priveopdf.ui.theme.tokens import (
 )
 
 
+def _tint(surface: str, ink: str, amount: float) -> str:
+    values = (
+        round(int(surface[i : i + 2], 16) * (1 - amount) + int(ink[i : i + 2], 16) * amount)
+        for i in (1, 3, 5)
+    )
+    return "#" + "".join(f"{n:02x}" for n in values)
+
+
 def build_stylesheet(tokens: ThemeTokens) -> str:
     is_pixel = tokens.visual_style == "pixel"
+    desk_tint = 0.08 if tokens.brightness == "light" else 0.05
     accent = tokens.color_border_active
+    catalog_ink = CATALOG_LIGHT_INK if tokens.brightness == "light" else CATALOG_DARK_INK
+    catalog_tint = _tint(tokens.color_bg_main, catalog_ink, 0.13)
     permanent_accent = tokens.color_pixel_blue if is_pixel else tokens.color_border_default
     primary_border = tokens.color_pixel_blue if is_pixel else accent
     primary_bottom = tokens.color_pixel_red if is_pixel else accent
@@ -656,6 +673,13 @@ QTextBrowser#CommunityBrowser:focus {{
     border-color: {tokens.color_focus_primary};
 }}
 
+QTextEdit#InlineText {{
+    color: rgb{INKS["black"]};
+    border: none;
+    background: transparent;
+    padding: 0;
+}}
+
 QPlainTextEdit {{
     background: {tokens.color_bg_surface};
     color: {tokens.color_text_main};
@@ -777,6 +801,282 @@ QTableView::item:selected:hover {{
     background: {tokens.color_info_bg};
     color: {tokens.color_text_main};
     border-color: {accent};
+}}
+
+QPushButton#AnnotateShortcut {{
+    padding: 0 {SPACING["sm"]}px;
+}}
+
+QFrame#TopBar QLabel#PageTitle {{
+    font-family: {FONT_MONO if is_pixel else FONT_FAMILY};
+    font-weight: 700;
+}}
+
+QFrame#TopBar QPushButton {{
+    font-family: {FONT_MONO if is_pixel else FONT_FAMILY};
+    font-weight: 600;
+    border-radius: {RADIUS["pixel" if is_pixel else "catalog"]}px;
+    padding: 0 {SPACING["md"]}px;
+}}
+
+QFrame#TopBar QPushButton#AnnotateShortcut {{
+    color: {catalog_ink};
+    background: {catalog_tint};
+    border: 2px solid transparent;
+}}
+
+QFrame#TopBar QPushButton#AnnotateShortcut:hover {{
+    border-color: {catalog_ink};
+}}
+
+QFrame#TopBar QPushButton#AnnotateShortcut:focus {{
+    border-color: {tokens.color_focus_primary};
+}}
+
+QLabel#CatalogTitle {{
+    color: {tokens.color_text_main};
+    font-size: 15px;
+    font-weight: 700;
+}}
+
+QLabel#CatalogCaption {{
+    color: {_tint(tokens.color_text_secondary, tokens.color_text_muted, 0.45)};
+    font-size: 13px;
+}}
+
+QFrame#DashboardDrop {{
+    background: {_tint(tokens.color_bg_main, tokens.color_bg_surface, 0.60)};
+    border: 1px dashed {_tint(tokens.color_border_default, tokens.color_text_muted, 0.36)};
+    border-radius: {RADIUS["catalog"]}px;
+}}
+
+QFrame#DashboardDrop[dragOver="true"] {{
+    background: {catalog_tint};
+    border: 2px dashed {catalog_ink};
+}}
+
+QPushButton#DashboardAdd, QPushButton#DashboardNext {{
+    font-family: {FONT_FAMILY};
+    font-weight: 600;
+    border-radius: {RADIUS["catalog"] - 2}px;
+}}
+
+QPushButton#DashboardNext {{
+    color: {CATALOG_ON_ACTION};
+    background: {CATALOG_ACTION};
+    border: 2px solid {CATALOG_ACTION};
+}}
+
+QPushButton#DashboardSelect {{
+    min-height: {SIZES["catalog_select"]}px;
+    border-radius: {RADIUS["catalog"] - 2}px;
+    background: {CATALOG_ACTION};
+    color: {CATALOG_ON_ACTION};
+    border: 2px solid {CATALOG_ACTION};
+    font-family: {FONT_FAMILY};
+    font-size: 17px;
+    font-weight: 700;
+    padding: 0 {SPACING["xl"]}px;
+}}
+
+QPushButton#DashboardNext:hover, QPushButton#DashboardSelect:hover,
+QPushButton#DashboardSelect:pressed {{
+    background: {CATALOG_HOVER};
+    border-color: {CATALOG_HOVER};
+}}
+
+QPushButton#DashboardFilter {{
+    background: transparent;
+    border: 2px solid transparent;
+    border-radius: {SIZES["catalog_filter"] // 2}px;
+    font-family: {FONT_FAMILY};
+    font-weight: 600;
+    color: {tokens.color_text_secondary};
+    min-height: {SIZES["catalog_filter"]}px;
+    padding: 0 {SPACING["md"]}px;
+}}
+
+QPushButton#DashboardFilter:hover {{
+    color: {tokens.color_text_main};
+    background: {tokens.color_bg_surface_hover};
+}}
+
+QPushButton#DashboardFilter:checked {{
+    background: {catalog_tint};
+    color: {catalog_ink};
+}}
+
+QPushButton#DashboardNext:focus, QPushButton#DashboardFilter:focus,
+QPushButton#DashboardSelect:focus {{
+    border-color: {tokens.color_focus_primary};
+}}
+
+QLineEdit#DashboardToolSearch {{
+    background: {tokens.color_bg_surface};
+    padding: 0 {SPACING["md"]}px 0 {SIZES["button"]}px;
+    border: 1px solid {tokens.color_border_default};
+    border-radius: {RADIUS["catalog"]}px;
+}}
+
+QLineEdit#DashboardToolSearch:focus {{
+    border-color: {tokens.color_focus_primary};
+}}
+
+QFrame#ToolNavigation {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_info, 0.075)};
+    border: none;
+    border-bottom: 1px solid {tokens.color_border_default};
+}}
+
+QFrame#ToolNavigation QPushButton {{
+    background: transparent;
+    font-family: {FONT_FAMILY};
+    font-size: 14px;
+    font-weight: 600;
+    min-height: {SIZES["annotation_compact"]}px;
+    padding: 0 {SPACING["md"]}px;
+    border: {BORDER_WIDTH_PIXEL}px solid transparent;
+    border-radius: {RADIUS["pixel"] if is_pixel else RADIUS["block"]}px;
+}}
+
+QFrame#ToolNavigation QPushButton#ToolPreview:enabled {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_info, 0.16)};
+    color: {tokens.color_text_main};
+}}
+
+QFrame#ToolNavigation QPushButton:hover, QFrame#ToolNavigation QPushButton:pressed,
+QFrame#ToolNavigation QPushButton#ToolPreview:hover {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_info, 0.24)};
+}}
+
+QFrame#ToolNavigation QPushButton:focus {{
+    border-color: {tokens.color_focus_primary};
+    border-bottom-color: {tokens.color_focus_secondary};
+}}
+
+QFrame#ToolNavigation QPushButton:disabled {{
+    color: {tokens.color_text_muted};
+}}
+
+QLabel#EditorFileName {{
+    font-family: {FONT_FAMILY};
+    font-size: 17px;
+    font-weight: 600;
+    color: {tokens.color_text_main};
+}}
+
+QMenuBar#EditorMenus {{
+    background: {tokens.color_bg_main};
+    font-family: {FONT_FAMILY};
+    font-size: 14px;
+    color: {tokens.color_text_main};
+    border: none;
+    spacing: 0;
+}}
+
+QMenuBar#EditorMenus::item {{
+    background: transparent;
+    padding: {SPACING["xs"]}px {SPACING["sm"]}px;
+    border-radius: {RADIUS["pixel"] if is_pixel else SPACING["xs"]}px;
+}}
+
+QMenuBar#EditorMenus::item:selected {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_info, 0.16)};
+}}
+
+QMenuBar#EditorMenus::item:pressed {{
+    background: {tokens.color_info_bg};
+}}
+
+QAbstractScrollArea#WritingDesk, QAbstractScrollArea#WritingDesk > QWidget#qt_scrollarea_viewport {{
+    background: {_tint(tokens.color_bg_main, tokens.color_text_secondary, desk_tint)};
+    border: none;
+}}
+
+QWidget#AnnotationBar {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_info, 0.075)};
+    border-radius: {RADIUS["pixel"] if is_pixel else SPACING["sm"]}px;
+}}
+
+QFrame#AnnotationDivider {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_text_secondary, 0.30)};
+    border: none;
+}}
+
+QToolButton#AnnotationAction, QComboBox#AnnotationField, QSpinBox#AnnotationField {{
+    background: transparent;
+    color: {tokens.color_text_main};
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    border-radius: {RADIUS["pixel"] if is_pixel else RADIUS["block"]}px;
+    padding: 0;
+}}
+
+QToolButton#AnnotationAction::menu-indicator {{
+    width: 0;
+    height: 0;
+    image: none;
+}}
+
+QComboBox#AnnotationField, QSpinBox#AnnotationField {{
+    padding: 0 {SPACING["xs"]}px;
+}}
+
+QToolButton#AnnotationStep {{
+    background: transparent;
+    border: none;
+    padding: 0;
+    border-radius: {RADIUS["pixel"] if is_pixel else SPACING["xs"]}px;
+}}
+
+QToolButton#AnnotationStep:hover, QToolButton#AnnotationStep:pressed {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_info, 0.20)};
+}}
+
+QSpinBox#AnnotationField {{
+    padding: 0 {SIZES["annotation_icon"]}px;
+    border-color: {tokens.color_border_default};
+    background: {tokens.color_bg_surface};
+}}
+
+QToolButton#AnnotationAction:hover, QComboBox#AnnotationField:hover,
+QSpinBox#AnnotationField:hover {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_text_secondary, 0.15)};
+}}
+
+QToolButton#AnnotationAction:checked, QToolButton#AnnotationAction:pressed,
+QToolButton#AnnotationAction:open {{
+    background: {_tint(tokens.color_bg_surface, tokens.color_info, 0.24)};
+    border-color: {tokens.color_info_border};
+}}
+
+QToolButton#AnnotationAction:focus, QComboBox#AnnotationField:focus,
+QSpinBox#AnnotationField:focus {{
+    border: {BORDER_WIDTH_PIXEL}px solid {tokens.color_focus_primary};
+    border-bottom-color: {tokens.color_focus_secondary};
+}}
+
+QToolButton#AnnotationAction:disabled, QComboBox#AnnotationField:disabled,
+QSpinBox#AnnotationField:disabled {{
+    color: {tokens.color_text_muted};
+}}
+
+QToolButton#TextStyle {{
+    background: {tokens.color_bg_surface};
+    color: {tokens.color_text_main};
+    border: {BORDER_WIDTH_PIXEL}px solid {tokens.color_border_default};
+}}
+
+QToolButton#TextStyle:checked {{
+    background: {tokens.color_info_bg};
+    border-color: {accent};
+    border-bottom-width: {SPACING["xs"]}px;
+}}
+
+QToolButton#TextStyle:hover, QToolButton#TextStyle:focus {{
+    border-color: {tokens.color_focus_primary};
+    border-bottom-color: {tokens.color_focus_secondary};
 }}
 
 QToolButton#DocumentPageItem {{

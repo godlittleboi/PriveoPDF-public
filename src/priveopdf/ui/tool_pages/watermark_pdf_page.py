@@ -7,9 +7,11 @@ layout and its strength, previewed by a `WatermarkOverlay` (no tool, no mouse).
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QLineEdit, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QFormLayout, QLabel, QLineEdit, QSpinBox, QVBoxLayout
 
 from priveopdf.domain.jobs import (
+    MAX_FIRST_NUMBER,
+    NUMBER_POSITIONS,
     WATERMARK_LAYOUTS,
     WATERMARK_MAX_TEXT,
     WATERMARK_STRENGTHS,
@@ -57,6 +59,7 @@ class WatermarkPdfPage(ViewerToolPage):
         self._layout = QComboBox()
         for key in WATERMARK_LAYOUTS:
             self._layout.addItem("", key)
+        self._layout.currentIndexChanged.connect(self._show_layout_fields)
         self._layout.currentIndexChanged.connect(self._options_changed)
         self._layout_label = QLabel()
         self._strength = QComboBox()
@@ -65,13 +68,35 @@ class WatermarkPdfPage(ViewerToolPage):
         self._strength.setCurrentIndex(WATERMARK_STRENGTHS.index("medium"))
         self._strength.currentIndexChanged.connect(self._options_changed)
         self._strength_label = QLabel()
+        self._position = QComboBox()
+        for key in NUMBER_POSITIONS:
+            self._position.addItem("", key)
+        self._position.currentIndexChanged.connect(self._options_changed)
+        self._position_label = QLabel()
+        self._number_format = QComboBox()
+        self._number_format.addItem("", False)
+        self._number_format.addItem("", True)
+        self._number_format.currentIndexChanged.connect(self._options_changed)
+        self._number_format_label = QLabel()
+        self._start_at = QSpinBox()
+        self._start_at.setRange(1, MAX_FIRST_NUMBER)
+        self._start_at.valueChanged.connect(self._options_changed)
+        self._start_label = QLabel()
         layout.addWidget(self._settings_title)
-        form = QFormLayout()
+        self._form = form = QFormLayout()
         form.setContentsMargins(0, 0, 0, 0)
         form.setSpacing(SPACING["sm"])
-        form.addRow(self._text_label, self._text)
-        form.addRow(self._layout_label, self._layout)
-        form.addRow(self._strength_label, self._strength)
+        for label, field in (
+            (self._layout_label, self._layout),
+            (self._text_label, self._text),
+            (self._strength_label, self._strength),
+            (self._position_label, self._position),
+            (self._number_format_label, self._number_format),
+            (self._start_label, self._start_at),
+        ):
+            form.addRow(label, field)
+            label.setBuddy(field)
+        self.page_count_ready.connect(self._update_preview)
         layout.addLayout(form)
         layout.addWidget(self._text_help)
 
@@ -79,7 +104,14 @@ class WatermarkPdfPage(ViewerToolPage):
         self._settings_title.setText(tr("watermark.settings.title", locale))
         self._text_label.setText(tr("watermark.text.label", locale))
         self._text.setPlaceholderText(tr("watermark.text.placeholder", locale))
-        self._text_help.setText(tr("watermark.text.help", locale))
+        self._position_label.setText(tr("watermark.position.label", locale))
+        for index, key in enumerate(NUMBER_POSITIONS):
+            self._position.setItemText(index, tr(f"watermark.position.{key}", locale))
+        self._number_format_label.setText(tr("watermark.number_format", locale))
+        self._number_format.setItemText(0, tr("watermark.number", locale))
+        self._number_format.setItemText(1, tr("watermark.number_total", locale))
+        self._start_label.setText(tr("watermark.start", locale))
+        self._show_layout_fields()
         self._layout_label.setText(tr("watermark.layout.label", locale))
         for index in range(self._layout.count()):
             key = self._layout.itemData(index)
@@ -99,6 +131,8 @@ class WatermarkPdfPage(ViewerToolPage):
 
     def _text_problem(self) -> str:
         """The blocker for the current text, empty when it can be written."""
+        if self._layout.currentData() == "numbers":
+            return ""
         text, _layout, _strength = self.watermark()
         if not text.strip():
             return tr("watermark.required.text", self._locale)
@@ -108,11 +142,40 @@ class WatermarkPdfPage(ViewerToolPage):
             return tr("watermark.required.text_invalid", self._locale)
         return ""
 
+    def _show_layout_fields(self) -> None:
+        numbers = self._layout.currentData() == "numbers"
+        # Show both margins without overriding a zoom the user chose.
+        mode = self._view.ZoomMode
+        if self._view.zoomMode() != mode.Custom:
+            self._view.setZoomMode(mode.FitInView if numbers else mode.FitToWidth)
+        for field in (self._text, self._strength):
+            self._form.setRowVisible(field, not numbers)
+        for field in (self._position, self._number_format, self._start_at):
+            self._form.setRowVisible(field, numbers)
+        self._text_help.setText(
+            tr("watermark.numbers.help" if numbers else "watermark.text.help", self._locale)
+        )
+
     def _options_changed(self) -> None:
-        text, layout, strength = self.watermark()
-        shown = "" if self._text_problem() else validate_watermark_text(text)
-        self._overlay.set_watermark(shown, layout, OPACITIES[strength])
+        self._update_preview()
         self._settings_changed()
+
+    def _update_preview(self) -> None:
+        text, layout, strength = self.watermark()
+        if layout == "numbers":
+            self._overlay.set_watermark(
+                "", layout, 1.0, count=self._page_count or 0, **self._numbering()
+            )
+        else:
+            shown = "" if self._text_problem() else validate_watermark_text(text)
+            self._overlay.set_watermark(shown, layout, OPACITIES[strength])
+
+    def _numbering(self) -> dict[str, object]:
+        return {
+            "position": self._position.currentData(),
+            "first_number": self._start_at.value(),
+            "show_total": self._number_format.currentData(),
+        }
 
     def _settings_blocker(self) -> str:
         return self._text_problem()
@@ -122,6 +185,8 @@ class WatermarkPdfPage(ViewerToolPage):
         if problem:
             raise ValueError(problem)
         text, layout, strength = self.watermark()
+        if layout == "numbers":
+            return {"layout": layout, **self._numbering()}
         return {"text": validate_watermark_text(text), "layout": layout, "strength": strength}
 
     def _result_message(self, result: JobResult) -> str:
@@ -129,6 +194,10 @@ class WatermarkPdfPage(ViewerToolPage):
         pages = watermark_pages(result) if result.success else None
         if pages is not None:
             message += "\n" + tr(
-                "watermark.result", self._locale, pages=page_count_text(pages, self._locale)
+                "watermark.numbers.result"
+                if self._layout.currentData() == "numbers"
+                else "watermark.result",
+                self._locale,
+                pages=page_count_text(pages, self._locale),
             )
         return message

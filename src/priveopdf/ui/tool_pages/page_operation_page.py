@@ -142,7 +142,9 @@ class PageOperationPage(PageToolMixin, QWidget):
         self._move_page_down_button.setVisible(self._spec.input_mode == "complete_order")
         self._duplicate_page_button.setVisible(self._spec.input_mode == "complete_order")
 
-        self._output = OutputTargetField(self._spec.output_mode, locale)
+        self._output = OutputTargetField(
+            self._spec.output_mode, locale, neutral_names=self._settings.neutral_output_names()
+        )
         self._output.changed.connect(self._output_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key(self._spec.action_button_key)
@@ -298,6 +300,8 @@ class PageOperationPage(PageToolMixin, QWidget):
             page_ranges = parse_page_range_groups(self._ranges_input.text())
             validate_page_ranges(page_ranges, self._page_count)
             options = {"ranges": page_ranges}
+            if self._output.neutral_stem():
+                options["base_name"] = self._output.neutral_stem()
         elif self._spec.input_mode == "complete_order":
             page_order = tuple(parse_page_order(self._ranges_input.text()))
             validate_page_assembly(page_order, self._page_count)

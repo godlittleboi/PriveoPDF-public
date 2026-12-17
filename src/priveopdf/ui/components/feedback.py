@@ -1,9 +1,15 @@
 from __future__ import annotations
 
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QAccessible, QAccessibleAnnouncementEvent, QIcon
 from PySide6.QtWidgets import QLabel, QMainWindow, QMessageBox, QProgressBar, QVBoxLayout, QWidget
 
 from priveopdf.ui.components.cards import SurfacePanel
+
+
+def announce(widget: QWidget, message: str) -> None:
+    """Only notify an active assistive client about visible status changes."""
+    if message and widget.isVisible() and QAccessible.isActive():
+        QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(widget, message))
 
 
 def show_info(parent: QWidget, title: str, message: str) -> None:
@@ -32,6 +38,7 @@ def show_status_message(parent: QWidget, message: str, timeout_ms: int = 5000) -
     window = parent.window()
     if isinstance(window, QMainWindow):
         window.statusBar().showMessage(message, timeout_ms)
+        announce(window.statusBar(), message)
         return
     show_info(parent, "Information", message)
 

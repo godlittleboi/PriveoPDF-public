@@ -26,6 +26,17 @@ sudo apt install tesseract-ocr tesseract-ocr-eng
 Install additional Tesseract language packages as needed, such as
 `tesseract-ocr-fra` for French. The application uses local models.
 
+## Optional tools
+
+Start with the base app. Install only the components needed for your workflow.
+
+| Task | Local requirements |
+| --- | --- |
+| [Convert Office files to PDF](wiki/en/features/word_to_pdf.md) | LibreOffice, python3-uno and prlimit from util-linux. Install the fonts used by the source files. |
+| [Scan paper documents](wiki/en/features/scan_to_pdf.md) | A supported USB scanner, a SANE driver, scanimage from sane-utils and Zenity. |
+| [Validate a PDF/A-2b export](wiki/en/features/convert_pdf.md) | A separate OpenJDK 21 runtime and veraPDF CLI. See the tool guide for the expected paths. |
+| Summarize or translate offline | A local llama.cpp runtime and a compatible Qwen model. Model weights are separate from the source archive. |
+
 ## Install and launch
 
 ```bash

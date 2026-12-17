@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
-from PySide6.QtCore import QMimeData, QObject, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QLibraryInfo, QMimeData, QObject, QRect, QSize, Qt, QTimer, QTranslator
 from PySide6.QtGui import QCloseEvent, QDragEnterEvent, QDropEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -24,6 +24,7 @@ from priveopdf.app.beta_diagnostics import (
     pending_abnormal_diagnostic,
 )
 from priveopdf.app.beta_integration import load_integration_manifest
+from priveopdf.app.editor_recovery import EditorInput, InputTask
 from priveopdf.app.settings import AppSettings, normalize_theme_preset
 from priveopdf.app.update_checker import UpdateCheckResult
 from priveopdf.domain.document_context import (
@@ -33,13 +34,14 @@ from priveopdf.domain.document_context import (
     ToolLaunchSource,
 )
 from priveopdf.domain.errors import EncryptedPdfError, InvalidPdfError
-from priveopdf.domain.jobs import JobResult, OperationType
+from priveopdf.domain.jobs import CREATE_DOCUMENT_SUFFIXES, JobResult, OperationType
 from priveopdf.ui.about_dialog import AboutDialog
 from priveopdf.ui.beta_integration_panel import BetaIntegrationPanel
 from priveopdf.ui.branding import build_app_icon
 from priveopdf.ui.community_page import CommunityPage
 from priveopdf.ui.components import (
     NavigationEntry,
+    OutputTargetField,
     PdfInputPanel,
     Sidebar,
     SourceCheck,
@@ -48,6 +50,7 @@ from priveopdf.ui.components import (
     show_info,
     show_status_message,
 )
+from priveopdf.ui.components.chrome import install_region_navigation
 from priveopdf.ui.controllers import (
     NavigationController,
     StartupCoordinator,
@@ -57,25 +60,35 @@ from priveopdf.ui.controllers import (
 from priveopdf.ui.dashboard import Dashboard
 from priveopdf.ui.document_workspace import DocumentWorkspace
 from priveopdf.ui.first_run_dialog import FirstRunDialog
-from priveopdf.ui.i18n import Locale, tr
+from priveopdf.ui.i18n import Locale, normalize_locale, tr
 from priveopdf.ui.job_registry import BusyDocumentRegistry
 from priveopdf.ui.options_dialog import OptionsDialog
 from priveopdf.ui.page_contracts import (
     LocalizedPage,
+    OperationPage,
     ToolLaunchPage,
     WorkspaceDocumentPage,
     WorkspaceDocumentsPage,
 )
+from priveopdf.ui.reader_copy_dialog import ReaderCopyDialog
 from priveopdf.ui.theme import ThemeManager
+from priveopdf.ui.tool_pages.compare_pdf_page import ComparePdfPage
+from priveopdf.ui.tool_pages.compose_pdf_page import ComposePdfPage
 from priveopdf.ui.tool_pages.compress_pdf_page import CompressPdfPage
+from priveopdf.ui.tool_pages.convert_pdf_page import ConvertPdfPage
+from priveopdf.ui.tool_pages.create_pdf_page import CreatePdfPage
+from priveopdf.ui.tool_pages.edit_pdf_page import EditPdfPage
+from priveopdf.ui.tool_pages.forms_pdf_page import FormsPdfPage
 from priveopdf.ui.tool_pages.insert_blank_page import InsertBlankPage
 from priveopdf.ui.tool_pages.insert_pdf_pages_page import InsertPdfPagesPage
 from priveopdf.ui.tool_pages.merge_pdf_page import MergePdfPage
 from priveopdf.ui.tool_pages.ocr_pdf_page import OcrPdfPage
+from priveopdf.ui.tool_pages.office_pdf_page import OfficePdfPage
 from priveopdf.ui.tool_pages.page_operation_page import PageOperationPage
 from priveopdf.ui.tool_pages.password_pdf_page import PasswordPdfPage
 from priveopdf.ui.tool_pages.redact_pdf_page import RedactPdfPage
 from priveopdf.ui.tool_pages.rotate_pdf_page import RotatePdfPage
+from priveopdf.ui.tool_pages.scanner_pdf_page import ScannerPdfPage
 from priveopdf.ui.tool_pages.share_pdf_page import SharePdfPage
 from priveopdf.ui.tool_pages.visual_page_operation_page import VisualPageOperationPage
 from priveopdf.ui.tool_pages.watermark_pdf_page import WatermarkPdfPage
@@ -94,6 +107,21 @@ _DOCUMENT_FAILURE_CODES = frozenset(
 )
 
 
+_FILE_CONVERSIONS = {
+    ".doc": "word_to_pdf",
+    ".docx": "word_to_pdf",
+    ".odt": "word_to_pdf",
+    ".xls": "excel_to_pdf",
+    ".xlsx": "excel_to_pdf",
+    ".ods": "excel_to_pdf",
+    ".ppt": "powerpoint_to_pdf",
+    ".pptx": "powerpoint_to_pdf",
+    ".odp": "powerpoint_to_pdf",
+    ".htm": "html_to_pdf",
+    ".html": "html_to_pdf",
+}
+
+
 class MainWindow(QMainWindow):
     def __init__(
         self,
@@ -103,7 +131,10 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self._settings = settings or AppSettings()
+        self._pending_batch: list = []
         self._locale: Locale = self._settings.language()
+        self._qt_translator = QTranslator(self)
+        self._translate_standard_controls()
         self._integration_manifest = load_integration_manifest()
         window_title = get_runtime_display_name()
         if self._integration_manifest is not None:
@@ -136,7 +167,7 @@ class MainWindow(QMainWindow):
         self._is_closing = False
 
         self._stack = QStackedWidget()
-        self._dashboard = Dashboard(self._locale)
+        self._dashboard = Dashboard(self._locale, self._settings)
         self._community_page = CommunityPage(self._locale)
         self._document_workspace = DocumentWorkspace(
             self._locale,
@@ -186,6 +217,7 @@ class MainWindow(QMainWindow):
         if self._integration_panel is not None:
             shell_layout.addWidget(self._integration_panel)
         self.setCentralWidget(shell)
+        install_region_navigation(self, self._sidebar, self._top_bar, self._stack)
 
         self._navigation_controller = NavigationController(
             stack=self._stack,
@@ -229,6 +261,7 @@ class MainWindow(QMainWindow):
 
         self._dashboard.tool_requested.connect(self._show_page)
         self._dashboard.workspace_files_added.connect(self._add_workspace_files)
+        self._dashboard.recent_requested.connect(self._open_recent_pdf)
         self._sidebar.navigation_requested.connect(self._show_page)
         self._sidebar.community_requested.connect(lambda: self._show_page("community"))
         self._sidebar.options_requested.connect(self._open_options)
@@ -242,13 +275,19 @@ class MainWindow(QMainWindow):
         self._sidebar.workspace_document_remove_requested.connect(self._remove_workspace_document)
         self._sidebar.workspace_tool_requested.connect(self._show_workspace_tool)
         self._document_workspace.home_requested.connect(self._show_dashboard)
+        self._document_workspace.copy_requested.connect(self._export_reader_copy)
         self._document_workspace.workspace_files_added.connect(self._add_workspace_files)
         self._community_page.home_requested.connect(self._show_dashboard)
         self._document_workspace.tool_requested.connect(self._show_document_tool)
         self._document_workspace.reading_mode_changed.connect(self._set_document_reading_mode)
+        self._document_workspace.bookmark_feedback.connect(
+            lambda message: show_status_message(self, message)
+        )
         self._top_bar.about_requested.connect(self._open_about)
         self._top_bar.toggle_theme_requested.connect(self._toggle_theme)
         self._top_bar.tool_requested.connect(self._show_global_tool)
+        self._top_bar.extra_requested.connect(self._show_extra)
+        self._top_bar.annotate_requested.connect(self._annotate)
         self._theme_manager.theme_changed.connect(self._theme_preset_changed)
         self._tool_switcher_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         self._tool_switcher_shortcut.activated.connect(self._top_bar.open_tools_menu)
@@ -264,8 +303,16 @@ class MainWindow(QMainWindow):
             shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(handler)
             self._tool_shortcuts.append(shortcut)
+        self._stack.currentChanged.connect(self._sync_editing_window)
         self._connect_tool_pages()
         self._startup_coordinator.start(initial_files)
+        if not initial_files and self._settings.initial_setup_completed():
+            reference = self._settings.editor_input()
+            if reference:
+                self._resume_screen = self._stack.currentWidget()
+                InputTask(reference).start(self._input_ready)
+            else:
+                self._resume_verified_pdf()
         if self._restored_missing_paths:
             show_status_message(
                 self,
@@ -277,6 +324,34 @@ class MainWindow(QMainWindow):
             )
         if pending_abnormal_diagnostic() is not None:
             QTimer.singleShot(0, self._show_pending_diagnostic_notice)
+
+    def _input_ready(self, task: InputTask, state: object) -> None:
+        if (
+            self._is_closing
+            or self._stack.currentWidget() != self._resume_screen
+            or self._settings.editor_input() != task.target
+        ):
+            return
+        if isinstance(state, EditorInput) and isinstance(task.target, str):
+            self._open_tool_on(state.source, "edit_pdf", source_kind="workspace")
+            editor = self._stack.currentWidget()
+            if isinstance(editor, EditPdfPage):
+                editor.resume_input(state, task.target)
+        else:
+            self._settings.set_editor_input("")
+            self._resume_verified_pdf()
+
+    def _resume_verified_pdf(self) -> None:
+        draft = self._settings.editor_draft()
+        if draft is not None:
+            path, identity, number = draft
+            self._open_tool_on(path, "edit_pdf", source_kind="workspace")
+            editor = self._stack.currentWidget()
+            if isinstance(editor, EditPdfPage):
+                if editor._loaded_identity == identity:
+                    editor.begin_annotation(number)
+                    show_status_message(self, tr("edit.auto.recovered", self._locale))
+                self._settings.forget_editor_draft()
 
     def _show_pending_diagnostic_notice(self) -> None:
         session = pending_abnormal_diagnostic()
@@ -291,23 +366,61 @@ class MainWindow(QMainWindow):
         mark_diagnostic_notice_seen(session)
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
-        if _dropped_pdf_paths(event.mimeData()):
+        if self._creation_drop(event.mimeData()) or _dropped_pdf_paths(event.mimeData()):
             event.acceptProposedAction()
             return
         event.ignore()
 
+    def _creation_drop(self, data: QMimeData) -> list[Path]:
+        if self._current_key() not in {"dashboard", "create_pdf", *_FILE_CONVERSIONS.values()}:
+            return []
+        urls = data.urls()
+        if any(not url.isLocalFile() or url.host() for url in urls):
+            return []
+        paths = [Path(url.toLocalFile()) for url in urls]
+        if len(paths) == 1:
+            route = _FILE_CONVERSIONS.get(paths[0].suffix.lower())
+            if route and self._current_key() in {"dashboard", route}:
+                return paths
+        if self._current_key() not in {"dashboard", "create_pdf"}:
+            return []
+        if paths and all(
+            path.suffix.lower() in {".jpg", ".jpeg", ".png", *CREATE_DOCUMENT_SUFFIXES}
+            for path in paths
+        ):
+            return paths
+        return []
+
     def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
         """PDFs dropped anywhere go to the current tool's source, else to open documents."""
 
+        sources = self._creation_drop(event.mimeData())
+        if sources:
+            if self._current_key() == "dashboard":
+                self._show_page(_FILE_CONVERSIONS.get(sources[0].suffix.lower(), "create_pdf"))
+            page = self._stack.currentWidget()
+            if isinstance(page, (CreatePdfPage, OfficePdfPage)):
+                page.add_files(sources)
+                event.acceptProposedAction()
+            return
         paths = _dropped_pdf_paths(event.mimeData())
         if not paths:
             event.ignore()
             return
         event.acceptProposedAction()
         page = self._stack.currentWidget()
+        if isinstance(page, OcrPdfPage):
+            if not page.accept_paths(paths):
+                event.ignore()
+            return
+        if isinstance(page, ComparePdfPage):
+            page.accept_paths(paths)
+            return
         panels = (
             page.findChildren(PdfInputPanel)
-            if page is not None and page in self._tool_launch_pages.values()
+            if page is not None
+            and not isinstance(page, (CreatePdfPage, OfficePdfPage))
+            and page in self._tool_launch_pages.values()
             else []
         )
         if panels:
@@ -316,11 +429,16 @@ class MainWindow(QMainWindow):
         self._add_workspace_files(paths)
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        current = self._stack.currentWidget()
+        if isinstance(current, EditPdfPage) and not current.confirm_discard():
+            event.ignore()
+            return
         self._is_closing = True
         self._startup_coordinator.close()
         self._settings.set_window_geometry(self.saveGeometry())
         self._workspace_controller.close()
         self._stop_background_work()
+        QApplication.removeTranslator(self._qt_translator)
         super().closeEvent(event)
 
     def _stop_background_work(self) -> None:
@@ -378,6 +496,15 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(page)
         self._register_page(key, page)
         self._connect_tool_page(page)
+        spec = TOOL_SPECS_BY_KEY.get(key)
+        if spec is not None and spec.operation is not None:
+            operation = spec.operation
+
+            def record_if_successful(result: JobResult) -> None:
+                if result.success:
+                    self._settings.record_operation(operation)
+
+            cast(OperationPage, page).job_completed.connect(record_if_successful)
         for _key, bar in self._tool_action_bars(page):
             bar.continue_requested.connect(self._continue_with_result)
         self._refresh_continue_tools()
@@ -391,7 +518,12 @@ class MainWindow(QMainWindow):
         self._busy_document_registry = BusyDocumentRegistry()
 
     def _register_page(self, key: str, page: QWidget) -> None:
-        if isinstance(page, MergePdfPage):
+        if isinstance(page, ComparePdfPage):
+            self._tool_launch_pages[key] = page
+        elif isinstance(page, (CreatePdfPage, OfficePdfPage, ScannerPdfPage)):
+            self._tool_launch_pages[key] = page
+            self._busy_document_registry.register(page)
+        elif isinstance(page, MergePdfPage):
             self._workspace_documents_pages[page] = page
             self._tool_launch_pages[key] = page
             self._busy_document_registry.register(page)
@@ -404,20 +536,27 @@ class MainWindow(QMainWindow):
                 InsertPdfPagesPage,
                 InsertBlankPage,
                 CompressPdfPage,
+                ConvertPdfPage,
                 OcrPdfPage,
+                EditPdfPage,
                 RedactPdfPage,
                 WatermarkPdfPage,
                 PasswordPdfPage,
+                FormsPdfPage,
                 SharePdfPage,
             ),
         ):
             self._workspace_document_pages[page] = page
             self._tool_launch_pages[key] = page
             self._busy_document_registry.register(page)
+            if isinstance(page, EditPdfPage):
+                page.objects_requested.connect(self._show_objects)
+                page.annotation_next.connect(self._annotation_next)
             if isinstance(page, InsertPdfPagesPage):
                 self._workspace_documents_pages[page] = page
 
     def _connect_tool_pages(self) -> None:
+        self._document_workspace.document_opened.connect(self._settings.record_recent_pdf)
         self._document_workspace.page_count_ready.connect(self._workspace_page_count_ready)
         self._document_workspace.page_count_failed.connect(self._workspace_page_count_failed)
 
@@ -426,21 +565,31 @@ class MainWindow(QMainWindow):
             page,
             (
                 CompressPdfPage,
+                ConvertPdfPage,
                 OcrPdfPage,
+                EditPdfPage,
                 RedactPdfPage,
                 WatermarkPdfPage,
                 PasswordPdfPage,
+                FormsPdfPage,
                 SharePdfPage,
             ),
         ):
             page.back_requested.connect(self._handle_tool_back_requested)
-            if isinstance(page, (RedactPdfPage, WatermarkPdfPage)):
+            if isinstance(page, (EditPdfPage, FormsPdfPage, RedactPdfPage, WatermarkPdfPage)):
                 page.page_count_ready.connect(self._workspace_page_count_ready)
                 page.page_count_failed.connect(self._workspace_page_count_failed)
             page.workspace_files_added.connect(self._add_workspace_files)
             page.output_pdf_requested.connect(self._open_generated_pdf)
             if isinstance(page, (PasswordPdfPage, SharePdfPage)):
                 page.job_completed.connect(self._password_job_finished)
+            if isinstance(page, PasswordPdfPage):
+                page.visual_requested.connect(self._visual_signature)
+        elif isinstance(page, ComparePdfPage):
+            page.back_requested.connect(self._handle_tool_back_requested)
+        elif isinstance(page, (CreatePdfPage, OfficePdfPage, ScannerPdfPage)):
+            page.back_requested.connect(self._handle_tool_back_requested)
+            page.output_pdf_requested.connect(self._open_generated_pdf)
         elif isinstance(page, MergePdfPage):
             page.back_requested.connect(self._handle_tool_back_requested)
             page.workspace_files_added.connect(self._add_workspace_files)
@@ -464,6 +613,12 @@ class MainWindow(QMainWindow):
             check.unlock_requested.connect(self._unlock_source)
             check.checked.connect(self._source_checked)
 
+    def _visual_signature(self, path: Path) -> None:
+        self._open_tool_on(path, "edit_pdf")
+        page = self._stack.currentWidget()
+        if isinstance(page, EditPdfPage):
+            page.draw_signature()
+
     def _tool_action_bars(self, only: QWidget | None = None) -> list[tuple[str, ToolActionBar]]:
         return [
             (key, bar)
@@ -472,14 +627,36 @@ class MainWindow(QMainWindow):
             for bar in page.findChildren(ToolActionBar)
         ]
 
+    def _export_reader_copy(
+        self, source: Path, identity: tuple[int, ...], pages: int, bookmarks: tuple[int, ...] = ()
+    ) -> None:
+        dialog = ReaderCopyDialog(
+            self,
+            self._locale,
+            self._settings,
+            source,
+            identity,
+            pages,
+            self._continue_entries(),
+            bookmarks,
+        )
+        dialog.open_pdf_requested.connect(self._open_generated_pdf)
+        dialog.continue_requested.connect(self._continue_with_result)
+        dialog.open()
+
+    def _continue_entries(self) -> list[tuple[str, str]]:
+        return [
+            (spec.key, tr(spec.title_key, self._locale).upper())
+            for spec in global_tool_switcher_specs()
+            if spec.key != "view"
+            and spec.key in self._pages
+            and spec.input_kind in {"pdf_single", "pdf_multiple"}
+        ]
+
     def _refresh_continue_tools(self) -> None:
         """L2: every tool but the current one and the viewer, in home order."""
 
-        entries = [
-            (spec.key, tr(spec.title_key, self._locale).upper())
-            for spec in global_tool_switcher_specs()
-            if spec.key != "view" and spec.key in self._pages
-        ]
+        entries = self._continue_entries()
         for key, bar in self._tool_action_bars():
             bar.set_continue_tools([entry for entry in entries if entry[0] != key])
 
@@ -589,6 +766,9 @@ class MainWindow(QMainWindow):
             self._handle_tool_back_requested()
 
     def _handle_tool_back_requested(self) -> None:
+        current = self._stack.currentWidget()
+        if isinstance(current, EditPdfPage) and not current.confirm_discard():
+            return
         context = self._active_tool_launch_context
         if (
             context is not None
@@ -621,6 +801,76 @@ class MainWindow(QMainWindow):
         )
         self._show_page(key, context)
 
+    def _annotate(self) -> None:
+        number = 0
+        if self._current_key() == "document":
+            number = self._document_workspace.current_page_index()
+        self._show_global_tool("edit_pdf")
+        editor = self._stack.currentWidget()
+        if isinstance(editor, EditPdfPage):
+            editor.begin_annotation(number)
+
+    def _annotation_next(self, path: Path, page: int, action: str) -> None:
+        if action == "certificate":
+            if self._active_document(path) is None:
+                self._continue_with_result(path, "sign_pdf")
+            else:
+                self._open_tool_on(path, "sign_pdf")
+            signing = self._stack.currentWidget()
+            if isinstance(signing, PasswordPdfPage):
+                signing.select_visible_signature(page)
+        else:
+            self._show_objects(path, page, remove=action == "delete_object")
+
+    def _show_objects(self, source: Path | None, page: int, *, remove: bool = False) -> None:
+        from priveopdf.ui.object_dialog import ObjectDialog
+
+        dialog = ObjectDialog(
+            self, self._locale, self._settings, source, self._continue_entries(), page
+        )
+        if remove:
+            dialog.select_removal()
+        dialog.open_pdf_requested.connect(self._open_generated_pdf)
+        dialog.continue_requested.connect(self._continue_with_result)
+        dialog.open()
+
+    def _show_extra(self, key: str) -> None:
+        from priveopdf.ui.local_dialog import LocalDialog
+
+        if key == "objects":
+            page = self._current_tool_page()
+            if isinstance(page, EditPdfPage):
+                page.request_objects()
+            else:
+                self._show_objects(self._selected_document_path(), 1)
+            return
+        if key == "queue":
+            from priveopdf.ui.batch_dialog import BatchDialog
+
+            batch = BatchDialog(
+                self,
+                self._locale,
+                self._settings,
+                self._pending_batch,
+                self._current_key(),
+                self._current_tool_page(),
+                self._selected_document_path(),
+            )
+            batch.open()
+            return
+        doc = self._store.selected_document()
+        dialog = LocalDialog(
+            self,
+            self._locale,
+            self._settings,
+            key,
+            doc.path if doc else None,
+            self._continue_entries(),
+        )
+        dialog.open_pdf_requested.connect(self._open_generated_pdf)
+        dialog.continue_requested.connect(self._continue_with_result)
+        dialog.open()
+
     def _show_global_tool(self, key: str) -> None:
         if key == "dashboard":
             self._show_dashboard()
@@ -649,6 +899,7 @@ class MainWindow(QMainWindow):
             lambda: self._start_manual_update_check(dialog)
         )
         result = dialog.exec()
+        self._dashboard.refresh_history_controls()
         language_changed = self._settings.language() != previous_locale
         if result == QDialog.DialogCode.Accepted and language_changed:
             show_info(
@@ -665,10 +916,19 @@ class MainWindow(QMainWindow):
         self._settings.set_sidebar_collapsed(collapsed)
         self._settings.sync()
 
+    def _sync_editing_window(self, _index: int) -> None:
+        editing = isinstance(self._stack.currentWidget(), EditPdfPage)
+        # While editing, Ctrl+K inserts a link instead of opening the tool picker.
+        self._tool_switcher_shortcut.setEnabled(not editing)
+        self._set_document_reading_mode(self._document_workspace.reading_mode())
+
     def _set_document_reading_mode(self, enabled: bool) -> None:
         reading_document = enabled and self._stack.currentWidget() is self._document_workspace
-        self._sidebar.setVisible(not reading_document)
-        self._top_bar.setVisible(not reading_document)
+        show_shell = not reading_document and not isinstance(
+            self._stack.currentWidget(), EditPdfPage
+        )
+        self._sidebar.setVisible(show_shell)
+        self._top_bar.setVisible(show_shell)
 
     def _activate_workspace_document(self, document_id: str) -> None:
         if self._store.select_document(document_id):
@@ -719,6 +979,8 @@ class MainWindow(QMainWindow):
         removed = self._store.remove_workspace(workspace_id)
         if removed is None:
             return
+        for document in removed.documents:
+            self._document_workspace.forget_bookmarks(document.document_id)
         self._refresh_workspace_views()
         self._autosave_workspace_session()
         show_status_message(self, tr("workspace.deleted", self._locale))
@@ -751,14 +1013,25 @@ class MainWindow(QMainWindow):
         removed = self._store.remove_document(document_id)
         if removed is None:
             return
+        self._document_workspace.forget_bookmarks(document_id)
         self._refresh_workspace_views()
         self._autosave_workspace_session()
         show_status_message(self, tr("workspace.removed", self._locale))
 
     def _add_workspace_files(self, paths: list[Path], select_added: bool = True) -> None:
         added = self._add_documents_to_workspace(paths, source_kind="drop")
-        if added and select_added:
-            self._store.select_document(added[0].document_id)
+        if select_added:
+            # E2 (#490): a tool works on the first file chosen, even one already open;
+            # selecting only new documents sent the previous selection back to it.
+            # Only the active session can be selected, so look the file up there.
+            chosen_path = Path(paths[0]).resolve(strict=False) if paths else None
+            chosen = next(
+                (doc for doc in self._store.documents() if doc.resolved_path == chosen_path),
+                None,
+            )
+            target = chosen or (added[0] if added else None)
+            if target is not None:
+                self._store.select_document(target.document_id)
         self._refresh_workspace_views()
         self._autosave_workspace_session()
 
@@ -774,6 +1047,18 @@ class MainWindow(QMainWindow):
             source_kind=source_kind,
             last_output_path=last_output_path,
         )
+
+    def _open_recent_pdf(self, path: Path) -> None:
+        if path not in self._settings.recent_pdfs():
+            return
+        if not path.is_file():
+            show_status_message(self, tr("dashboard.recent.missing", self._locale))
+            return
+        self._add_workspace_files([path])
+        if self._active_document(path) is None:
+            show_status_message(self, tr("workspace.document_not_added", self._locale))
+            return
+        self._open_document_workspace(selected_path=path)
 
     def _open_document_workspace(
         self,
@@ -864,7 +1149,9 @@ class MainWindow(QMainWindow):
             self._navigation_controller.refresh_title()
             return
         context = self._document_context_for_document(document)
-        self._document_workspace.set_document_context(context, page_count=document.page_count)
+        self._document_workspace.set_document_context(
+            context, page_count=document.page_count, document_id=document.document_id
+        )
 
     def _selected_document_path(self) -> Path | None:
         selected = self._store.selected_document()
@@ -875,6 +1162,13 @@ class MainWindow(QMainWindow):
         paths: tuple[Path, ...],
         selected_path: Path,
     ) -> None:
+        # File classification is asynchronous. Keep the user's newer tool
+        # and selection. An empty workspace selects its first addition.
+        if paths and self._current_key() != "dashboard":
+            self._add_documents_to_workspace(paths, source_kind="launcher")
+            self._refresh_workspace_views()
+            self._autosave_workspace_session()
+            return
         self._open_document_workspace(
             paths,
             source_kind="launcher" if paths else "workspace",
@@ -934,6 +1228,9 @@ class MainWindow(QMainWindow):
         if normalized_theme is not None:
             self._theme_manager.set_preset(normalized_theme)
         self._document_workspace.set_pdf_opening_mode(self._settings.pdf_opening_mode())
+        neutral_names = self._settings.neutral_output_names()
+        for field in self._stack.findChildren(OutputTargetField):
+            field.set_neutral_names(neutral_names)
         self._sync_store_preferences()
         self._persist_workspace_session()
         if update_checks:
@@ -945,9 +1242,17 @@ class MainWindow(QMainWindow):
         self._startup_coordinator.finish_startup()
 
     def _apply_initial_setup_preferences(self, locale: str) -> None:
-        self._locale = "fr" if locale == "fr" else "en"
+        # First run can finish after the initial PDF has already opened.
+        first = self._store.active_workspace()
+        previous_default = f"{tr('workspace.prefix', self._locale)} 1"
+        self._locale = normalize_locale(locale)
+        if len(self._store.workspaces()) == 1 and first.name == previous_default:
+            self._store.rename_workspace(
+                first.workspace_id, f"{tr('workspace.prefix', self._locale)} 1"
+            )
         self._apply_locale()
         self._sync_store_preferences()
+        self._refresh_workspace_views()
 
     def _sync_store_preferences(self) -> None:
         self._store.set_ui_preferences(
@@ -980,7 +1285,23 @@ class MainWindow(QMainWindow):
     def _latest_update_result(self, result: UpdateCheckResult | None) -> None:
         self._update_controller.set_latest_result(result)
 
+    def _translate_standard_controls(self) -> None:
+        """Use the local Qt catalogue for standard buttons, menus and dialogs."""
+
+        QApplication.removeTranslator(self._qt_translator)
+        if self._locale == "en":
+            return
+        directory = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
+        catalogue = directory / f"qtbase_{self._locale}.qm"
+        if (
+            directory.is_absolute()
+            and catalogue.is_file()
+            and self._qt_translator.load(str(catalogue))
+        ):
+            QApplication.installTranslator(self._qt_translator)
+
     def _apply_locale(self) -> None:
+        self._translate_standard_controls()
         self._sidebar.set_locale(self._locale, get_display_version(self._locale))
         self._top_bar.set_locale(self._locale)
         for page in self._pages.values():
@@ -993,7 +1314,7 @@ class MainWindow(QMainWindow):
 
     def _page_title(self, key: str) -> str:
         if key == "dashboard":
-            return tr("nav.dashboard", self._locale)
+            return tr("dashboard.home.heading", self._locale)
         if key == "community":
             return tr("community.title", self._locale)
         if key == "document":
@@ -1001,6 +1322,8 @@ class MainWindow(QMainWindow):
             if document is not None:
                 return document.display_name
             return tr("document.title", self._locale)
+        if key == "edit_pdf":
+            return tr("annotate.heading", self._locale)
         spec = TOOL_SPECS_BY_KEY[key]
         return tr(spec.title_key, self._locale)
 
@@ -1023,8 +1346,10 @@ def workspace_compatible_tool_specs(document_count: int) -> tuple[ToolSpec, ...]
     for spec in sorted(TOOL_SPECS, key=lambda item: item.order):
         if spec.status != "available":
             continue
-        if spec.input_kind == "pdf_single" or (
-            spec.input_kind == "pdf_multiple" and document_count >= 2
+        if (
+            spec.input_kind == "pdf_single"
+            or spec.key == "create_from_pages"
+            or (spec.input_kind == "pdf_multiple" and document_count >= 2)
         ):
             specs.append(spec)
     return tuple(specs)
@@ -1042,8 +1367,11 @@ def has_tool_page(spec: ToolSpec) -> bool:
     """Whether `build_tool_page` creates a page for `spec` (without creating it)."""
 
     return (
-        spec.view_kind == "operation" and spec.operation is not None
-    ) or spec.operation is OperationType.REMOVE_METADATA
+        spec.key == "compare_pdf"
+        or spec.view_kind == "workflow"
+        or (spec.view_kind == "operation" and spec.operation is not None)
+        or spec.operation is OperationType.REMOVE_METADATA
+    )
 
 
 class _LazyPages(Mapping[str, QWidget]):
@@ -1105,12 +1433,34 @@ class _LazyPages(Mapping[str, QWidget]):
 def build_tool_page(spec: ToolSpec, locale: Locale, settings: AppSettings) -> QWidget | None:
     """Create the page that serves one registered tool, or None when it has no page."""
 
+    if spec.key == "scan_to_pdf":
+        return ScannerPdfPage(locale, settings)
+    if spec.key == "create_from_pages":
+        return ComposePdfPage(locale, settings)
+    if spec.key == "word_to_pdf":
+        return OfficePdfPage("word", locale, settings)
+    if spec.key == "excel_to_pdf":
+        return OfficePdfPage("excel", locale, settings)
+    if spec.key == "powerpoint_to_pdf":
+        return OfficePdfPage("powerpoint", locale, settings)
+    if spec.key == "html_to_pdf":
+        return CreatePdfPage(locale, settings, html_only=True)
+    if spec.key == "sign_pdf":
+        return PasswordPdfPage(OperationType.PROTECT_PDF, locale, settings, signatures=True)
+    if spec.key == "compare_pdf":
+        return ComparePdfPage(locale, settings)
     if spec.view_kind == "viewer":
         return None
+    if spec.view_kind == "operation" and spec.operation is OperationType.CREATE_PDF:
+        return CreatePdfPage(locale, settings)
+    if spec.view_kind == "operation" and spec.operation is OperationType.CONVERT_PDF:
+        return ConvertPdfPage(locale, settings)
     if spec.view_kind == "operation" and spec.operation is OperationType.COMPRESS_PDF:
         return CompressPdfPage(locale, settings)
     if spec.view_kind == "operation" and spec.operation is OperationType.OCR_PDF:
         return OcrPdfPage(locale, settings)
+    if spec.view_kind == "operation" and spec.operation is OperationType.EDIT_PDF:
+        return EditPdfPage(locale, settings)
     if spec.view_kind == "operation" and spec.operation is OperationType.REDACT_PDF:
         return RedactPdfPage(locale, settings)
     if spec.view_kind == "operation" and spec.operation is OperationType.WATERMARK_PDF:
@@ -1120,6 +1470,8 @@ def build_tool_page(spec: ToolSpec, locale: Locale, settings: AppSettings) -> QW
         OperationType.UNLOCK_PDF,
     }:
         return PasswordPdfPage(cast(OperationType, spec.operation), locale, settings)
+    if spec.operation is OperationType.FILL_FORM:
+        return FormsPdfPage(locale, settings)
     if spec.operation is OperationType.REMOVE_METADATA:
         return SharePdfPage(locale, settings)
     if spec.view_kind == "operation" and spec.operation is OperationType.MERGE_PDFS:

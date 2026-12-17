@@ -17,6 +17,8 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QMouseEvent, QPainter, QPen
 
+from priveopdf.domain.jobs import NUMBER_POSITIONS
+
 
 class PageOverlay(QObject):
     """Something drawn above one page's pixels, clipped to that page.
@@ -191,20 +193,45 @@ class WatermarkOverlay(PageOverlay):
         self._text = ""
         self._layout = "diagonal"
         self._opacity = 0.3
+        self._position = NUMBER_POSITIONS[0]
+        self._first_number = 1
+        self._show_total = False
+        self._count = 0
         # The engine paints gray 0.25: the preview shows the same ink.
         self._color = color if color is not None else QColor(64, 64, 64)
 
-    def set_watermark(self, text: str, layout: str, opacity: float) -> None:
+    def set_watermark(
+        self,
+        text: str,
+        layout: str,
+        opacity: float,
+        *,
+        position: str = NUMBER_POSITIONS[0],
+        first_number: int = 1,
+        show_total: bool = False,
+        count: int = 0,
+    ) -> None:
+        self._position = position
+        self._first_number = first_number
+        self._show_total = show_total
+        self._count = count
         self._text, self._layout, self._opacity = text, layout, opacity
         self.changed.emit()
 
     def paint(self, painter: QPainter, page: int, rect: QRectF, zoom: float) -> None:
-        del page
-        from priveopdf.domain.watermark_layout import placements, text_width
+        from priveopdf.domain.watermark_layout import page_label, placements, text_width
 
+        text = self._text
+        if self._layout == "numbers":
+            if page >= self._count:
+                return
+            text = page_label(page, self._count, self._first_number, self._show_total)
         try:
             size, angle, origins = placements(
-                self._text, self._layout, (0.0, 0.0, rect.width() / zoom, rect.height() / zoom)
+                text,
+                self._layout,
+                (0.0, 0.0, rect.width() / zoom, rect.height() / zoom),
+                position=self._position,
             )
         except ValueError:
             return
@@ -216,8 +243,8 @@ class WatermarkOverlay(PageOverlay):
         font.setPixelSize(max(1, round(size * zoom)))
         # The copies are placed for Helvetica-Bold widths: stretch the system
         # font to the same line length so the preview sits where the output will.
-        measured = QFontMetricsF(font).horizontalAdvance(self._text)
-        wanted = text_width(self._text, size) * zoom
+        measured = QFontMetricsF(font).horizontalAdvance(text)
+        wanted = text_width(text, size) * zoom
         if measured > 0 and wanted > 0:
             font.setStretch(max(1, min(4000, round(100 * wanted / measured))))
         painter.setFont(font)
@@ -227,6 +254,6 @@ class WatermarkOverlay(PageOverlay):
             # Page points, y up, to viewport pixels, y down.
             painter.translate(rect.x() + x * zoom, rect.y() + (height - y) * zoom)
             painter.rotate(-angle)
-            painter.drawText(QPointF(0, 0), self._text)
+            painter.drawText(QPointF(0, 0), text)
             painter.restore()
         painter.restore()

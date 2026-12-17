@@ -4,10 +4,14 @@ import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from priveopdf.domain.document_inspection import DocumentInspection, unavailable_inspection
+from priveopdf.domain.edits import Artwork
+from priveopdf.domain.forms import FormReport
+from priveopdf.domain.jobs import SignatureCheck
 from priveopdf.domain.share_inspection import ShareInspection
 from priveopdf.workers.document_metadata_cache import (
     SHARED_DOCUMENT_METADATA_CACHE,
@@ -63,10 +67,18 @@ class DocumentInspectionWorker(QObject):
         supervisor: ProcessSupervisor | None = None,
         metadata_cache: DocumentMetadataCache | None = None,
         deep: bool = False,
+        detect_language: bool = False,
+        forms: bool = False,
+        artwork: bool | Literal["thumbnail"] = False,
+        signature: bool = False,
     ) -> None:
         super().__init__()
         self._pdf_path = pdf_path
+        self._forms = forms
+        self._artwork: bool | Literal["thumbnail"] = artwork
+        self._signature = signature
         self._deep = deep
+        self._detect_language = detect_language
         self._supervisor = supervisor or ProcessSupervisor()
         self._metadata_cache = (
             SHARED_DOCUMENT_METADATA_CACHE if metadata_cache is None else metadata_cache
@@ -74,6 +86,37 @@ class DocumentInspectionWorker(QObject):
 
     @Slot()
     def run(self) -> None:
+        if self._signature:
+            try:
+                result = self._supervisor.verify_signature(self._pdf_path)
+            except Exception:  # noqa: BLE001 - release the worker on failure without exposing data
+                result = SignatureCheck("unavailable")
+            self.finished.emit(result)
+            return
+        if self._artwork:
+            try:
+                pixels = self._supervisor.inspect_artwork(
+                    self._pdf_path, thumbnail=self._artwork == "thumbnail"
+                )
+            except Exception:
+                pixels = ""
+            self.finished.emit(pixels)
+            return
+        if self._forms:
+            try:
+                report = self._supervisor.inspect_forms(self._pdf_path)
+            except Exception:  # noqa: BLE001 - never leave a running inspection thread behind
+                report = FormReport(error="unavailable")
+            self.finished.emit(report)
+            return
+        if self._detect_language:
+            # Optional, uncached hint. An unavailable renderer must not block OCR.
+            try:
+                language = self._supervisor.detect_ocr_language(self._pdf_path)
+            except Exception:  # noqa: BLE001 - always release the inspection thread
+                language = ""
+            self.finished.emit(language)
+            return
         from_cache = False
         try:
             if self._deep:
@@ -169,6 +212,10 @@ class QtDocumentInspectionRunner(QObject):
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         metadata_cache: DocumentMetadataCache | None = None,
         deep: bool = False,
+        detect_language: bool = False,
+        forms: bool = False,
+        artwork: bool | Literal["thumbnail"] = False,
+        signature: bool = False,
     ) -> None:
         super().__init__(parent)
         self._thread: QThread | None = None
@@ -178,9 +225,15 @@ class QtDocumentInspectionRunner(QObject):
         self._metadata_cache = (
             SHARED_DOCUMENT_METADATA_CACHE if metadata_cache is None else metadata_cache
         )
+        self._forms = forms
+        self._artwork: bool | Literal["thumbnail"] = artwork
+        self._signature = signature
         self._deep = deep
+        self._detect_language = detect_language
         self._running = False
-        self._pending_result: DocumentInspectionResult | None = None
+        self._pending_result: (
+            DocumentInspectionResult | FormReport | SignatureCheck | Artwork | str | None
+        ) = None
 
     def is_running(self) -> bool:
         return self._running
@@ -197,7 +250,11 @@ class QtDocumentInspectionRunner(QObject):
             pdf_path,
             self._supervisor,
             self._metadata_cache,
+            forms=self._forms,
+            signature=self._signature,
+            artwork=self._artwork,
             deep=self._deep,
+            detect_language=self._detect_language,
         )
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
@@ -211,6 +268,9 @@ class QtDocumentInspectionRunner(QObject):
     def cancel(self) -> bool:
         if not self._running or self._supervisor is None:
             return False
+        if self._detect_language or self._forms or self._artwork or self._signature:
+            self._supervisor.request_cancel()
+            return True
         return self._supervisor.cancel()
 
     def shutdown(self) -> bool:
@@ -219,7 +279,9 @@ class QtDocumentInspectionRunner(QObject):
         return shutdown_runner_thread(self._thread, self.cancel)
 
     @Slot(object)
-    def _handle_finished(self, result: DocumentInspectionResult) -> None:
+    def _handle_finished(
+        self, result: DocumentInspectionResult | FormReport | SignatureCheck | Artwork | str
+    ) -> None:
         self._pending_result = result
 
     @Slot()

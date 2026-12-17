@@ -10,14 +10,21 @@ one click.
 
 ## How to use it
 
-Open **Watermark PDF** from the home page, family **SECURE PDF**, or from an
+Open **Watermark PDF** from **Home → Secure** or from an
 open PDF with **Tools**. Drop a single PDF.
 
-The pages show on the left. On the right, enter the **Text** (up to 120
-characters: Latin letters with accents, digits, common punctuation), choose
-the **Layout** — diagonal and centered, or repeated over the page — and the
-**Strength** (light, medium, strong). The preview updates on the pages with
+Choose a **Layout** on the right. The preview on the left updates with
 every change. Ctrl + wheel sets the zoom.
+
+- For a diagonal or repeated watermark, enter the **Text** (up to 120 Latin
+  letters with accents, digits and common punctuation) and select a **Strength**.
+- For **Page numbers**, choose a **Position** at the top or bottom, aligned
+  left, center or right. The **Format** shows the number alone or the number
+  followed by the last number. For example, setting **Start at** to 5 for
+  three pages gives 5/7, 6/7 and 7/7. The starting number can range from
+  1 to 99,999. All pages are numbered from the first page. Check the margins
+  to avoid covering text. Existing numbers and the viewer’s page counter
+  remain unchanged.
 
 A destination file is proposed at once in the PDF's folder, for example
 `contract_watermarked.pdf`; **CHANGE…** picks another. Click **WATERMARK THE

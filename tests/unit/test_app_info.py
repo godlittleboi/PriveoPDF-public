@@ -49,7 +49,13 @@ def test_runtime_identity_distinguishes_public_dev_and_beta(monkeypatch, tmp_pat
     assert app_info.get_runtime_app_id() == app_info.DEV_APP_ID
     assert app_info.get_runtime_display_name() == app_info.DEV_APP_DISPLAY_NAME
 
+    monkeypatch.setattr(app_info, "get_app_version", lambda: "1.0.0")
+    assert app_info.get_app_channel() == "stable"
+    for locale in ("fr", "en", "es"):
+        assert app_info.get_display_version(locale) == "v1.0.0 DEV"
+
     monkeypatch.setenv(app_info.BETA_RUNTIME_ENV, "1")
+    assert app_info.get_display_version("fr") == "v1.0.0 beta"
     assert app_info.is_beta_runtime() is True
     assert app_info.is_dev_runtime() is False
     assert app_info.get_runtime_app_id() == app_info.BETA_APP_ID
@@ -57,6 +63,7 @@ def test_runtime_identity_distinguishes_public_dev_and_beta(monkeypatch, tmp_pat
 
 
 def test_display_version_keeps_installed_version_separate(monkeypatch) -> None:  # noqa: ANN001
+    monkeypatch.delenv(app_info.DEV_RUNTIME_ENV, raising=False)
     monkeypatch.setattr(app_info, "get_app_version", lambda: "0.1.0b1")
 
     assert app_info.get_display_version("en") == "v0.1.0b1 beta"

@@ -10,9 +10,12 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pikepdf
+
+if TYPE_CHECKING:
+    from PySide6.QtPdf import QPdfDocument
 
 
 class OracleStatus(StrEnum):
@@ -120,6 +123,17 @@ def validate_structural_outputs(
                         sources[reference.source_index].pages[reference.page_index]
                     )
                     output_page = pikepdf.Page(output.pages[output_page_index])
+                    if tool_id == "edit_pdf" and output_page_index == 0:
+                        # Verify and remove only our final addition on this in-memory copy.
+                        annots = output_page.obj.Annots
+                        added = annots[len(annots) - 1]
+                        if (
+                            added.Subtype != pikepdf.Name.Square
+                            or added.F != 4
+                            or not added.AP.N.read_bytes().strip()
+                        ):
+                            return _semantic_failure("edit_appearance", "missing printable square")
+                        del annots[len(annots) - 1]
                     failure = _compare_page_snapshots(
                         _page_snapshot(source_page),
                         _page_snapshot(output_page),
@@ -150,7 +164,9 @@ def validate_structural_outputs(
             semantic_pages_checked=checked,
         )
 
-    visual = _validate_visual_outputs(input_files, output_paths, plans)
+    visual = _validate_visual_outputs(
+        input_files, output_paths, plans, check_red_box=tool_id == "edit_pdf"
+    )
     return StructuralOracleResult(
         semantic_status=OracleStatus.OK,
         visual_status=visual.status,
@@ -301,7 +317,7 @@ def _expected_plans(
     page_count = page_counts[0]
     if tool_id in {"protect", "unlock_pdf"}:
         return (tuple(PageReference(0, page) for page in range(page_count)),)
-    if tool_id in {"compress", "share_check"}:
+    if tool_id in {"compress", "share_check", "edit_pdf"}:
         if options.get("profile", "lossless") != "lossless":
             raise ValueError("lossless oracle does not qualify lossy image optimization")
         return (tuple(PageReference(0, page) for page in range(page_count)),)
@@ -549,6 +565,7 @@ def _validate_visual_outputs(
     plans: Sequence[Sequence[PageReference]],
     *,
     output_page_indices: Sequence[Sequence[int]] | None = None,
+    check_red_box: bool = False,
 ) -> _VisualResult:
     try:
         source_documents = [_load_qt_document(Path(path)) for path in input_files]
@@ -625,6 +642,18 @@ def _validate_visual_outputs(
                     if expected is None:
                         skipped += 1
                         continue
+                    if check_red_box and output_page_index == 0:
+                        size = output_document.pagePointSize(0)
+                        sx, sy = observed.width / size.width(), observed.height / size.height()
+                        region = (int(8 * sx), int(8 * sy), int(62 * sx) + 1, int(32 * sy) + 1)
+                        patch = observed.crop(region)
+                        if min(sx, sy) >= 0.3 and not any(
+                            r > 140 and g < 110 and b < 110
+                            for r, g, b in patch.get_flattened_data()
+                        ):
+                            return _visual_failure("edit_missing_ink", "missing red mark")
+                        # Outside the expected ink, every pixel is compared as usual.
+                        expected.paste(patch, region)
                     difference = _image_difference(expected, observed)
                     if difference is None:
                         return _visual_failure(
@@ -786,7 +815,13 @@ def _qt_page_text_signature(
     return tuple(sorted(characters.items()))
 
 
-def _image_difference(expected: Any, observed: Any) -> tuple[float, float] | None:
+def _image_difference(
+    expected: Any,
+    observed: Any,
+    *,
+    max_normalized_mae: float = _MAX_NORMALIZED_MAE,
+    max_changed_fraction: float = _MAX_CHANGED_PIXEL_FRACTION,
+) -> tuple[float, float] | None:
     from PIL import ImageChops
 
     if expected.size != observed.size:
@@ -801,8 +836,8 @@ def _image_difference(expected: Any, observed: Any) -> tuple[float, float] | Non
     changed_fraction = changed_pixels / pixel_count
     if (
         not math.isfinite(normalized_mae)
-        or normalized_mae > _MAX_NORMALIZED_MAE
-        or changed_fraction > _MAX_CHANGED_PIXEL_FRACTION
+        or normalized_mae > max_normalized_mae
+        or changed_fraction > max_changed_fraction
     ):
         return None
     return normalized_mae, changed_fraction
@@ -812,6 +847,119 @@ def _pixel_changed(pixel: Any) -> bool:
     if isinstance(pixel, tuple):
         return max(int(channel) for channel in pixel) > _CHANGED_CHANNEL_TOLERANCE
     return int(pixel or 0) > _CHANGED_CHANNEL_TOLERANCE
+
+
+def validate_conversion_outputs(
+    source_path: Path,
+    output_paths: Sequence[Path],
+    output_format: str,
+    page_numbers: tuple[int, ...],
+    dpi: int,
+    *,
+    render_visual: bool = True,
+) -> StructuralOracleResult:
+    """Check file types, page mapping and content independently of the exporter."""
+    document = None
+    try:
+        document = _load_qt_document(source_path)
+        if document is None:
+            return _semantic_failure("conversion_source_load", "source is not renderable")
+        with pikepdf.open(source_path) as source:
+            if not page_numbers or any(not 1 <= page <= len(source.pages) for page in page_numbers):
+                return _semantic_failure("conversion_pages", "invalid source page mapping")
+            if output_format == "txt":
+                return _validate_converted_text(document, output_paths, page_numbers)
+            return _validate_converted_images(
+                document,
+                source,
+                output_paths,
+                output_format,
+                page_numbers,
+                dpi,
+                render_visual=render_visual,
+            )
+    except Exception as exc:
+        return _semantic_failure("conversion_oracle_exception", type(exc).__name__)
+    finally:
+        _close_qt_documents((document,))
+
+
+def _validate_converted_text(
+    document: QPdfDocument, output_paths: Sequence[Path], page_numbers: tuple[int, ...]
+) -> StructuralOracleResult:
+    if len(output_paths) != 1:
+        return _semantic_failure("conversion_count", "expected one text file")
+    observed = output_paths[0].read_text(encoding="utf-8", errors="strict")
+    expected = "\n\f\n".join(document.getAllText(page - 1).text() for page in page_numbers)
+    if " ".join(unicodedata.normalize("NFC", observed).split()) != " ".join(
+        unicodedata.normalize("NFC", expected).split()
+    ):
+        return _semantic_failure("conversion_text", "selected text differs")
+    return StructuralOracleResult(
+        OracleStatus.OK,
+        OracleStatus.NOT_APPLICABLE,
+        semantic_pages_checked=len(page_numbers),
+        text_pages_checked=len(page_numbers),
+    )
+
+
+def _validate_converted_images(
+    document: QPdfDocument,
+    source: pikepdf.Pdf,
+    output_paths: Sequence[Path],
+    output_format: str,
+    page_numbers: tuple[int, ...],
+    dpi: int,
+    *,
+    render_visual: bool,
+) -> StructuralOracleResult:
+    from PIL import Image
+    from PySide6.QtCore import QSize
+
+    if output_format not in {"jpg", "png"} or len(output_paths) != len(page_numbers):
+        return _semantic_failure("conversion_count", "unexpected image format or count")
+    checked = 0
+    for path, page in zip(output_paths, page_numbers, strict=True):
+        points = document.pagePointSize(page - 1)
+        unit = float(source.pages[page - 1].obj.get("/UserUnit", 1))
+        dimensions = tuple(
+            math.ceil(value * unit * dpi / 72) for value in (points.width(), points.height())
+        )
+        if any(value <= 0 for value in dimensions) or math.prod(dimensions) > 20_000_000:
+            return _semantic_failure("conversion_dimensions", "image exceeds limits", checked)
+        with Image.open(path) as image:
+            if image.format != {"jpg": "JPEG", "png": "PNG"}[output_format]:
+                return _semantic_failure("conversion_format", "image type differs", checked)
+            if image.size != dimensions:
+                return _semantic_failure("conversion_dimensions", "image size differs", checked)
+            image.load()
+            if render_visual:
+                with (
+                    _render_qt_page(document, page - 1, QSize(*dimensions), 0) as expected_image,
+                    image.convert("RGB") as observed_image,
+                ):
+                    # Compare compact previews after checking full-resolution dimensions.
+                    for preview in (expected_image, observed_image):
+                        preview.thumbnail((256, 256), Image.Resampling.LANCZOS)
+                    difference = _image_difference(
+                        expected_image,
+                        observed_image,
+                        max_normalized_mae=0.015 if output_format == "jpg" else _MAX_NORMALIZED_MAE,
+                        max_changed_fraction=0.2
+                        if output_format == "jpg"
+                        else _MAX_CHANGED_PIXEL_FRACTION,
+                    )
+                    if difference is None:
+                        return _semantic_failure(
+                            "conversion_pixels", "selected page differs", checked
+                        )
+        checked += 1
+    return StructuralOracleResult(
+        OracleStatus.OK,
+        OracleStatus.OK if render_visual else OracleStatus.NOT_APPLICABLE,
+        semantic_pages_checked=checked,
+        visual_pages_checked=checked if render_visual else 0,
+    )
 
 
 def validate_photocopy_output(source_path: Path, output_path: Path) -> StructuralOracleResult:

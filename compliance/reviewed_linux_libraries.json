@@ -4,48 +4,48 @@
       "app/_internal/PySide6/Qt/lib/libQt6Network.so.6",
       "app/_internal/libQt6Network.so.6"
     ],
-    "sha256": "d19f38938321cd546630be758af2b855b35d28351d54eb48957e720e7aad27d1",
+    "sha256": "fb0df8691ba381c46ede98d0721d1a7b63716e11194f48dd6aac46e0abe9b739",
     "upstream_member": "PySide6/Qt/lib/libQt6Network.so.6",
-    "upstream_package": "pyside6_essentials-6.11.3-cp310-abi3-manylinux_2_34_x86_64.whl",
-    "upstream_package_sha256": "c6a5c3b58bf55aef6e09a7de690ff6133335014ab81a7f22f56363ea08e8f6a3"
+    "upstream_package": "pyside6_essentials-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl",
+    "upstream_package_sha256": "a00502f8690532b30eb5a40fc2b9268cb43448c668030812f29b542c09f5cec2"
   },
   {
     "paths": [
       "app/_internal/PySide6/Qt/lib/libQt6Quick.so.6",
       "app/_internal/libQt6Quick.so.6"
     ],
-    "sha256": "4d31ce6cbbda701f6d576f60c8c159c7d6ebbc7a0d31daa8fe08d73679f46410",
+    "sha256": "3f46d0c753bd211ef3209a72aff4d95169ecb561668aafeb1050270c36242d6d",
     "upstream_member": "PySide6/Qt/lib/libQt6Quick.so.6",
-    "upstream_package": "pyside6_essentials-6.11.3-cp310-abi3-manylinux_2_34_x86_64.whl",
-    "upstream_package_sha256": "c6a5c3b58bf55aef6e09a7de690ff6133335014ab81a7f22f56363ea08e8f6a3"
+    "upstream_package": "pyside6_essentials-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl",
+    "upstream_package_sha256": "a00502f8690532b30eb5a40fc2b9268cb43448c668030812f29b542c09f5cec2"
   },
   {
     "paths": [
       "app/_internal/PySide6/Qt/lib/libQt6Widgets.so.6",
       "app/_internal/libQt6Widgets.so.6"
     ],
-    "sha256": "690cd8c67b6e90d02e4ad7ebc38cea5bde29f61f08aa44d7d1b4f7bc932720fe",
+    "sha256": "93ad52efccbab5233a6f58775dd13993e5ababd210783c1f038e6b6194c875fa",
     "upstream_member": "PySide6/Qt/lib/libQt6Widgets.so.6",
-    "upstream_package": "pyside6_essentials-6.11.3-cp310-abi3-manylinux_2_34_x86_64.whl",
-    "upstream_package_sha256": "c6a5c3b58bf55aef6e09a7de690ff6133335014ab81a7f22f56363ea08e8f6a3"
+    "upstream_package": "pyside6_essentials-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl",
+    "upstream_package_sha256": "a00502f8690532b30eb5a40fc2b9268cb43448c668030812f29b542c09f5cec2"
   },
   {
     "paths": [
       "app/_internal/PySide6/Qt/plugins/imageformats/libqtiff.so"
     ],
-    "sha256": "9595327529b6277245dd9d1cafcf0f412616d13e7853464b0f7c831fea415a9a",
+    "sha256": "5aa6749f0ac800431b081c7b0fdac0ad0a9b106ce57caf52522ebb59dc76e3a5",
     "upstream_member": "PySide6/Qt/plugins/imageformats/libqtiff.so",
-    "upstream_package": "pyside6_essentials-6.11.3-cp310-abi3-manylinux_2_34_x86_64.whl",
-    "upstream_package_sha256": "c6a5c3b58bf55aef6e09a7de690ff6133335014ab81a7f22f56363ea08e8f6a3"
+    "upstream_package": "pyside6_essentials-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl",
+    "upstream_package_sha256": "a00502f8690532b30eb5a40fc2b9268cb43448c668030812f29b542c09f5cec2"
   },
   {
     "paths": [
       "app/_internal/PySide6/Qt/plugins/tls/libqopensslbackend.so"
     ],
-    "sha256": "b26c114d093659d484af85969021f633e40be097aad488ab54cf8c133e70226b",
+    "sha256": "3285e20a1ccef9bd15f7672a52bcb9532cd6d4e16deef4e86981f0c826f8d376",
     "upstream_member": "PySide6/Qt/plugins/tls/libqopensslbackend.so",
-    "upstream_package": "pyside6_essentials-6.11.3-cp310-abi3-manylinux_2_34_x86_64.whl",
-    "upstream_package_sha256": "c6a5c3b58bf55aef6e09a7de690ff6133335014ab81a7f22f56363ea08e8f6a3"
+    "upstream_package": "pyside6_essentials-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl",
+    "upstream_package_sha256": "a00502f8690532b30eb5a40fc2b9268cb43448c668030812f29b542c09f5cec2"
   },
   {
     "paths": [
@@ -69,9 +69,9 @@
     "paths": [
       "app/_internal/libssh.so.4"
     ],
-    "sha256": "b82bd54edb908605b8142be1a6d242df65501af0e9bb7581cc36ebf4d8a5ecfd",
+    "sha256": "361edbd89bade046fcf5a7eb4d9fdf2778d2f85444fb502edee801f3a51b5a92",
     "upstream_member": "usr/lib/x86_64-linux-gnu/libssh.so.4.9.6",
-    "upstream_package": "libssh-4:amd64=0.10.6-2ubuntu0.5",
-    "upstream_package_sha256": "2448ce5f99e49721d12f8b227f2472dd08ed7a78184dd819fd03a42693024a16"
+    "upstream_package": "libssh-4:amd64=0.10.6-2ubuntu0.6",
+    "upstream_package_sha256": "f9b019abe7ccae2d618108305f2f14eec8e52377623cbee1bcb11494a93156e2"
   }
 ]

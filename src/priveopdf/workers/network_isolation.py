@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 _PROC_NET_DEV = Path("/proc/net/dev")
@@ -28,3 +29,16 @@ def document_namespace_verified(network_devices_path: Path | None = None) -> boo
             return False
         interfaces.add(interface)
     return bool(interfaces) and interfaces <= {"lo"}
+
+
+def unsandboxed_development_allowed(environment: Mapping[str, str] | None = None) -> bool:
+    """Only an explicit choice in a source process can enable this exception (F03)."""
+    values = os.environ if environment is None else environment
+    return (
+        not getattr(sys, "frozen", False) and values.get("PRIVEOPDF_ALLOW_UNSANDBOXED_DEV") == "1"
+    )
+
+
+def worker_platform_allowed() -> bool:
+    """CA6. Linux still needs the namespace checks in its launcher and supervisor."""
+    return sys.platform.startswith("linux") or unsandboxed_development_allowed()

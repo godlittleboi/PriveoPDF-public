@@ -42,10 +42,15 @@ from priveopdf.ui.components.chrome import _attach_centered_line_icon
 from priveopdf.ui.components.document_pages_panel import (
     DOCUMENT_PAGES_FIRST_PAGE_PANEL_HEIGHT,
 )
+from priveopdf.ui.components.feedback import announce
 from priveopdf.ui.components.isolated_pdf_view import IsolatedPdfView as QPdfView
-from priveopdf.ui.components.tool_flow import format_bytes
+from priveopdf.ui.components.tool_flow import bind_tool_menu, format_bytes
 from priveopdf.ui.components.viewer_tools import ViewerTool
 from priveopdf.ui.i18n import Locale, tr
+from priveopdf.ui.reader_copy_dialog import reader_source_identity
+from priveopdf.ui.reader_details import ReaderDetails
+from priveopdf.ui.reader_portal_dialog import ReaderPortalDialog
+from priveopdf.ui.reader_print_dialog import ReaderPrintDialog
 from priveopdf.ui.theme.tokens import SIZES
 from priveopdf.ui.tool_pages.view_pdf_page import ReaderPdfView
 from priveopdf.ui.tool_specs import TOOL_SPECS_BY_KEY
@@ -74,6 +79,7 @@ _VIEWER_PANEL_MIN_WIDTH = _VIEWER_TOOLBAR_MIN_WIDTH + 20
 _DOCUMENT_HEADER_BUTTON_MIN_WIDTH = SIZES["button_primary"] + 24
 _PAGE_NUMBER_INPUT_MIN_WIDTH = _VIEWER_PAGE_LABEL_MIN_WIDTH
 _PAGE_NUMBER_INPUT_MAX_WIDTH = 120
+_BOOKMARK_MENU_SIZE = 12
 
 
 class DocumentWorkspace(QWidget):
@@ -81,6 +87,9 @@ class DocumentWorkspace(QWidget):
     tool_requested = Signal(str)
     workspace_files_added = Signal(list)
     reading_mode_changed = Signal(bool)
+    bookmark_feedback = Signal(str)
+    document_opened = Signal(object)
+    copy_requested = Signal(object, object, int, object)
     page_count_ready = Signal(object, int)
     page_count_failed = Signal(object, str)
 
@@ -101,12 +110,16 @@ class DocumentWorkspace(QWidget):
         )
         self._context: DocumentContext | None = None
         self._current_path: Path | None = None
+        self._source_identity: tuple[int, ...] = ()
         self._password_required = False
         self._known_page_count: int | None = None
         self._inspection: DocumentInspection | None = None
         self._queued_inspection_path: Path | None = None
         self._drawer_view: Literal["pages", "info"] | None = None
         self._reading_mode = False
+        # Local to the reader. The same PDF can be open in two different sessions.
+        self._bookmarks: dict[str | Path, set[int]] = {}
+        self._bookmark_pages: set[int] = set()
         # Zoom before the reading mode, restored when it ends (B09).
         self._zoom_before_reading: tuple[QPdfView.ZoomMode, float] | None = None
         self._badges_available = False
@@ -167,7 +180,56 @@ class DocumentWorkspace(QWidget):
             lambda _checked=False: self._open_source_folder()
         )
         self._more_menu.addAction(self._reading_mode_action)
+        self._spread = QAction(self)
+        self._spread.setCheckable(True)
+        self._rotate = QAction(self)
+        self._page_text = QAction(self)
+        self._page_links = QAction(self)
+        for action, sequence, slot in (
+            (self._spread, "Ctrl+Shift+2", self._toggle_spread),
+            (self._rotate, "Ctrl+Shift+Right", self._turn_page),
+            (self._page_text, "Ctrl+Shift+T", self._read_page),
+            (self._page_links, "Ctrl+Shift+L", self._list_links),
+        ):
+            action.setShortcut(QKeySequence(sequence))
+            action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            action.triggered.connect(slot)
+            self.addAction(action)
+            self._more_menu.addAction(action)
         self._more_menu.addSeparator()
+        self._bookmark_action = QAction(self)
+        self._bookmark_action.setShortcut(QKeySequence("Ctrl+D"))
+        self._bookmark_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._bookmark_action.setAutoRepeat(False)
+        self._bookmark_action.triggered.connect(self._toggle_bookmark)
+        self.addAction(self._bookmark_action)
+        self._more_menu.addAction(self._bookmark_action)
+        self._bookmark_menu = QMenu(self._more_menu)
+        self._bookmark_menu.aboutToShow.connect(self._rebuild_bookmark_menu)
+        self._more_menu.addMenu(self._bookmark_menu)
+        self._outline_action = QAction(self)
+        self._outline_action.triggered.connect(self._outline)
+        self._more_menu.addAction(self._outline_action)
+        self._more_menu.addSeparator()
+        self._copy_action = QAction(self)
+        self._copy_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        self._copy_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._copy_action.setAutoRepeat(False)
+        self._copy_action.triggered.connect(lambda: self._request_copy())
+        self._copy_action.setEnabled(False)
+        self.addAction(self._copy_action)
+        self._more_menu.addAction(self._copy_action)
+        self._print_action = QAction(self)
+        self._print_action.setShortcut(QKeySequence.StandardKey.Print)
+        self._print_action.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._print_action.setAutoRepeat(False)
+        self._print_action.setEnabled(False)
+        self._print_action.triggered.connect(self._request_print)
+        self.addAction(self._print_action)
+        self._more_menu.addAction(self._print_action)
+        self._share = QAction(self)
+        self._share.triggered.connect(self._share_mail)
+        self._more_menu.addAction(self._share)
         self._more_menu.addAction(self._open_folder_action)
 
         header.addWidget(self._badges_host)
@@ -200,6 +262,7 @@ class DocumentWorkspace(QWidget):
         self._pdf_view = ReaderPdfView()
         self._pdf_view.setDocument(self._document)
         self._pdf_view.enable_text_prefetch()
+        self._pdf_view.link_requested.connect(self._follow_link)
         self._pdf_view.setPageMode(QPdfView.PageMode.MultiPage)
         self._apply_opening_zoom_mode()
         self._pdf_view.setMinimumHeight(460)
@@ -277,6 +340,14 @@ class DocumentWorkspace(QWidget):
 
         self._input_panel = PdfInputPanel(multiple=False, locale=locale)
         self._input_panel.paths_selected.connect(self.workspace_files_added.emit)
+        self._open_input = QAction(self)
+        self._open_input.setShortcut(QKeySequence("Ctrl+O"))
+        self._open_input.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._open_input.setAutoRepeat(False)
+        self._open_input.triggered.connect(self._input_panel.browse)
+        self.addAction(self._open_input)
+        self._more_menu.addAction(self._open_input)
+        bind_tool_menu(self, self._more_button, self._more_menu)
 
         viewer_panel = SurfacePanel(role="primary")
         self._viewer_panel = viewer_panel
@@ -376,19 +447,28 @@ class DocumentWorkspace(QWidget):
             display_name=document.display_name,
             source_kind="workspace",
         )
-        self.set_document_context(context, page_count=document.page_count)
+        self.set_document_context(
+            context, page_count=document.page_count, document_id=document.document_id
+        )
 
     def set_document_context(
         self,
         context: DocumentContext | None,
         *,
         page_count: int | None = None,
+        document_id: str | None = None,
     ) -> None:
         if context is None:
             self._set_empty_state()
             return
         self._context = context
-        if self._current_path != context.source_path:
+        pages = self._bookmarks.setdefault(document_id or context.source_path, set())
+        switched = pages is not self._bookmark_pages
+        if switched:
+            self._more_menu.close()
+            self._bookmark_pages = pages
+            self._refresh_bookmark_actions()
+        if switched or self._current_path != context.source_path:
             self.load_document(context.source_path, page_count=page_count)
             return
         if page_count is not None:
@@ -397,11 +477,16 @@ class DocumentWorkspace(QWidget):
 
     def load_document(self, path: Path, *, page_count: int | None = None) -> None:
         candidate = Path(path)
+        if self._context is None or self._context.source_path != candidate:
+            self._bookmark_pages = self._bookmarks.setdefault(candidate, set())
         self._set_password_required(False)
         self._input_panel.set_loaded(True)
         self._input_panel.setVisible(False)
         self._viewer_panel.setVisible(True)
         self._current_path = candidate
+        self._print_action.setEnabled(False)
+        self._copy_action.setEnabled(False)
+        self._source_identity = reader_source_identity(candidate)
         self._known_page_count = page_count
         self._inspection = None
         self._document.close()
@@ -451,7 +536,11 @@ class DocumentWorkspace(QWidget):
         self._apply_opening_zoom_mode()
         loaded_count = self._document.pageCount()
         if loaded_count > 0:
+            self._copy_action.setEnabled(bool(self._source_identity))
+            self._print_action.setEnabled(bool(self._source_identity))
             self._known_page_count = loaded_count
+            self._bookmark_pages.intersection_update(range(1, loaded_count + 1))
+            self.document_opened.emit(candidate)
             self.page_count_ready.emit(candidate, loaded_count)
             self._document_pages_panel.set_document(candidate, loaded_count)
             self._resize_thumbnail_area(loaded_count)
@@ -468,10 +557,18 @@ class DocumentWorkspace(QWidget):
         if self._password_required:
             self._status_label.setText(tr("viewer.password_required", locale))
         self._input_panel.set_locale(locale)
+        self._open_input.setText(tr("extra.open_input", locale))
         self._home_button.setText(tr("button.home", locale))
         self._thumbnails_title.setText(tr("document.thumbnails", locale))
         self._previous_button.setText(tr("viewer.previous_short", locale))
         self._previous_button.setToolTip(tr("viewer.previous", locale))
+        self._previous_button.setAccessibleName(tr("viewer.previous", locale))
+        self._next_button.setAccessibleName(tr("viewer.next", locale))
+        self._spread.setText(tr("reader.spread", locale))
+        self._rotate.setText(tr("reader.rotate", locale))
+        self._page_text.setText(tr("reader.page_text", locale))
+        self._page_links.setText(tr("reader.links", locale))
+        self._share.setText(tr("reader.mail", locale))
         self._next_button.setText(tr("viewer.next_short", locale))
         self._next_button.setToolTip(tr("viewer.next", locale))
         self._zoom_out_button.setText("-")
@@ -492,6 +589,7 @@ class DocumentWorkspace(QWidget):
             (self._search_previous, "viewer.search.previous"),
             (self._search_next, "viewer.search.next"),
             (self._search_close, "viewer.search.close"),
+            (self._search_results, "reader.matches"),
         ):
             widget.setToolTip(tr(key, locale))
             widget.setAccessibleName(tr(key, locale))
@@ -531,6 +629,8 @@ class DocumentWorkspace(QWidget):
         self._search_next.clicked.connect(lambda: self._pdf_view.show_match(1))
         self._search_count = QLabel()
         self._search_count.setObjectName("HelpText")
+        self._search_results = IconButton("≡")
+        self._search_results.clicked.connect(self._show_matches)
         self._search_close = IconButton("X")
         self._search_close.clicked.connect(lambda: self._close_search())
         for widget in (
@@ -538,6 +638,7 @@ class DocumentWorkspace(QWidget):
             self._search_previous,
             self._search_next,
             self._search_count,
+            self._search_results,
             self._search_close,
         ):
             layout.addWidget(widget, 1 if widget is self._search_input else 0)
@@ -599,6 +700,9 @@ class DocumentWorkspace(QWidget):
         else:
             text = ""
         self._search_count.setText(text)
+        self._search_results.setEnabled(bool(total))
+        if state in {"done", "failed"}:
+            announce(self._search_bar, text)
         self._search_previous.setEnabled(total > 1)
         self._search_next.setEnabled(total > 1)
 
@@ -609,6 +713,9 @@ class DocumentWorkspace(QWidget):
             and event.type() == QEvent.Type.KeyPress
         ):
             key = event.key()
+            if key == Qt.Key.Key_Down and self._search_results.isEnabled():
+                self._show_matches()
+                return True
             if key == Qt.Key.Key_Escape:
                 self._close_search()
                 return True
@@ -630,7 +737,9 @@ class DocumentWorkspace(QWidget):
         compatible_specs = tuple(
             spec
             for spec in sorted(TOOL_SPECS_BY_KEY.values(), key=lambda item: item.order)
-            if spec.available and spec.input_kind == "pdf_single" and spec.key != "view"
+            if spec.available
+            and (spec.input_kind == "pdf_single" or spec.key == "create_from_pages")
+            and spec.key != "view"
         )
         for spec in compatible_specs:
             action = QAction(tr(spec.title_key, self._locale).upper(), self._use_with_menu)
@@ -784,7 +893,12 @@ class DocumentWorkspace(QWidget):
         self._input_panel.setVisible(True)
         self._viewer_panel.setVisible(False)
         self._context = None
+        self._more_menu.close()
+        self._bookmark_pages = set()
         self._current_path = None
+        self._print_action.setEnabled(False)
+        self._copy_action.setEnabled(False)
+        self._source_identity = ()
         self._known_page_count = None
         self._inspection = None
         self._queued_inspection_path = None
@@ -802,6 +916,139 @@ class DocumentWorkspace(QWidget):
         self._set_diagnostic_badges([])
         self._refresh_document_labels()
         self._refresh_diagnostic_view()
+
+    def forget_bookmarks(self, document_id: str) -> None:
+        pages = self._bookmarks.pop(document_id, None)
+        if pages is not None:
+            pages.clear()
+
+    def _refresh_bookmark_actions(self) -> None:
+        page = self._pdf_view.pageNavigator().currentPage() + 1
+        ready = 1 <= page <= self._document.pageCount() and not self._password_required
+        marked = page in self._bookmark_pages
+        key = "document.bookmark.remove" if marked else "document.bookmark.add"
+        self._bookmark_action.setText(tr(key, self._locale))
+        self._bookmark_action.setEnabled(ready)
+        for command in (self._rotate, self._spread, self._page_text, self._page_links, self._share):
+            command.setEnabled(ready)
+        if not ready:
+            self._spread.setChecked(False)
+        self._outline_action.setText(tr("reader.outline", self._locale))
+        self._outline_action.setEnabled(ready)
+        self._bookmark_menu.setTitle(
+            tr("document.bookmark.menu", self._locale, count=len(self._bookmark_pages))
+        )
+        self._bookmark_menu.setEnabled(ready and bool(self._bookmark_pages))
+
+    def _show_matches(self) -> None:
+        matches = self._pdf_view.excerpts()
+        if not matches or self._search_timer.isActive():
+            return
+        panel = ReaderDetails(self, self._locale, self._document, "matches")
+        panel.chosen.connect(self._pdf_view.select_match)
+        panel.show_matches(matches, self._search_view[0])
+
+    def _list_links(self) -> None:
+        page = self._pdf_view.pageNavigator().currentPage()
+        if self._page_links.isEnabled():
+            panel = ReaderDetails(self, self._locale, self._document, "links", page=page)
+            panel.chosen.connect(self._follow_link)
+            panel.open()
+
+    def _follow_link(self, target: object) -> None:
+        if self._current_path is None or not self._page_links.isEnabled():
+            return
+        if type(target) is int and 0 <= target < self._document.pageCount():
+            self._jump_to_page(target + 1)
+        elif isinstance(target, str):
+            ReaderPortalDialog(
+                self, self._locale, self._current_path, self._source_identity, target
+            ).open()
+
+    def _share_mail(self) -> None:
+        if self._current_path is not None and self._share.isEnabled():
+            ReaderPortalDialog(self, self._locale, self._current_path, self._source_identity).open()
+
+    def current_page_index(self) -> int:
+        return max(0, self._pdf_view.pageNavigator().currentPage())
+
+    def _read_page(self) -> None:
+        page = self._pdf_view.pageNavigator().currentPage()
+        if self._page_text.isEnabled():
+            panel = ReaderDetails(self, self._locale, self._document, "page_text", page=page)
+            panel.chosen.connect(self._jump_to_page)
+            panel.open()
+
+    def _toggle_spread(self) -> None:
+        self._pdf_view.set_reading_layout(
+            spread=self._spread.isChecked(), turns=self._pdf_view._turns
+        )
+
+    def _turn_page(self) -> None:
+        self._pdf_view.set_reading_layout(
+            spread=self._spread.isChecked(), turns=self._pdf_view._turns + 1
+        )
+        self.bookmark_feedback.emit(
+            tr("reader.angle", self._locale, angle=self._pdf_view._turns * 90)
+        )
+
+    def _outline(self) -> None:
+        if self._outline_action.isEnabled():
+            panel = ReaderDetails(self, self._locale, self._document, "outline")
+            panel.chosen.connect(lambda target: self._jump_to_page(target + 1))
+            panel.open()
+
+    def _toggle_bookmark(self) -> None:
+        if not self._bookmark_action.isEnabled():
+            return
+        page = self._pdf_view.pageNavigator().currentPage() + 1
+        if page in self._bookmark_pages:
+            self._bookmark_pages.remove(page)
+            key = "document.bookmark.removed"
+        else:
+            self._bookmark_pages.add(page)
+            key = "document.bookmark.added"
+        self._refresh_bookmark_actions()
+        self.bookmark_feedback.emit(tr(key, self._locale, page=page))
+
+    def _clear_bookmarks(self) -> None:
+        self._bookmark_pages.clear()
+        self._refresh_bookmark_actions()
+        self.bookmark_feedback.emit(tr("document.bookmark.cleared", self._locale))
+
+    def _rebuild_bookmark_menu(self) -> None:
+        menu = self._bookmark_menu
+        for action in menu.actions():
+            if child := action.menu():
+                child.deleteLater()
+        menu.clear()
+        self._add_bookmark_pages(menu, sorted(self._bookmark_pages))
+        menu.addSeparator()
+        save = menu.addAction(
+            tr("reader.bookmark_save", self._locale), lambda: self._request_copy(True)
+        )
+        save.setEnabled(self._copy_action.isEnabled() and 0 < len(self._bookmark_pages) <= 1000)
+        menu.addAction(tr("document.bookmark.clear", self._locale), self._clear_bookmarks)
+
+    def _add_bookmark_pages(self, menu: QMenu, pages: list[int]) -> None:
+        # Bound the number of actions created at once even in long documents.
+        if menu.actions():
+            return
+        limit = _BOOKMARK_MENU_SIZE
+        if len(pages) > limit:
+            group_size = max(limit, (len(pages) + limit - 1) // limit)
+            for offset in range(0, len(pages), group_size):
+                group = pages[offset : offset + group_size]
+                child = menu.addMenu(
+                    tr("document.bookmark.group", self._locale, first=group[0], last=group[-1])
+                )
+                child.aboutToShow.connect(
+                    lambda m=child, values=group: self._add_bookmark_pages(m, values)
+                )
+            return
+        for page in pages:
+            action = menu.addAction(tr("thumbnails.page_label", self._locale, page=page))
+            action.triggered.connect(lambda _checked=False, target=page: self._jump_to_page(target))
 
     def _go_to_relative_page(self, offset: int) -> None:
         page_count = self._document.pageCount()
@@ -1000,14 +1247,18 @@ class DocumentWorkspace(QWidget):
         )
         self._pages_toggle_button.setText(tr("document.layout.pages_compact", self._locale))
         self._pages_toggle_button.setToolTip(tr(pages_key, self._locale))
+        self._pages_toggle_button.setAccessibleName(tr(pages_key, self._locale))
+        self._info_toggle_button.setAccessibleName(tr(info_key, self._locale))
         self._info_toggle_button.setText(tr("document.layout.info_compact", self._locale))
         self._info_toggle_button.setToolTip(tr(info_key, self._locale))
         self._use_with_button.setText(tr("document.use_with.button", self._locale))
         self._use_with_button.setToolTip(tr("document.use_with.tooltip", self._locale))
         self._more_button.setText(tr("document.more.button", self._locale))
-        self._more_button.setToolTip(tr("document.more.tooltip", self._locale))
+        self._more_button.setToolTip(tr("document.more.tooltip", self._locale) + " (Alt+M)")
         self._reading_mode_action.setText(tr(reading_key, self._locale))
         self._reading_mode_action.setChecked(self._reading_mode)
+        self._print_action.setText(tr("print.title", self._locale) + "…")
+        self._copy_action.setText(tr("document.copy", self._locale) + "…")
         self._open_folder_action.setText(tr("document.open_folder", self._locale))
         self._open_folder_action.setToolTip(tr("document.open_folder.tooltip", self._locale))
         set_button_role(
@@ -1026,6 +1277,7 @@ class DocumentWorkspace(QWidget):
 
     def _update_page_status(self, *args: object) -> None:
         del args
+        self._refresh_bookmark_actions()
         page_count = self._document.pageCount()
         if page_count <= 0:
             self._sync_page_number_input(None)
@@ -1033,6 +1285,30 @@ class DocumentWorkspace(QWidget):
         current_page = self._pdf_view.pageNavigator().currentPage() + 1
         self._sync_page_number_input(page_count, current_page)
         self._document_pages_panel.set_active_page(current_page)
+        description = tr("viewer.page_status", self._locale, page=current_page, total=page_count)
+        if self._pdf_view.accessibleDescription() != description:
+            self._pdf_view.setAccessibleDescription(description)
+            announce(self._pdf_view, description)
+
+    def _request_print(self) -> None:
+        if self._current_path and self._print_action.isEnabled():
+            dialog = ReaderPrintDialog(
+                self,
+                self._locale,
+                self._current_path,
+                self._source_identity,
+                self._document.pageCount(),
+            )
+            dialog.open()
+
+    def _request_copy(self, bookmarks: bool = False) -> None:
+        if self._current_path is not None and self._copy_action.isEnabled():
+            self.copy_requested.emit(
+                self._current_path,
+                self._source_identity,
+                self._document.pageCount(),
+                tuple(sorted(self._bookmark_pages)) if bookmarks else (),
+            )
 
     def _open_source_folder(self) -> None:
         if self._current_path is None:

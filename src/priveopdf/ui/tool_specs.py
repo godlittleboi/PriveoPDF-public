@@ -18,17 +18,20 @@ ToolCategory = Literal[
     "intelligence",
     "hidden",
 ]
-ToolInputKind = Literal["none", "pdf_single", "pdf_multiple", "images", "folder"]
+ToolInputKind = Literal["none", "pdf_single", "pdf_multiple", "images_or_text", "folder"]
 ToolRole = Literal["primary", "info", "warning", "danger", "success"]
 ToolStatus = Literal["available", "pending"]
-ToolViewKind = Literal["viewer", "operation", "pending"]
+ToolViewKind = Literal["viewer", "operation", "workflow", "pending"]
 DashboardVisibility = Literal["primary", "pending_dashboard", "roadmap_only", "hidden"]
 RoadmapStage = Literal["mvp", "planned", "later", "hidden"]
 
 _OPERATION_ROUTE_BY_OPERATION: Final[dict[OperationType, str]] = {
+    OperationType.CREATE_PDF: "create_pdf",
+    OperationType.CONVERT_PDF: "convert_pdf",
     OperationType.COMPRESS_PDF: "compress",
     OperationType.PROTECT_PDF: "protect",
     OperationType.UNLOCK_PDF: "unlock_pdf",
+    OperationType.FILL_FORM: "pdf_forms",
     OperationType.REMOVE_METADATA: "share_check",
     OperationType.MERGE_PDFS: "merge",
     OperationType.EXTRACT_PAGES: "extract",
@@ -39,6 +42,7 @@ _OPERATION_ROUTE_BY_OPERATION: Final[dict[OperationType, str]] = {
     OperationType.INSERT_PDF_PAGES: "insert",
     OperationType.INSERT_BLANK_PAGE: "blank_page",
     OperationType.OCR_PDF: "ocr_pdf",
+    OperationType.EDIT_PDF: "edit_pdf",
     OperationType.REDACT_PDF: "redact_pdf",
     OperationType.WATERMARK_PDF: "watermark",
 }
@@ -59,11 +63,11 @@ _TOOL_CATEGORIES: Final[frozenset[str]] = frozenset(
     )
 )
 _TOOL_INPUT_KINDS: Final[frozenset[str]] = frozenset(
-    ("none", "pdf_single", "pdf_multiple", "images", "folder")
+    ("none", "pdf_single", "pdf_multiple", "images_or_text", "folder")
 )
 _TOOL_ROLES: Final[frozenset[str]] = frozenset(("primary", "info", "warning", "danger", "success"))
 _TOOL_STATUSES: Final[frozenset[str]] = frozenset(("available", "pending"))
-_TOOL_VIEW_KINDS: Final[frozenset[str]] = frozenset(("viewer", "operation", "pending"))
+_TOOL_VIEW_KINDS: Final[frozenset[str]] = frozenset(("viewer", "operation", "workflow", "pending"))
 _DASHBOARD_VISIBILITIES: Final[frozenset[str]] = frozenset(
     ("primary", "pending_dashboard", "roadmap_only", "hidden")
 )
@@ -137,11 +141,11 @@ class ToolSpec:
                 raise ValueError("pending tools must not declare an operation")
             if self.dashboard_visibility == "primary":
                 raise ValueError("pending tools must not be primary dashboard tools")
-        if self.view_kind == "viewer":
+        if self.view_kind in {"viewer", "workflow"}:
             if self.status != "available":
-                raise ValueError("viewer tools must be available")
+                raise ValueError(f"{self.view_kind} tools must be available")
             if self.operation is not None:
-                raise ValueError("viewer tools must not declare an operation")
+                raise ValueError(f"{self.view_kind} tools must not declare an operation")
         if self.view_kind == "operation":
             if self.status != "available":
                 raise ValueError("operation tools must be available")
@@ -211,6 +215,36 @@ def _available_operation_tool(
         operation=operation,
         dashboard_visibility="primary",
         **kwargs,
+    )
+
+
+def _workflow_tool(
+    key: str,
+    title_key: str,
+    description_key: str,
+    category: ToolCategory,
+    group_key: str,
+    input_kind: ToolInputKind,
+    order: int,
+    icon: str,
+    role: ToolRole,
+) -> ToolSpec:
+    """A dedicated page using existing operations or local devices."""
+    return ToolSpec(
+        key,
+        title_key,
+        description_key,
+        category,
+        "available",
+        "workflow",
+        key,
+        input_kind,
+        order,
+        icon,
+        role,
+        dashboard_group=group_key,
+        requires_page_range=False,
+        allows_multiple_inputs=input_kind == "pdf_multiple",
     )
 
 
@@ -395,7 +429,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         action_button_key="button.rotate",
         requires_rotation_angle=True,
     ),
-    _pending_tool(
+    _workflow_tool(
         "scan_to_pdf",
         "tool.scan_to_pdf.title",
         "tool.scan_to_pdf.description",
@@ -405,6 +439,17 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         80,
         "scanner",
         "warning",
+    ),
+    _workflow_tool(
+        "create_from_pages",
+        "tool.compose_pdf.title",
+        "tool.compose_pdf.description",
+        "organize",
+        "dashboard.group.organize_pdf",
+        "pdf_multiple",
+        85,
+        "compose_steps",
+        "info",
     ),
     _available_operation_tool(
         "compress",
@@ -421,17 +466,6 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         requires_page_range=False,
         action_button_key="compress.action",
     ),
-    _pending_tool(
-        "repair_pdf",
-        "tool.repair_pdf.title",
-        "tool.repair_pdf.description",
-        "optimize",
-        "dashboard.group.optimize_pdf",
-        "pdf_single",
-        110,
-        "repair_tool",
-        "warning",
-    ),
     _available_operation_tool(
         "ocr_pdf",
         "tool.ocr_pdf.title",
@@ -447,159 +481,111 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         requires_page_range=False,
         action_button_key="ocr.action",
     ),
-    _pending_tool(
-        "jpg_to_pdf",
-        "tool.jpg_to_pdf.title",
-        "tool.jpg_to_pdf.description",
+    _available_operation_tool(
+        "create_pdf",
+        "tool.create_pdf.title",
+        "tool.create_pdf.description",
         "convert_to_pdf",
-        "dashboard.group.convert_to_pdf",
-        "images",
+        "create_pdf",
+        "images_or_text",
         140,
         "image_to_doc",
         "primary",
+        OperationType.CREATE_PDF,
+        dashboard_group="dashboard.group.convert_to_pdf",
+        requires_page_range=False,
+        allows_multiple_inputs=True,
+        action_button_key="create.action",
     ),
-    _pending_tool(
+    _workflow_tool(
         "word_to_pdf",
         "tool.word_to_pdf.title",
         "tool.word_to_pdf.description",
         "convert_to_pdf",
         "dashboard.group.convert_to_pdf",
-        "none",
+        "images_or_text",
         150,
         "text_doc_to_pdf",
         "primary",
     ),
-    _pending_tool(
+    _workflow_tool(
         "powerpoint_to_pdf",
         "tool.powerpoint_to_pdf.title",
         "tool.powerpoint_to_pdf.description",
         "convert_to_pdf",
         "dashboard.group.convert_to_pdf",
-        "none",
+        "images_or_text",
         160,
         "slide_to_pdf",
         "primary",
     ),
-    _pending_tool(
+    _workflow_tool(
         "excel_to_pdf",
         "tool.excel_to_pdf.title",
         "tool.excel_to_pdf.description",
         "convert_to_pdf",
         "dashboard.group.convert_to_pdf",
-        "none",
+        "images_or_text",
         170,
         "sheet_to_pdf",
         "primary",
     ),
-    _pending_tool(
+    _workflow_tool(
         "html_to_pdf",
         "tool.html_to_pdf.title",
         "tool.html_to_pdf.description",
         "convert_to_pdf",
         "dashboard.group.convert_to_pdf",
-        "none",
+        "images_or_text",
         180,
         "html_to_pdf",
         "primary",
     ),
-    _pending_tool(
-        "pdf_to_jpg",
-        "tool.pdf_to_jpg.title",
-        "tool.pdf_to_jpg.description",
+    _available_operation_tool(
+        "convert_pdf",
+        "tool.convert_pdf.title",
+        "tool.convert_pdf.description",
         "convert_from_pdf",
-        "dashboard.group.convert_from_pdf",
+        "convert_pdf",
         "pdf_single",
         200,
         "doc_to_image",
         "primary",
+        OperationType.CONVERT_PDF,
+        dashboard_group="dashboard.group.convert_from_pdf",
+        requires_page_range=False,
+        action_button_key="convert.action",
+        output_mode="directory",
     ),
-    _pending_tool(
-        "pdf_to_word",
-        "tool.pdf_to_word.title",
-        "tool.pdf_to_word.description",
-        "convert_from_pdf",
-        "dashboard.group.convert_from_pdf",
-        "pdf_single",
-        210,
-        "pdf_to_text_doc",
-        "info",
-    ),
-    _pending_tool(
-        "pdf_to_powerpoint",
-        "tool.pdf_to_powerpoint.title",
-        "tool.pdf_to_powerpoint.description",
-        "convert_from_pdf",
-        "dashboard.group.convert_from_pdf",
-        "pdf_single",
-        220,
-        "pdf_to_slide",
-        "info",
-    ),
-    _pending_tool(
-        "pdf_to_excel",
-        "tool.pdf_to_excel.title",
-        "tool.pdf_to_excel.description",
-        "convert_from_pdf",
-        "dashboard.group.convert_from_pdf",
-        "pdf_single",
-        230,
-        "pdf_to_sheet",
-        "info",
-    ),
-    _pending_tool(
-        "pdf_to_pdfa",
-        "tool.pdf_to_pdfa.title",
-        "tool.pdf_to_pdfa.description",
-        "convert_from_pdf",
-        "dashboard.group.convert_from_pdf",
-        "pdf_single",
-        240,
-        "archive_doc",
-        "info",
-    ),
-    _pending_tool(
-        "page_numbers",
-        "tool.page_numbers.title",
-        "tool.page_numbers.description",
-        "edit",
-        "dashboard.group.edit_pdf",
-        "pdf_single",
-        260,
-        "page_numbers",
-        "info",
-    ),
-    _pending_tool(
-        "crop",
-        "tool.crop.title",
-        "tool.crop.description",
-        "edit",
-        "dashboard.group.edit_pdf",
-        "pdf_single",
-        280,
-        "crop_marks",
-        "warning",
-    ),
-    _pending_tool(
+    _available_operation_tool(
         "edit_pdf",
         "tool.edit_pdf.title",
         "tool.edit_pdf.description",
         "edit",
-        "dashboard.group.edit_pdf",
+        "edit_pdf",
         "pdf_single",
         290,
         "edit_pen",
         "primary",
+        OperationType.EDIT_PDF,
+        dashboard_group="dashboard.group.edit_pdf",
+        requires_page_range=False,
+        action_button_key="edit.action",
     ),
-    _pending_tool(
+    _available_operation_tool(
         "pdf_forms",
         "tool.pdf_forms.title",
         "tool.pdf_forms.description",
         "edit",
-        "dashboard.group.edit_pdf",
+        "pdf_forms",
         "pdf_single",
         300,
         "form_fields",
         "primary",
+        OperationType.FILL_FORM,
+        dashboard_group="dashboard.group.edit_pdf",
+        requires_page_range=False,
+        action_button_key="forms.action",
     ),
     _available_operation_tool(
         "unlock_pdf",
@@ -631,7 +617,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         requires_page_range=False,
         action_button_key="password.protect.action",
     ),
-    _pending_tool(
+    _workflow_tool(
         "sign_pdf",
         "tool.sign_pdf.title",
         "tool.sign_pdf.description",
@@ -672,16 +658,21 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         requires_page_range=False,
         action_button_key="watermark.action",
     ),
-    _pending_tool(
-        "compare_pdf",
-        "tool.compare_pdf.title",
-        "tool.compare_pdf.description",
-        "security",
-        "dashboard.group.security_pdf",
-        "pdf_multiple",
-        360,
-        "compare_pages",
-        "info",
+    ToolSpec(
+        key="compare_pdf",
+        title_key="tool.compare_pdf.title",
+        description_key="tool.compare_pdf.description",
+        category="security",
+        status="available",
+        view_kind="viewer",
+        route_key="compare_pdf",
+        dashboard_group="dashboard.group.security_pdf",
+        input_kind="pdf_multiple",
+        order=365,
+        icon="compare_pages",
+        role="info",
+        requires_page_range=False,
+        allows_multiple_inputs=True,
     ),
     _pending_tool(
         "summarize_pdf_ai",
@@ -710,23 +701,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
         stage="later",
     ),
     _hidden_tool("duplicate_pages", 500),
-    _pending_tool(
-        "create_from_pages",
-        "tool.compose_pdf.title",
-        "tool.compose_pdf.description",
-        "organize",
-        "dashboard.group.organize_pdf",
-        "pdf_multiple",
-        520,
-        "merge_pages",
-        "info",
-        visibility="roadmap_only",
-        stage="later",
-    ),
     _hidden_tool("linearize", 530),
     _hidden_tool("reduce_images", 540),
-    _hidden_tool("images_to_pdf", 550, "images"),
-    _hidden_tool("text_to_pdf", 560, "none"),
     _hidden_tool("office_to_pdf", 570, "none"),
     _hidden_tool("pdf_to_images", 580),
     _hidden_tool("pdf_to_text", 590),

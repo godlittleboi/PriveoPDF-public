@@ -18,22 +18,16 @@ TOOL_ICON_BY_ID: dict[str, str] = {
     "blank_page": "blank_page",
     "rotate": "rotate_arrow",
     "scan_to_pdf": "scanner",
+    "create_from_pages": "compose_steps",
     "compress": "compress_inward",
-    "repair_pdf": "repair_tool",
     "ocr_pdf": "ocr_target",
-    "jpg_to_pdf": "image_to_doc",
+    "create_pdf": "image_to_doc",
     "word_to_pdf": "text_doc_to_pdf",
     "powerpoint_to_pdf": "slide_to_pdf",
     "excel_to_pdf": "sheet_to_pdf",
     "html_to_pdf": "html_to_pdf",
-    "pdf_to_jpg": "doc_to_image",
-    "pdf_to_word": "pdf_to_text_doc",
-    "pdf_to_powerpoint": "pdf_to_slide",
-    "pdf_to_excel": "pdf_to_sheet",
-    "pdf_to_pdfa": "archive_doc",
-    "page_numbers": "page_numbers",
+    "convert_pdf": "doc_to_image",
     "watermark": "watermark",
-    "crop": "crop_marks",
     "edit_pdf": "edit_pen",
     "pdf_forms": "form_fields",
     "unlock_pdf": "unlock",
@@ -56,8 +50,8 @@ TOOL_ICON_SIGNATURES: dict[str, tuple[str, ...]] = {
     "blank_page": ("page", "plus"),
     "rotate_arrow": ("page", "circular_arrow"),
     "scanner": ("scanner", "scan_line"),
+    "compose_steps": ("steps", "path", "page"),
     "compress_inward": ("page", "inward_arrows"),
-    "repair_tool": ("page", "wrench"),
     "ocr_target": ("page", "target"),
     "image_to_doc": ("image", "arrow", "page"),
     "text_doc_to_pdf": ("text_lines", "arrow", "page"),
@@ -65,13 +59,7 @@ TOOL_ICON_SIGNATURES: dict[str, tuple[str, ...]] = {
     "sheet_to_pdf": ("grid_sheet", "arrow", "page"),
     "html_to_pdf": ("html_brackets", "arrow", "page"),
     "doc_to_image": ("page", "arrow", "image"),
-    "pdf_to_text_doc": ("page", "arrow", "text_lines"),
-    "pdf_to_slide": ("page", "arrow", "slide"),
-    "pdf_to_sheet": ("page", "arrow", "grid_sheet"),
-    "archive_doc": ("page", "archive_a"),
-    "page_numbers": ("page", "numbers"),
     "watermark": ("page", "stamp"),
-    "crop_marks": ("crop_corners", "page"),
     "edit_pen": ("page", "pen"),
     "form_fields": ("page", "checkboxes"),
     "unlock": ("open_lock",),
@@ -115,6 +103,7 @@ class LineIcon(QWidget):
         del event
         tokens = _current_tokens()
         painter = QPainter(self)
+        painter.scale(self.width() / 40, self.height() / 40)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         color = _role_color(tokens, self._accent_role)
         dark = QColor(tokens.color_text_main)
@@ -193,6 +182,14 @@ class LineIcon(QWidget):
             block(21, 16, 10, 4)
             block(8, 20, 4, 9)
             block(8, 29, 20, 4)
+        elif name == "compose_steps":
+            rect(5, 6, 11, 9)
+            rect(5, 24, 11, 9)
+            block(9, 15, 3, 9)
+            block(16, 27, 7, 3)
+            page(22, 11, 13, 20)
+            block(25, 20, 7, 2)
+            block(25, 24, 5, 2)
         elif name == "scanner":
             rect(7, 18, 26, 12)
             block(10, 10, 20, 4)
@@ -206,11 +203,6 @@ class LineIcon(QWidget):
             block(27, 12, 4, 8)
             block(5, 24, 8, 4)
             block(27, 24, 8, 4)
-        elif name == "repair_tool":
-            page(8, 8, 18, 24)
-            line(23, 26, 33, 16)
-            block(30, 12, 5, 5)
-            block(20, 27, 5, 5)
         elif name == "ocr_target":
             page(8, 8, 18, 24)
             rect(22, 12, 10, 10)
@@ -255,48 +247,10 @@ class LineIcon(QWidget):
             rect(25, 10, 12, 14)
             block(33, 14, 3, 3)
             block(27, 21, 8, 3)
-        elif name == "pdf_to_text_doc":
-            page(5, 8, 10, 24)
-            arrow_right(14, 18)
-            block(27, 11, 10, 3)
-            block(27, 18, 8, 3)
-            block(27, 25, 10, 3)
-        elif name == "pdf_to_slide":
-            page(5, 8, 10, 24)
-            arrow_right(14, 18)
-            rect(26, 11, 12, 10)
-            block(29, 24, 7, 3)
-        elif name == "pdf_to_sheet":
-            page(5, 8, 10, 24)
-            arrow_right(14, 18)
-            rect(26, 9, 12, 15)
-            block(31, 10, 2, 13)
-            block(27, 15, 10, 2)
-        elif name == "archive_doc":
-            page(8, 7, 22, 26)
-            block(13, 25, 4, 4)
-            block(17, 17, 4, 12)
-            block(21, 25, 4, 4)
-            block(15, 15, 8, 3)
-        elif name == "page_numbers":
-            page(8, 7, 22, 26)
-            block(13, 14, 4, 12)
-            block(20, 14, 7, 3)
-            block(23, 17, 4, 4)
-            block(20, 24, 8, 3)
         elif name == "watermark":
             page(8, 7, 22, 26)
             rect(14, 15, 12, 10)
             block(17, 18, 6, 4)
-        elif name == "crop_marks":
-            block(8, 8, 4, 12)
-            block(8, 8, 12, 4)
-            block(28, 8, 4, 12)
-            block(20, 8, 12, 4)
-            block(8, 20, 4, 12)
-            block(8, 28, 12, 4)
-            block(28, 20, 4, 12)
-            block(20, 28, 12, 4)
         elif name == "edit_pen":
             page(8, 8, 18, 24)
             line(18, 28, 32, 14)

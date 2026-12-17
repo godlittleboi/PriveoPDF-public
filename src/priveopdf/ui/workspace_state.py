@@ -55,6 +55,7 @@ class WorkspaceState:
         *,
         workspaces: Iterable[WorkspaceInfo] | None = None,
         active_workspace_id: str | None = None,
+        name_prefix: str = DEFAULT_WORKSPACE_NAME_PREFIX,
     ) -> None:
         self._persistence_revision = 0
         if workspaces is not None:
@@ -78,7 +79,7 @@ class WorkspaceState:
         self._workspaces = (
             WorkspaceInfo(
                 workspace_id=self._active_workspace_id,
-                name=f"{DEFAULT_WORKSPACE_NAME_PREFIX} 1",
+                name=f"{name_prefix} 1",
                 documents=initial_documents,
                 selected_document_id=(
                     initial_documents[0].document_id if initial_documents else None
@@ -108,13 +109,15 @@ class WorkspaceState:
     def can_add_workspace(self) -> bool:
         return len(self._workspaces) < MAX_WORKSPACES
 
-    def add_workspace(self) -> WorkspaceInfo | None:
+    def add_workspace(
+        self, *, name_prefix: str = DEFAULT_WORKSPACE_NAME_PREFIX
+    ) -> WorkspaceInfo | None:
         if not self.can_add_workspace():
             return None
         self._workspace_counter += 1
         workspace = WorkspaceInfo(
             workspace_id=_workspace_id(),
-            name=f"{DEFAULT_WORKSPACE_NAME_PREFIX} {self._workspace_counter}",
+            name=f"{name_prefix} {self._workspace_counter}",
         )
         self._workspaces = (*self._workspaces, workspace)
         self._active_workspace_id = workspace.workspace_id

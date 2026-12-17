@@ -11,7 +11,7 @@ from priveopdf.app.settings import (
     normalize_pdf_opening_mode,
     normalize_theme_preset,
 )
-from priveopdf.ui.i18n import Locale, normalize_locale
+from priveopdf.ui.i18n import Locale, normalize_locale, tr
 from priveopdf.ui.theme.tokens import DEFAULT_THEME_PRESET, ThemePreference
 from priveopdf.ui.workspace_state import (
     PageCountStatus,
@@ -61,9 +61,11 @@ class AppStore:
         workspace_state: WorkspaceState | None = None,
         ui_preferences: UiPreferencesState | None = None,
     ) -> None:
-        self._workspace_state = workspace_state or WorkspaceState()
         self._active_tool_key: str | None = None
         self._ui_preferences = ui_preferences or _preferences_from_settings(settings)
+        self._workspace_state = workspace_state or WorkspaceState(
+            name_prefix=tr("workspace.prefix", self._ui_preferences.locale)
+        )
 
     def state(self) -> AppState:
         return AppState(
@@ -97,7 +99,9 @@ class AppStore:
         return self._workspace_state.can_add_workspace()
 
     def add_workspace(self) -> WorkspaceInfo | None:
-        return self._workspace_state.add_workspace()
+        return self._workspace_state.add_workspace(
+            name_prefix=tr("workspace.prefix", self._ui_preferences.locale)
+        )
 
     def select_workspace(self, workspace_id: str) -> bool:
         return self._workspace_state.select_workspace(workspace_id)

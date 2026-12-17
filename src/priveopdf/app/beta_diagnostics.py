@@ -43,7 +43,7 @@ _ABSOLUTE_UNIX_PATH_RE = re.compile(r"(?m)(?<![\w>])/(?!/)[^\r\n]*")
 _ABSOLUTE_WINDOWS_PATH_RE = re.compile(r"(?m)(?<![\w])[A-Za-z]:\\[^\r\n]*")
 _DOCUMENT_NAME_RE = re.compile(r"(?i)(?<![\w.-])[^\s/\\\"']+\.pdf(?![\w.-])")
 _SECRET_RE = re.compile(
-    r"(?i)\b(password|passwd|passphrase|pwd|mot[\s_-]*de[\s_-]*passe|token|secret)"
+    r"(?i)\b(owner_password|password|passwd|passphrase|pwd|mot[\s_-]*de[\s_-]*passe|token|secret)"
     r"\s*[:=]\s*[^\r\n]*"
 )
 _event_lock = threading.Lock()

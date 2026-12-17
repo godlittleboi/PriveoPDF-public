@@ -96,3 +96,34 @@ def test_page_counts_use_a_real_plural_in_both_languages() -> None:
     # B26: "12 page(s)" in Insert and Blank page.
     for locale in ("fr", "en"):
         assert not any("page(s)" in value for value in i18n.TRANSLATIONS[locale].values())
+
+
+def test_spanish_catalog_matches_all_keys_and_format_arguments() -> None:
+    from string import Formatter
+
+    assert i18n.normalize_locale("es_ES.UTF-8") == i18n.normalize_locale("es-MX") == "es"
+    assert i18n.tr("language.es", "es") == "Español"
+    assert i18n.tr("about.title", "es") == "ACERCA DE"
+    reference = i18n.TRANSLATIONS["en"]
+    for locale in i18n.SUPPORTED_LOCALES:
+        messages = i18n.TRANSLATIONS[locale]
+        assert set(messages) == set(reference)
+        for key, value in messages.items():
+            assert value.strip(), (locale, key)
+            expected = sorted(
+                field for _, field, _, _ in Formatter().parse(reference[key]) if field
+            )
+            actual = sorted(field for _, field, _, _ in Formatter().parse(value) if field)
+            assert actual == expected, (locale, key)
+
+
+def test_spanish_uses_decimal_comma_and_ocr_language_names() -> None:
+    from priveopdf.domain.ocr_languages import ocr_language_name
+    from priveopdf.ui.components.tool_flow import format_bytes, page_count_text
+
+    assert page_count_text(1, "es") == "1 página"
+    assert page_count_text(2, "es") == "2 páginas"
+    assert format_bytes(3000, "es") == "2,9\u00a0KB"
+    assert ocr_language_name("spa", "es") == "Español"
+    assert ocr_language_name("eng", "es") == "Inglés"
+    assert ocr_language_name("fra", "es") == "Francés"

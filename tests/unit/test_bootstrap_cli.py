@@ -5,6 +5,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from priveopdf.app.bootstrap import (
     document_network_isolation_verified,
     parse_initial_file_paths,
@@ -87,3 +89,59 @@ def test_public_application_window_bootstraps(tmp_path: Path) -> None:
         check=True,
         timeout=30,
     )
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_other_platforms_require_explicit_source_opt_in(monkeypatch, platform):
+    check = document_network_isolation_verified
+    assert not check(platform_name=platform, environment={})
+    assert not check(platform_name=platform, environment={"PRIVEOPDF_DOCUMENT_SANDBOX": "1"})
+    opt_in = {"PRIVEOPDF_ALLOW_UNSANDBOXED_DEV": "1"}
+    assert check(platform_name=platform, environment=opt_in)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert not check(platform_name=platform, environment=opt_in)
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_foreign_source_entry_refuses_before_qt_or_posix_lock(platform):
+    # No third-party or site modules available, as on an unprepared native host.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-B",
+            "-c",
+            "import sys; sys.path.insert(0,sys.argv[1]); sys.platform=sys.argv[2]; "
+            "from priveopdf.app.main import main; raise SystemExit(main())",
+            str(ROOT / "src"),
+            platform,
+        ],
+        env={
+            **os.environ,
+            "PRIVEOPDF_ALLOW_UNSANDBOXED_DEV": "0",
+            "PRIVEOPDF_DOCUMENT_SANDBOX": "1",
+        },
+        capture_output=True,
+        check=False,
+        timeout=10,
+    )
+    assert result.returncode == 78
+    assert result.stderr.startswith(b"network_isolation_unavailable:")
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_foreign_workers_refuse_before_parsing_or_reading_stdin(monkeypatch, platform):
+    from priveopdf.workers import pdf_worker, render_worker
+    from priveopdf.workers.network_isolation import worker_platform_allowed
+
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.delenv("PRIVEOPDF_ALLOW_UNSANDBOXED_DEV", raising=False)
+    monkeypatch.setenv("PRIVEOPDF_DOCUMENT_SANDBOX", "1")
+    assert pdf_worker.main([]) == 78
+    assert render_worker.main() == 78
+    monkeypatch.setenv("PRIVEOPDF_ALLOW_UNSANDBOXED_DEV", "1")
+    assert worker_platform_allowed()
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert pdf_worker.main([]) == 78
+    assert render_worker.main() == 78

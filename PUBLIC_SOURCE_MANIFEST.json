@@ -1,11 +1,11 @@
 {
-  "artifact": "PriveoPDF-source-review-0.1.0-2538c1edbbc6",
+  "artifact": "PriveoPDF-source-review-0.1.0-db581c8be1bd",
   "binary_license": "Apache-2.0",
-  "build_date": "2026-11-22T15:17:59Z",
+  "build_date": "2026-12-17T17:36:37Z",
   "excluded_categories": [
     {
       "category": "corpus_and_private_tests",
-      "count": 41
+      "count": 42
     },
     {
       "category": "export_templates",
@@ -21,7 +21,7 @@
     },
     {
       "category": "not_allowlisted",
-      "count": 164
+      "count": 186
     },
     {
       "category": "private_history_and_workflow",
@@ -91,14 +91,14 @@
       "sha256": "bc5ba5aa71f4e67a5e5f5cd93f9d5d5e41ef47dbf9ea281c702bc20405c87dbd"
     },
     {
-      "bytes": 1323,
+      "bytes": 1044,
       "generated": true,
       "generated_from": "public_source/CHANGELOG.public.md",
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "CHANGELOG.md",
-      "sha256": "40fab644f5d5605de2cb4b707fdb18e0c00c42a8c70411f4a00f62ad8953bf4e"
+      "sha256": "b343ce9a3a42518f3834c4660977826a16dfb8db8ea9d7cbcccae65d95ef3a0e"
     },
     {
       "bytes": 1891,
@@ -156,14 +156,14 @@
       "sha256": "716bea08ccfcde2700b31e91c91c5f3dc0e370184a58b4a72459b9f1704c0007"
     },
     {
-      "bytes": 1911,
+      "bytes": 7704,
       "generated": true,
       "generated_from": "public_source/README.public.md",
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "README.md",
-      "sha256": "a263ac1a59b91d5671760d9072e5d0b87d18770ec2f88791ede9e45ae9cf5950"
+      "sha256": "1578faa9aa8c19642ba4b79b1fc6f60a60e0baf23ad11e018b65d59fd027596a"
     },
     {
       "bytes": 4061,
@@ -184,13 +184,13 @@
       "sha256": "0ea5ad21b172bbcdcdfce588116ca5e3c1dfc31d113f9917e7cff9fefe5e8ea6"
     },
     {
-      "bytes": 9875,
+      "bytes": 12759,
       "generated": false,
       "license_expression": "LicenseRef-Third-Party",
       "license_group": "third-party-notices",
       "mode": "0644",
       "path": "THIRD_PARTY_NOTICES.md",
-      "sha256": "b159d3ed8c29194a09d26cde630d78e43710cee289a3a400eb4269fc2722e0a6"
+      "sha256": "00c0ff51e1e604a9b5d8ec0270703474b56e6b69cb1ed078d4f81fe4e73a6005"
     },
     {
       "bytes": 3396,
@@ -199,26 +199,26 @@
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "compliance/reviewed_linux_libraries.json",
-      "sha256": "d28b5e41258f5d9578e29bed17962807a5bd76c456229f375290881c9a8d066b"
+      "sha256": "98362bf5db0935efdf6d6cfb05135c5bc69f929535263839d1c5b5eaa290606a"
     },
     {
-      "bytes": 2462,
+      "bytes": 3326,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "compliance/third_party_sources.lock.json",
-      "sha256": "f97c05a7cf3970b3f3426bcdedc8b02869f72b5b82b2f8624ba6605a467ccbdc"
+      "sha256": "dbc429ccc9298e0208ea19b264f11b274aacede4571a86ff231aa043a7e44c39"
     },
     {
-      "bytes": 2775,
+      "bytes": 3528,
       "generated": true,
       "generated_from": "public_source/INSTALL_DEV.public.md",
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/INSTALL_DEV.md",
-      "sha256": "13f222ff4365b02eb1222ba89a201170da5f8f2d1aad77daec94b08ea42a2e5a"
+      "sha256": "2d7039c690216e483703f54f7725044ee812e94df07d27de692b3a086fb6617f"
     },
     {
       "bytes": 921,
@@ -231,13 +231,13 @@
       "sha256": "03506cf5ba19db34e4b1e22ad85eff309ff6fa23ea272944370fd29b5d522bb6"
     },
     {
-      "bytes": 37763,
+      "bytes": 40939,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/UI_STYLE_GUIDE.md",
-      "sha256": "141d2b6db0bdd3fc840596bb20325032a0ac88673d03b337ea470f8153ef12a5"
+      "sha256": "a17a9368e5166c3fa9e57c41b1f8cd95e2877c1c68f8a35bbd74b9f5725e873e"
     },
     {
       "bytes": 7727,
@@ -285,13 +285,13 @@
       "sha256": "8774eec0aca5e5f7a7cb5d80811a2c673dcc7f65e09c639a3d4565d8acc6d76e"
     },
     {
-      "bytes": 6064,
+      "bytes": 8272,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/compliance/NETWORK_ACTIVITY.md",
-      "sha256": "8a359ac4087396fd90e4322b3e806e6ac4c28a819e38b363c24b1279a934d2f6"
+      "sha256": "b851a00ba6ad5d3675690b489800c15eaa4ceda7504ee91e535672b67a3bcd98"
     },
     {
       "bytes": 557,
@@ -312,13 +312,13 @@
       "sha256": "d6d9a1ff15cd391e2fa133c97a28eb5442d28543e858eba8d9bbdaf5a58d16fb"
     },
     {
-      "bytes": 3693,
+      "bytes": 3867,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/legal/LEGAL_SOURCES.md",
-      "sha256": "e80c0069c10ff0dee7e4b8e674c62211532490c8671d6d39bfaa15b3af6412fd"
+      "sha256": "30509ffb721b93c73f34aa910238e0697d39a815a9d4f042cf76b05e026827bc"
     },
     {
       "bytes": 879,
@@ -339,13 +339,13 @@
       "sha256": "4000c4117a58864bec2023397acb09bab7432c436dd4559dd3ad0def8e470063"
     },
     {
-      "bytes": 7572,
+      "bytes": 8168,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/legal/QT_LGPL_COMPLIANCE.md",
-      "sha256": "c9844477ad2cb3a27fad69c43f15f6a7c8427bbb5baf74d4b3540d4973252cc8"
+      "sha256": "5f54ef3ca5538a1d8fca62c894ad1a281374d2c4832006295dcf0ac7c769ad7f"
     },
     {
       "bytes": 2780,
@@ -393,13 +393,13 @@
       "sha256": "1ce3ec1d523f7e7d5f236b6847a962543919b63a3aeac8fad821b66ed83c6447"
     },
     {
-      "bytes": 13788,
+      "bytes": 24130,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/privacy.md",
-      "sha256": "36a91c0db81ef3b45cdbe311f03526603a631d196a4d771cfac7febabe715c05"
+      "sha256": "462e871bccce7918a8a492131ca856b51677d25cd3c2810f4a12de8b3b33840b"
     },
     {
       "bytes": 2686,
@@ -408,16 +408,79 @@
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/release/OFFICIAL_BINARY_BUILD.md",
-      "sha256": "7d31611baa25eb1918146abb399c1bb1950ee62fef2e4d30af44ec8cb0ae32e9"
+      "sha256": "eb732bce8a55ce692a30c4be27ecbe2d6fd167a8264045f5e916c7b1ab6b995b"
     },
     {
-      "bytes": 66772,
+      "bytes": 184747,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/screenshots/accueil-sombre.png",
+      "sha256": "5d398c1432bd0938a7df05619a6946d507706ba0a0d63879c0361802adef4160"
+    },
+    {
+      "bytes": 186665,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/screenshots/accueil.png",
+      "sha256": "4085a9fa2cdf5249f73efaab8947504302eac860f48885610f3fe9183632aeb1"
+    },
+    {
+      "bytes": 82739,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/screenshots/editeur-sombre.png",
+      "sha256": "f190cc86604949a94f688c811f64d0e2b2d38c6d25bab735cbd21f368aa6ef66"
+    },
+    {
+      "bytes": 82673,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/screenshots/editeur.png",
+      "sha256": "5a3170d529a7113de42f2bc7d5effe3af246e566fa8ac5876a93e8e990b5dc9c"
+    },
+    {
+      "bytes": 73115,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/screenshots/editor-dark.png",
+      "sha256": "3ca49e640231a5a9c77acf34f34615eef8db046bbd9580ca7cc9ce237e6d45b4"
+    },
+    {
+      "bytes": 73103,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/screenshots/editor.png",
+      "sha256": "e0b3158269c398ce591234c114300e552afb7188685f32d54b3339cf5df431fb"
+    },
+    {
+      "bytes": 171585,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/screenshots/home-dark.png",
+      "sha256": "e803788bbbc655a9a61f09208e6e642013d9c9fa5f14bc5d946250bdfb045658"
+    },
+    {
+      "bytes": 173250,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/screenshots/home.png",
-      "sha256": "220994d07a84f256b32426559b1baddfab35263cde7cf43400f59d8d0896c0fe"
+      "sha256": "824ffe0e1a499ed2ae8978abbc39641805e21c865c9b91e96377f9dd285db31b"
     },
     {
       "bytes": 79611,
@@ -456,40 +519,40 @@
       "sha256": "a8d9bf40dbd57d0a9862e91c281c864321b492fcf6b847e7d44eee01ce1590ef"
     },
     {
-      "bytes": 604,
+      "bytes": 4072,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/addons/index.md",
-      "sha256": "253ece081706493e1e17e802ce1a35c75beb3e2064adcd6e5246e5ffff561d80"
+      "sha256": "336ad76eb4d0fa0c50f345eba9318393e94983f7ca71229397112948dd193993"
     },
     {
-      "bytes": 502,
+      "bytes": 3337,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/addons/index.md",
-      "sha256": "08d552ed67f18520cc0ff668302142e975c330d184642f37e24cd75cca0e0617"
+      "sha256": "af7710d2ed234fe06200a0cd0f09654e9ebe1ef32bff516c60e25b4af2d81a11"
     },
     {
-      "bytes": 1105,
+      "bytes": 1202,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/faq.md",
-      "sha256": "48af9f4430e3ea676a44953479cbe0f07e826e330e63a60caed1c8d672873b52"
+      "sha256": "993188953bd055406c7853603536ce814b37c8e92d9ca43adb98e787c974a58f"
     },
     {
-      "bytes": 688,
+      "bytes": 1274,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/README.md",
-      "sha256": "c7b5bc3b06c1ccafc618eb032cc8feb85bda9d0d1d52cbd9b89167baddae1a89"
+      "sha256": "8297adc1b8f16167269302f4230fca70816c2835b4619fa7abb007a643bdc1b4"
     },
     {
       "bytes": 456,
@@ -510,13 +573,67 @@
       "sha256": "5362d41d47a83e3574381021ad07604d9d1a7a068c6a1c99746f50605de94b5c"
     },
     {
-      "bytes": 1758,
+      "bytes": 1740,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/compare_pdf.md",
+      "sha256": "302f6d07aa28705ebecc90d7f7aacf465c24d0829ef573736a0e4d8aef3cf1a9"
+    },
+    {
+      "bytes": 4636,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/compress.md",
-      "sha256": "800de98da8e8730d308da9043ae3844d5ea4e83b8d5bac63cff48a1555d20f36"
+      "sha256": "cca6b8a35488e4f2b89a205ea5764d0079b2595812c6d930c157ebd4bafd5b0b"
+    },
+    {
+      "bytes": 5032,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/convert_pdf.md",
+      "sha256": "ad23b10e6408ec9e2f25b82d8978c357e087a7a28612ae38fc21ac26fc0c0f4c"
+    },
+    {
+      "bytes": 1815,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/create_from_pages.md",
+      "sha256": "b44b40f3d7c2fdacd7be38776d61955393fd95ae7c79e34a2f74a2d00de1211a"
+    },
+    {
+      "bytes": 3510,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/create_pdf.md",
+      "sha256": "654a7deb1459f60c8a0c4e1240ecefcb5cb8830351e353113871546bf285a93e"
+    },
+    {
+      "bytes": 15972,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/edit_pdf.md",
+      "sha256": "0052593b28593888415e8329b06fe1db50d911630fd89cc88786bf0101bb81e3"
+    },
+    {
+      "bytes": 1103,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/excel_to_pdf.md",
+      "sha256": "9364fb5ef2852977f607d8825dfeb36538ac7083c66bfbd7ca9799ddd3318fa1"
     },
     {
       "bytes": 642,
@@ -526,6 +643,15 @@
       "mode": "0644",
       "path": "docs/wiki/en/features/extract.md",
       "sha256": "35037ba3f77546e5591cdd236d9ee701b37f8003558c365da4db34edc4ecf40c"
+    },
+    {
+      "bytes": 2552,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/html_to_pdf.md",
+      "sha256": "63203e1020b1064f09d612ca3b4165c789f4ae99f1e89c666219bcfae5f90df7"
     },
     {
       "bytes": 771,
@@ -546,31 +672,49 @@
       "sha256": "12ede77469ab975a988a13b8acc4ce5c2dcad9b7509b42873b4f08fbe223305b"
     },
     {
-      "bytes": 4377,
+      "bytes": 6881,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/ocr_pdf.md",
-      "sha256": "df94987fe10c8e20676c33a5e8e9c642c8d2d7602e3ea78a6d53cfb881fb92e9"
+      "sha256": "069230eaa35df03568e6ddfbb26e675705b329eefd6f7077cd506f6de3919d2d"
     },
     {
-      "bytes": 1831,
+      "bytes": 5254,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/pdf_forms.md",
+      "sha256": "189a47ba5bcb80ebb2d86d06214cde1beba489519ef27af2871900d8ae0c6721"
+    },
+    {
+      "bytes": 510,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/powerpoint_to_pdf.md",
+      "sha256": "082468b9efaf3bb98ef14f3a14109d93b293c5b5b781af586dbc9d7570bd587e"
+    },
+    {
+      "bytes": 4091,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/protect.md",
-      "sha256": "f96510f6c1cde0e31eed691be09a164fe58c79c7ca676d82840f899bad2ebb01"
+      "sha256": "3962a87a93f390b8c5963a6fd328284ae7964eb6490e857476c9cdbca59ba6a5"
     },
     {
-      "bytes": 2585,
+      "bytes": 2565,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/redact_pdf.md",
-      "sha256": "1e468fc59299a4e3b50bf064a5bb2d8979d473f43ba9c625739aa377e98d9847"
+      "sha256": "b5446c5bb2a1edacc263fba9d1d805d490c6ec32a65c5a2edb3161d24ce5a148"
     },
     {
       "bytes": 592,
@@ -591,31 +735,49 @@
       "sha256": "5bbe15ff86d77f2dfa571ceb388ddd97126b95abe9c0141da0368ba95031142b"
     },
     {
-      "bytes": 938,
+      "bytes": 1566,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/rotate.md",
-      "sha256": "66fd688293f0a681362aad2cc28602ed5b0eaf037270aa32b05e8c8d9f84f166"
+      "sha256": "48fe8752046164eb8080172fa368b178db8b0725d69ed5064cde0bb2b53dca81"
     },
     {
-      "bytes": 3503,
+      "bytes": 482,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/scan_to_pdf.md",
+      "sha256": "3f8967ce4d995a6a207ebd8f09c131ea189736bcc7b6388684b2de9d29e016bd"
+    },
+    {
+      "bytes": 6497,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/share_check.md",
-      "sha256": "f6ab7f677bc2862d58cc1fece542f90fd1931bd73b4094ed54c2770ba346c659"
+      "sha256": "7ac54b2fa6a0ac2141d19a718d66f150608974400f480e0b60323695ea723a1a"
     },
     {
-      "bytes": 1141,
+      "bytes": 3989,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/sign_pdf.md",
+      "sha256": "a4e355a555f044f5ea266f9177ad0b260914df93e51216c24d3987be234bdec7"
+    },
+    {
+      "bytes": 1260,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/split.md",
-      "sha256": "a23218834ba6294af6af659ff5596065f0179b42cd5bc97cdd55d9abfb78cbde"
+      "sha256": "9e8d53c5cc80207b67e3d3116cf3b1bb75cea276b484aeb74b23c120b6a4971a"
     },
     {
       "bytes": 1943,
@@ -627,49 +789,58 @@
       "sha256": "7d4448dc46d5fb729ebb6b543b44eb6c13ba1a565f69a855a207736afe3bdd0d"
     },
     {
-      "bytes": 2336,
+      "bytes": 7239,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/view.md",
-      "sha256": "ef7c263fed65e66de348c9b52008000860d140c7179199f0d5b6c19b94c767dc"
+      "sha256": "e2388bb1960c45c1bf950ee254028261daf96c9a39bd53b05913eb1ed44d574c"
     },
     {
-      "bytes": 2341,
+      "bytes": 2721,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/features/watermark.md",
-      "sha256": "6c29d498c4fa9075c0a4a2788d9063311bb32ae100beedb4f96e57fa6f2e95ff"
+      "sha256": "57d16e45332b2cf8ef16f9b8f7e7792a1fe38abc3e2a34c28f32680d01691891"
     },
     {
-      "bytes": 3149,
+      "bytes": 485,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/en/features/word_to_pdf.md",
+      "sha256": "d2fd3d5af332d52102323f391696ff840ecbc5adc3245effab65e27fcff6ea50"
+    },
+    {
+      "bytes": 9833,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/getting-started.md",
-      "sha256": "45c29bdd2e0acbd99e403aae6eaa02357209e62bdeed87150fd2b6bc47716ca6"
+      "sha256": "079b7e335ac91e72a8299e4c04caa4cda2a43a30b62b6671d5e81a681c4c9b1a"
     },
     {
-      "bytes": 467,
+      "bytes": 549,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/index.md",
-      "sha256": "74a300354dbecb1acf0d0bffa87ec8d12871215a617b8d62aaaa2a12e06c605b"
+      "sha256": "afb56346b4348a21de762033b44a5340e316a8bbf5053ad160d37e9fbbe22731"
     },
     {
-      "bytes": 1774,
+      "bytes": 4261,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/en/privacy.md",
-      "sha256": "1c3e9407465b72800f1d746e16f9e7532a2df8e4465160ec60ad6d7b14cc678e"
+      "sha256": "884a0b4008c4b347e3a35062b815b1f8d0b304e46ab75675a756e5cb65ec268a"
     },
     {
       "bytes": 3271,
@@ -681,22 +852,346 @@
       "sha256": "751973508fb369ea61954a82b0bf47a511261e9f3f10167d4124ab5cf3d888f9"
     },
     {
-      "bytes": 1275,
+      "bytes": 3854,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/addons/index.md",
+      "sha256": "82a117ec114a86eba5e8d04b474cc193f0a814a6adf69df1c7e2a597885f2390"
+    },
+    {
+      "bytes": 1436,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/faq.md",
+      "sha256": "6b93446100a9dc9c46b77e00ad2095929e4361a170a93eeded59e033ffb8b4ff"
+    },
+    {
+      "bytes": 1547,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/README.md",
+      "sha256": "ce89dd60e35ef23a180faa2434c0d373601e8cc84a4fa3e421fda88b616e7266"
+    },
+    {
+      "bytes": 518,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/appearance.md",
+      "sha256": "c4f3c9f52427ea3b3c210be9a1a18142d0a7061d0758b7cb3d18f1886bdc6a4c"
+    },
+    {
+      "bytes": 712,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/blank_page.md",
+      "sha256": "2e3d7599da86339d2a60c37ed2ef5b3e9bba509fef71292a4f87b6fc80b300cc"
+    },
+    {
+      "bytes": 2014,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/compare_pdf.md",
+      "sha256": "ad15f86a2b2aeac02d72e95b5d38f134d99feb615dc0ba5793e7074c2f1db37f"
+    },
+    {
+      "bytes": 4490,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/compress.md",
+      "sha256": "86d777d4344463c1a1df5035d28e4ab4682da8803f2640cecfb6ad2a498de08b"
+    },
+    {
+      "bytes": 5564,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/convert_pdf.md",
+      "sha256": "a4875486c605acc34488a385d0802a05b2f970a8befe47146050fc1d206f2533"
+    },
+    {
+      "bytes": 2034,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/create_from_pages.md",
+      "sha256": "1af83fc6b1bbded3fe6c04ef895c43735137860b4ae846d045239ccc005c877c"
+    },
+    {
+      "bytes": 3614,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/create_pdf.md",
+      "sha256": "093eeda5f64bc7b8db76eef3034c37620c00e1869e890a647f670b764a3ee657"
+    },
+    {
+      "bytes": 18063,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/edit_pdf.md",
+      "sha256": "a3030b9655a40bd9a8d817c025556f45ba74a44ae88e5db37e45499fc73d4b83"
+    },
+    {
+      "bytes": 1297,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/excel_to_pdf.md",
+      "sha256": "7575bc1f121c4a0aa5398f3e67d11e18be6d24a24fb37f3632ae2c48e936a81f"
+    },
+    {
+      "bytes": 563,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/extract.md",
+      "sha256": "f748eea680ae5a1aacb69c552af39bcbb72034f0439efccd3b40e91439403c39"
+    },
+    {
+      "bytes": 2867,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/html_to_pdf.md",
+      "sha256": "b3f99483507387d04b8b900ecab8a89416b700fa3dac2f3d68c2c2be642a5e23"
+    },
+    {
+      "bytes": 825,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/insert.md",
+      "sha256": "ec3da8e983f18126a1e93265ed45e02f0a1e5372449737fd0eae2ef72e0fc8d6"
+    },
+    {
+      "bytes": 951,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/merge.md",
+      "sha256": "01f45226264e1a49fe05339b1985d72d50099918f726f0a71a5ab4be241a26e8"
+    },
+    {
+      "bytes": 5866,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/ocr_pdf.md",
+      "sha256": "d1ecb3d17645feb514c33ea9c77839ac2f700fa96f1b0463320aebf85f4ee3aa"
+    },
+    {
+      "bytes": 5750,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/pdf_forms.md",
+      "sha256": "9b7bd318b2f6fd61e6336bd27480c1be089fcfa5c7b64b34efeb264096bad442"
+    },
+    {
+      "bytes": 591,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/powerpoint_to_pdf.md",
+      "sha256": "5989bad017919f394417941c94ee106877f659ea576551a775387033cc212d34"
+    },
+    {
+      "bytes": 4077,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/protect.md",
+      "sha256": "576a47b2316b2597deae6421d6332fbfb17e8d5584ba50e8b2b2b130f7236944"
+    },
+    {
+      "bytes": 2135,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/redact_pdf.md",
+      "sha256": "86526c6af0027f4ab0fb8751d50cd763c0a214d9882fb5c9234df022e8dfc2c5"
+    },
+    {
+      "bytes": 614,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/remove.md",
+      "sha256": "aad9f843aa82412507a358263e801239e30e3179b6fdfed6b27d920338175434"
+    },
+    {
+      "bytes": 723,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/reorder.md",
+      "sha256": "e3aab7cb947a5a3861639421118213970901e61315519833dff1031b77efe260"
+    },
+    {
+      "bytes": 1401,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/rotate.md",
+      "sha256": "ff1e4c4ee4dab7e467842e05642cc2ad091dbc843e8e9ba25ed1a2f33f2da137"
+    },
+    {
+      "bytes": 515,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/scan_to_pdf.md",
+      "sha256": "ae3e76b0cfe0d57ed3b7a1ce5b4ec4bc36aface31e59649aa50c2d4f201cb0b4"
+    },
+    {
+      "bytes": 6337,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/share_check.md",
+      "sha256": "237ecdeb348e288733118773f77ba0843ba6ad549716661ed28d7643aefb9540"
+    },
+    {
+      "bytes": 4399,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/sign_pdf.md",
+      "sha256": "a05886883b973410e915ff3d0818cbf3b8bbfaa76ce978a3bfeb0f7e0cf51cb1"
+    },
+    {
+      "bytes": 1128,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/split.md",
+      "sha256": "53c686a13476be034e9452850fd11ada2220724f0df3665e1259d75f1a8e2cf9"
+    },
+    {
+      "bytes": 1752,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/unlock_pdf.md",
+      "sha256": "b9dbb6df5e259b7179570206098b60255d5aa6727c146e91eda2ca9206a5f083"
+    },
+    {
+      "bytes": 6555,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/view.md",
+      "sha256": "f77a8f2499d49bde89c15ed6037d0170616285463915915d5081a1f0496fa073"
+    },
+    {
+      "bytes": 2090,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/watermark.md",
+      "sha256": "890d060d61511a9950bea65cb0a52387875e528cb94f643f982244788673b478"
+    },
+    {
+      "bytes": 577,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/features/word_to_pdf.md",
+      "sha256": "0246827e4dc89297ea14d151aaa30c930d582cab12a6df674fd01855a64e7fea"
+    },
+    {
+      "bytes": 10454,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/getting-started.md",
+      "sha256": "480eda8bae7da4b5883937ad98f0b7a8402212eb4a63e90e20f89cd8c501029e"
+    },
+    {
+      "bytes": 629,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/index.md",
+      "sha256": "acd1dc6755ca54304c3205743688e517933f5cd97b276469f9b3e7a7c02d342f"
+    },
+    {
+      "bytes": 4563,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/privacy.md",
+      "sha256": "7e04bc8d64cf4081c29b3c4bba5e74e964c0bc155f5f5c3062a566d5424edf4b"
+    },
+    {
+      "bytes": 3208,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/es/troubleshooting.md",
+      "sha256": "cc8173cacd0ec40b07dd8d24c71625b8ed0ae792180cc18a4e4e4a85d4cdca3e"
+    },
+    {
+      "bytes": 1380,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/faq.md",
-      "sha256": "3982cd4a59350af0592306912dabae040310d8abc5eee6e05fe450a1680ecc68"
+      "sha256": "2dbfafb0fc6f696eb937b3e4916fbafc7dc9b0682bfd74750bc22af99bf6b8ff"
     },
     {
-      "bytes": 815,
+      "bytes": 1516,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/README.md",
-      "sha256": "ad7c612248ca61df2536f878db35fe7992adcd5550135b76875ebfe6a0300f04"
+      "sha256": "62665fa3d8db5e561da50970cee967585a4a9d70ad76f6ab8725ebe0b35135ae"
     },
     {
       "bytes": 540,
@@ -717,13 +1212,67 @@
       "sha256": "45e1fa350a838ff14fa48e14a3812d5cd6193408e6f46a7dd3ed29453b2996ae"
     },
     {
-      "bytes": 2042,
+      "bytes": 2081,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/compare_pdf.md",
+      "sha256": "3ce5e47db9740dc3a486f9ae102975d251742cf18dc1be6097a3aa4db695d8d2"
+    },
+    {
+      "bytes": 5638,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/compress.md",
-      "sha256": "408207f96c391770ecdec88f2e5faf24c299a28d9074da68321dd72d390f2bc4"
+      "sha256": "93c9351e766120c14e917f475d39d91b82025c02311a9ebf0177e54305ec2c8a"
+    },
+    {
+      "bytes": 6272,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/convert_pdf.md",
+      "sha256": "fc99fea81de28e958f161c4373cba05cf0248dba1890239a73e0a2213f68b50e"
+    },
+    {
+      "bytes": 2258,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/create_from_pages.md",
+      "sha256": "86f1f2a482b387f7e7828043801dce03ea83665905c6ef47dfe4068337be9f6d"
+    },
+    {
+      "bytes": 4313,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/create_pdf.md",
+      "sha256": "8893f911f819cbaefa3c3153e72d770d65e7825cbc2832bccf74ddf0bffa7eb7"
+    },
+    {
+      "bytes": 19319,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/edit_pdf.md",
+      "sha256": "4716b86a3b1a6953b7696e8f019ee4f7794140cb63883f8851e7ba08215553c0"
+    },
+    {
+      "bytes": 1415,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/excel_to_pdf.md",
+      "sha256": "cf7d0aefc0aedd2416c5e1e35c9733ac78956a64c2c6f2dfd84eed39aa83f42e"
     },
     {
       "bytes": 738,
@@ -733,6 +1282,15 @@
       "mode": "0644",
       "path": "docs/wiki/features/extract.md",
       "sha256": "4f7f0c8537ed1f09af364bc8f06a35317bc5d2275a869b8e05979f2563733142"
+    },
+    {
+      "bytes": 3081,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/html_to_pdf.md",
+      "sha256": "a5cbb77c734ef9ba2c386ba1b71006654b73a521079659bc2dbb1e058b947201"
     },
     {
       "bytes": 896,
@@ -753,31 +1311,49 @@
       "sha256": "83f0098ecb4ec9ca18e47275fe4049f76ba17af5438f2230f791fd91689799ba"
     },
     {
-      "bytes": 4947,
+      "bytes": 7929,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/ocr_pdf.md",
-      "sha256": "673ebc8ab687b6fc73e5051a9821fadf19e1eee0bbb8d350a642e8a655ff8174"
+      "sha256": "b8ee13a9b74dbf5d3e08fab65b8e1b4ef9a5ba15740e59c9e351a7f8390d47ab"
     },
     {
-      "bytes": 2224,
+      "bytes": 6485,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/pdf_forms.md",
+      "sha256": "8dc76696a2e9b8b67818396b2b1ff6944773a89256fd8335e5e03e0c02632c39"
+    },
+    {
+      "bytes": 672,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/powerpoint_to_pdf.md",
+      "sha256": "decb5cfe258f4c2541c666996a31b231522496339b48b459e17147130eedcf0a"
+    },
+    {
+      "bytes": 5027,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/protect.md",
-      "sha256": "f92bbcb998612da81ebc0c7b1d249112107aa44fd7fb0e43b947586ce968a40d"
+      "sha256": "833aee30394488e10949e43d0c2b98f9963f24ad0d62680ded49638e449e6511"
     },
     {
-      "bytes": 2970,
+      "bytes": 2958,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/redact_pdf.md",
-      "sha256": "8a3f1774a9aa814773c8971cce113aa72583edb7903baf1f24f9104d944562be"
+      "sha256": "c5ca55f5983d5c38554d4a598c807ace5a3dbf6780a2e24f4217f13d1d0ad75d"
     },
     {
       "bytes": 698,
@@ -798,31 +1374,49 @@
       "sha256": "9da41827ca10d05fe56b221d5e1087bee9484a10ff31cdd53a42581cfa233420"
     },
     {
-      "bytes": 1097,
+      "bytes": 1888,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/rotate.md",
-      "sha256": "56dd66c2dc139f7fcae8288dd1d8c1ebfd6ef49e8c3c0145120350625f3786bf"
+      "sha256": "44be917d2c5d9a772d12e3a527e4cc68d25db9c2ea9c83437801da43ca8ea2d8"
     },
     {
-      "bytes": 4027,
+      "bytes": 620,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/scan_to_pdf.md",
+      "sha256": "ca31a08f5b9ca9e15f8c904e68effd18d81a9b587548f8dce0b127f835154e07"
+    },
+    {
+      "bytes": 7698,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/share_check.md",
-      "sha256": "57650c7f5c43e33e896d085e49f7d2a522e79bb1fbdc750e38d787069d150502"
+      "sha256": "0bc296fd02a05a0fd15f6d1c798043342d34691c15d6024f6354fee89ca8ac98"
     },
     {
-      "bytes": 1348,
+      "bytes": 4689,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/sign_pdf.md",
+      "sha256": "88b84c34540cf6e4736f0154531716dfbeeada52cb28cbd7c303508353d73710"
+    },
+    {
+      "bytes": 1477,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/split.md",
-      "sha256": "f217f8847dd209f77238e8165f651626d3565fa9dbf96783fdac661982de52e3"
+      "sha256": "a8e58958cd7a54002196ae1478e273653c79c04000877fd4406cf1c78c4d154a"
     },
     {
       "bytes": 2340,
@@ -834,49 +1428,58 @@
       "sha256": "9a79b59492fe4e5e5b102c89846b34e2aa7cc8c7d0166fbd6dd363a362684d19"
     },
     {
-      "bytes": 2735,
+      "bytes": 8562,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/view.md",
-      "sha256": "591a54c695120b7d3d4b8324ce16ae368c730c3b795c4665216512f6e07bce0d"
+      "sha256": "6c148bae8b2a706c2e32a1855b2b1a063a1145f99ebffdef61facfab0fcc2350"
     },
     {
-      "bytes": 2637,
+      "bytes": 3083,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/features/watermark.md",
-      "sha256": "755d2319238a11af57796fe059b0f9ddd3bc6f30dd793baae381ffb569c5f3d0"
+      "sha256": "e2ad1bf8d3faa9c04563cff0641f45c67764074895eba2018eaf300386188d8f"
     },
     {
-      "bytes": 3506,
+      "bytes": 635,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "docs/wiki/features/word_to_pdf.md",
+      "sha256": "39dcd40a17becf0219e9971ccb9116010b161c2348364c87e4b079c90b83effe"
+    },
+    {
+      "bytes": 11507,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/getting-started.md",
-      "sha256": "2a27f08a399eaf9e25edd54ebebe83523becb2774984c4587b76b02818c0f92b"
+      "sha256": "3c53cab6580a0674bf2988e1d89620b122bc8b926b5406f544a5d016113d1c77"
     },
     {
-      "bytes": 537,
+      "bytes": 611,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/index.md",
-      "sha256": "3748089e73a7369c9e3acfa6177aaf3dfb52f3d649df6e12febe2a5b224cb6ec"
+      "sha256": "135e2982b7832444417c2867200007a7af720a1bb38f75b241ab41d6f2329668"
     },
     {
-      "bytes": 2090,
+      "bytes": 5088,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "docs/wiki/privacy.md",
-      "sha256": "d726e536094d8340d049d1e376990b52d91479c66ed02971005d6828ec788e43"
+      "sha256": "ae07cf93f1b1db490b4f7b09f9264d700b4f0a3b08120860214e47fa74db3582"
     },
     {
       "bytes": 1165,
@@ -933,14 +1536,14 @@
       "sha256": "2e2a4ac10d00a71a6294ad9de1eb2f1fc277e91b35c84123db9644378b256edf"
     },
     {
-      "bytes": 1524,
+      "bytes": 1551,
       "generated": true,
       "generated_from": "public_source/pyproject.public.toml",
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "pyproject.toml",
-      "sha256": "efaf44dea860863073108428f66f9eaf3b0ff336dfef85c40561d4f984035bbe"
+      "sha256": "ff8a8d3827d23f7c265443c60313aa608cddb07e8cc826aa5ac128093dee438f"
     },
     {
       "bytes": 1119,
@@ -970,22 +1573,22 @@
       "sha256": "f1f60275acad4c424d9a88e1b360f2985939eee1bd89fc48ad015fcb732ac175"
     },
     {
-      "bytes": 3020,
+      "bytes": 3158,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/app/app_info.py",
-      "sha256": "a0730d629af5fd78509844c6f689b5fb7946e93ef609a95fb2204d10589d9f15"
+      "sha256": "3f63a805090e302a1babd9c2a4cdb0b9e039e84b819321e42e98d09bd5df1c86"
     },
     {
-      "bytes": 22979,
+      "bytes": 22994,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/app/beta_diagnostics.py",
-      "sha256": "507de11093e8d7b80c7fd9c9bba2dae6e19feba7dae2776ccb69c72d6cff6ce5"
+      "sha256": "dc82328265ba8e86423be3f72df47c57ab3a7e32397bd1363f65fab9e042252b"
     },
     {
       "bytes": 6378,
@@ -1007,31 +1610,40 @@
       "sha256": "2222806c6632182da60741887a8d59bfb00e45408f4ff5a195adb523d167e61f"
     },
     {
-      "bytes": 3555,
+      "bytes": 3689,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/app/bootstrap.py",
-      "sha256": "64acf6493c389410d58e64c8b6107ac4b49c946953fd1264874681d72dadef1a"
+      "sha256": "10d7133610b49330ef83f4c52ace361b2fe5fdfd73fcce3bbd5621d4daad2e0b"
     },
     {
-      "bytes": 4034,
+      "bytes": 5222,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/app/dev_publication.py",
-      "sha256": "806c70be53155db1f673397e43e79167bea45018f781aaa53ab857b9e8359d58"
+      "sha256": "74e345fcdd90ad0dce2072a6c87352d36fb459f635d88b985a82d8bf72c2e8e7"
     },
     {
-      "bytes": 1890,
+      "bytes": 9323,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/app/editor_recovery.py",
+      "sha256": "e1a8825b4a76f264f46f895a552053bb4347e43b91b0a216d1cfc19c36249b6e"
+    },
+    {
+      "bytes": 2204,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/app/frozen_main.py",
-      "sha256": "50695bd5aa4203cce44cc45c3bcae7eb2b24897db81fca7d760c0d8cfb3e926e"
+      "sha256": "8ee1de085619d191bf24efcd1ee3af51e5d0b466ac4dcaff43ae67f21f80106d"
     },
     {
       "bytes": 3942,
@@ -1052,13 +1664,13 @@
       "sha256": "5f360ebcca0075b24d78d24919255f5e348025559796964ed2c2a258cff3cc3c"
     },
     {
-      "bytes": 21284,
+      "bytes": 21782,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/app/network_broker.py",
-      "sha256": "a001210d1262f0ca5f794ff70c0038763c81ebf62e5e5ef39170f33a7aaaa9dc"
+      "sha256": "eef3c34a76cf6ee6aab2e60a28f75629e7c870d0074ecc3170bff645dc245eed"
     },
     {
       "bytes": 3691,
@@ -1070,6 +1682,42 @@
       "sha256": "3844ef1508417a1a7d06ff1ed633cb825cccdae20653919ca6a0d86ae884a6cf"
     },
     {
+      "bytes": 5387,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/app/package_offer.py",
+      "sha256": "5b52ae4abad65feaa98180a4e01f32cefda752ad0ab006039affef194026d42d"
+    },
+    {
+      "bytes": 10893,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/app/pdf_association.py",
+      "sha256": "aea9c7f27cbf8b7b0a7425683af545e4ce9b31032e12a03d0b24157e5c609a7d"
+    },
+    {
+      "bytes": 4609,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/app/print_service.py",
+      "sha256": "9fd6ce71bd8ea38df2ed545ca38a6cadaabaaf9ea506c86a3cea7b6c51585eae"
+    },
+    {
+      "bytes": 7757,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/app/reader_portal.py",
+      "sha256": "57083d73c6e238963e446bd37e3bcb582bac4a18da65f5f7ba7030d694b81281"
+    },
+    {
       "bytes": 3087,
       "generated": false,
       "license_expression": "Apache-2.0",
@@ -1079,13 +1727,22 @@
       "sha256": "003d35015357a40dab3716d5604eaf1a7cfe561df24211172e5fe1532d32aa05"
     },
     {
-      "bytes": 18460,
+      "bytes": 9246,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/app/scanner_service.py",
+      "sha256": "96ab481a039e12b06b90692782fa70e7d6222d773d376b3d64816db4570b8003"
+    },
+    {
+      "bytes": 27744,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/app/settings.py",
-      "sha256": "9dbfdd4a34af3f3adabe56bd05013a6ea5e3bc07f61b7fbf141db858dcd823a6"
+      "sha256": "2ca7fa3ad6a2414938266f1cb02a0447ea381cfa93af94a3a9dae251ef165f42"
     },
     {
       "bytes": 1828,
@@ -1098,13 +1755,13 @@
       "sha256": "5673f6ed7d71347ab196c6b93cc6979e753dadd984db1b86d324a6886aded122"
     },
     {
-      "bytes": 26829,
+      "bytes": 31354,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/app/update_checker.py",
-      "sha256": "c4a5df58dbdd9ba8b71200b580e5eca4461fc1c723bcbe1cd4da2a5e2c076120"
+      "sha256": "5bffbffe05f27edb07cdc8a512a25dd697ab083e419023905987a4c706ad1d17"
     },
     {
       "bytes": 9354,
@@ -1296,6 +1953,24 @@
       "sha256": "10a21423d3896f4958598671d6a8af80e01eec375cc945106ba782e54501922f"
     },
     {
+      "bytes": 1809,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/comparison.py",
+      "sha256": "42dd2d75f2c6edeab3c1f4923f6ee3a81e33bae75357745d6e3c77d16ee9e1d8"
+    },
+    {
+      "bytes": 4510,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/composition.py",
+      "sha256": "f91654b4f8c1f853d8674bbb48729dff4bf318f41cbe450daece1e9d22ba3cc8"
+    },
+    {
       "bytes": 1429,
       "generated": false,
       "license_expression": "Apache-2.0",
@@ -1314,6 +1989,15 @@
       "sha256": "9f0013ccbbb0550398462390576f85903924c5c4f69fbadd0628c6bb50fe8c2b"
     },
     {
+      "bytes": 23316,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/edits.py",
+      "sha256": "aa4b62af43d629d880c2399c90a7d72a2df624e8da27ad0285cbe6bf20374b0d"
+    },
+    {
       "bytes": 2632,
       "generated": false,
       "license_expression": "Apache-2.0",
@@ -1323,22 +2007,49 @@
       "sha256": "33f4430b5873410cee20ab2f7e3017f71ac180e1fc9e3c52b060c5522a41b768"
     },
     {
-      "bytes": 38052,
+      "bytes": 1908,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/form_layout.py",
+      "sha256": "5e297c6b4f3487ea65573c689c654c6cf67df24b4b9f2698babd84995c49e27d"
+    },
+    {
+      "bytes": 10094,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/forms.py",
+      "sha256": "2155075ec8cc396aaea6f7372812e12410927dcbebe929a9d7b6ce0b822f37a8"
+    },
+    {
+      "bytes": 63544,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/domain/jobs.py",
-      "sha256": "ddeb34b20b6548f1c1eadce79fc70f0c805aad289ea1c3d2bcfe13146dff13d3"
+      "sha256": "8919b8a50a404f2e9a90734a5c402aff146245dd2c26e73133e9534783a01867"
     },
     {
-      "bytes": 7620,
+      "bytes": 1009,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/links.py",
+      "sha256": "bee84d9903e18cdf906585c8cafa57e9fc8738e34eb5865dab23543f40dd3240"
+    },
+    {
+      "bytes": 9575,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/domain/ocr_languages.py",
-      "sha256": "831a63d40c8329b56451dd61bb3b27cc87dcbe9087a8774b5dd3ce21e8577b88"
+      "sha256": "e48655486e397566e1aea8351d60c0bdea8b4e55f49bf18b34d9d521e5ca9cec"
     },
     {
       "bytes": 4051,
@@ -1368,22 +2079,49 @@
       "sha256": "482543e7c4ff01c0203d082db5545bd819e678204c43acab2747e0cea2991c2a"
     },
     {
-      "bytes": 1172,
+      "bytes": 2674,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/presets.py",
+      "sha256": "87601b68f4cef073b7d444ccd44297e5df5cd12e3c420262dc3219abc3518539"
+    },
+    {
+      "bytes": 2225,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/domain/share_inspection.py",
-      "sha256": "a5bca9b278c3bc133d3bffc489fcea3d00af6ee2c52cda96a19b1bbc82d3b02f"
+      "sha256": "0e9777938e1707dffcf1a44fc6663b565484bc0cc2528f5ce55e6cca68f9feee"
     },
     {
-      "bytes": 4752,
+      "bytes": 762,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/signature_layout.py",
+      "sha256": "361f3f1c378561f05b6690ef664dc4fa2c4b42430bf21ff3de60c1abfea16ffc"
+    },
+    {
+      "bytes": 7113,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/domain/text_metrics.py",
+      "sha256": "400f17b1d89564799d7cd8f00b71816701afd9ac79ec185534c801579860ee40"
+    },
+    {
+      "bytes": 5783,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/domain/watermark_layout.py",
-      "sha256": "65d0ac63ef43d31018ec33f4beaf8721e91042f73ea8c87e986b14bfd79c7429"
+      "sha256": "0f1265718a86ce80760b93328173f3b8383bf1cdd767aded2257bc31fba7dc5a"
     },
     {
       "bytes": 26,
@@ -1395,6 +2133,51 @@
       "sha256": "8249b78e3e0f421a87b75d1431bd12c267122410f35c06cfef652acfb33ad5c2"
     },
     {
+      "bytes": 3238,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/annotation_text.py",
+      "sha256": "632915a24bbf8945d1db50c2cf3640ec33b5d7da2c1c65b5843d09200b5306b2"
+    },
+    {
+      "bytes": 4011,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/archive_text.py",
+      "sha256": "e1f3a35eeb14ee4227d0679e4dcfb3236e9787a99b58d9e48b218fa025d8c3f9"
+    },
+    {
+      "bytes": 28274,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/creation_html.py",
+      "sha256": "224c00122ff51bbf8dad4ed4548e7e7350948c7879f206d3d2183032680b1c83"
+    },
+    {
+      "bytes": 25258,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/creation_office.py",
+      "sha256": "43b1eee296272b7ce53941c217fa355a643b74ec95a64c79d38b45247769d8fb"
+    },
+    {
+      "bytes": 2309,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/creation_text.py",
+      "sha256": "a4de2386f9ed6b72f1c81b3d509a5902dd7dc166c2c297bc13b3444f4b8daea5"
+    },
+    {
       "bytes": 8645,
       "generated": false,
       "license_expression": "Apache-2.0",
@@ -1404,49 +2187,157 @@
       "sha256": "fa80d3f6f3fcd62dd5397a77a5325ccfc19334e3cb62713430b891ed0a15ff4d"
     },
     {
-      "bytes": 7523,
+      "bytes": 16896,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/hidden_content.py",
+      "sha256": "4723bb13a5fbbd7994bba8789b89655844a1fabad8a623b5a18d29652edbac63"
+    },
+    {
+      "bytes": 5008,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/image_reduction.py",
+      "sha256": "6a61b9a44983eb9404bf60f2c611180377d2a2d68e1412e0cbfdac8e001e1729"
+    },
+    {
+      "bytes": 11776,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/ocr_native.py",
-      "sha256": "0e97056333f4d5dd0704d4c4e642f2c5228dbe8b910f4562e28a95b5f0cce789"
+      "sha256": "99025cecd639073316bd32428d528cef2f0dfc160d73516603ad7b54e82ec92b"
     },
     {
-      "bytes": 13110,
+      "bytes": 26469,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/office_package.py",
+      "sha256": "9af91062b904a86383b90812a0676df8676ae79c22782327a7b8855fbf0d8253"
+    },
+    {
+      "bytes": 9908,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_annotation_import.py",
+      "sha256": "06ca1414bcec8d280cbf3cbe9f15e5aa8306ab0a2a5be0948eb44d999db07736"
+    },
+    {
+      "bytes": 6540,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_cleanup.py",
+      "sha256": "1ddb72e5f64723047be6393be375404891928b394bf9741ce6af524fc4ff30fb"
+    },
+    {
+      "bytes": 28939,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/pdf_compression.py",
-      "sha256": "66ae2dfb5de04b6231f9e93d34527ab48a1cccfa6522c03436a6d74828ba29cc"
+      "sha256": "690218ec980ac154cedd345335b00f8553a1cdca22fe3eb0feee0acbad48557d"
     },
     {
-      "bytes": 17627,
+      "bytes": 24153,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_conversion.py",
+      "sha256": "4b0e5ff7b54879dfa9cf451e53ba8f3a95609fca09600c59d7b3962d1ad80db9"
+    },
+    {
+      "bytes": 5695,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_copy.py",
+      "sha256": "39327094a404ce7ec39497830f21205a9009c9a168df54ad2796a8c98bff4499"
+    },
+    {
+      "bytes": 21100,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_creation.py",
+      "sha256": "78a3900817697ca90404f995bdb8d9cc1804804fe4fab1453c4a42ae097d4303"
+    },
+    {
+      "bytes": 5075,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_crop.py",
+      "sha256": "584247d9592fc5f2e2b6b331d9f124d46865f1a0b1e2d8cab8047736d81ab472"
+    },
+    {
+      "bytes": 25723,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_edits.py",
+      "sha256": "c7bf87b2890210bb0b250ae34c650e3058e35dd36534e3441c9909dd8ce8d181"
+    },
+    {
+      "bytes": 24518,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_forms.py",
+      "sha256": "7f97ea32158dec993fbe71140004705deaa8a544c35454d493028d88accb5ed7"
+    },
+    {
+      "bytes": 23745,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_objects.py",
+      "sha256": "2b253980f25a0cc9c60c09b3a4dea8039c502f09a7876a7fda2570b1231c1d2c"
+    },
+    {
+      "bytes": 27083,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/pdf_ocr.py",
-      "sha256": "fd907064d567cebd5b54bc1c3887d58361b724cf13c359a9a7e64f51ebc06972"
+      "sha256": "15a22511330f28ce1ba0d3a0e89b8d6187653372be623a49844311f4748d47af"
     },
     {
-      "bytes": 6358,
+      "bytes": 7752,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/pdf_password.py",
-      "sha256": "d8ce6b6b86ae8847bdd40b999bc442140d041effdb779534a1655082cc2f6bad"
+      "sha256": "49147551b9e1a3c100f8e3941dee583f0518b1c772af8da74b63e5fd7cb9ffa2"
     },
     {
-      "bytes": 14764,
+      "bytes": 14935,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/pdf_photocopy.py",
-      "sha256": "915d5a8739a081baae7c79467922f43e3da04c20e3a0541f80e7b92b44f96150"
+      "sha256": "ec04e415f1a52cf4a93954fedbbd731d63ff379cf8b491ad28002f3df4a32131"
     },
     {
       "bytes": 10376,
@@ -1458,40 +2349,112 @@
       "sha256": "251e449d38d3dd088393ed95f85191c4831fb88a5785783ff83792253f9cad7f"
     },
     {
-      "bytes": 9695,
+      "bytes": 17303,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/pdf_share.py",
-      "sha256": "0a1d7e0efdeaf4f245061cbaae495b695e9d7e8f7f7056a7227910c624a11445"
+      "sha256": "921d411d948c7ac19b8e413a2e9e798148a02f52b5e95199f6194beb5ac659cc"
     },
     {
-      "bytes": 32630,
+      "bytes": 15148,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_signing.py",
+      "sha256": "0020fe1218f3f6414c3a8db8b299c6505601297b4ffe5c51bc7c52ad133ab852"
+    },
+    {
+      "bytes": 33912,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/pdf_structural.py",
-      "sha256": "e56fb68beaae2ea5cea4469b3d9496d821c9d007f2ccf1dcb4117292bcdfbceb"
+      "sha256": "ead378a7edb2c3b6021ca38b3c57fa8c78f3ef3f026a4a7c814970f30cf1f3e6"
     },
     {
-      "bytes": 14799,
+      "bytes": 55161,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_text_edit.py",
+      "sha256": "c7348c478e684935c31e6fdd5e3b55427d8e9d89f6ea61cc4b56a93eb4f531c9"
+    },
+    {
+      "bytes": 13938,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/pdf_text_glyphs.py",
+      "sha256": "7c343dae259e0bcf613a1fdd8779752a786f9d6b5b52efe3af3548edee2b6cae"
+    },
+    {
+      "bytes": 16255,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/pdf_watermark.py",
-      "sha256": "8298d41e61009c0b67779d554667b8b26a0a03e70263920a72a105dff30ab027"
+      "sha256": "8e65dc812affb42cdfd16845989473cfc933e972a19b02978392acd5ee673faa"
     },
     {
-      "bytes": 12287,
+      "bytes": 6474,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/private_copy.py",
+      "sha256": "67eebefd391fb4844910625d209099498dfd4c44cc048b65b2b61d0aff232582"
+    },
+    {
+      "bytes": 3175,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/recipient.py",
+      "sha256": "eee205815832bc4ae104fb79b7320495bf390d5e369e3c5c8e234eee39c8fd4f"
+    },
+    {
+      "bytes": 13258,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/engine/share_inspection.py",
-      "sha256": "176ebdca2249ead41a520ae598239f1372526ceb8c3700ef30ac537fa1743adc"
+      "sha256": "43f29333b3130d32a3d94a7764736af936bd3b0473addf5cb69bb389a896ce73"
+    },
+    {
+      "bytes": 8224,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/signature_mark.py",
+      "sha256": "79707e98863c0d6b9d533c73bef6b3e4e9536ae40ad32e40fcd065b5ae60be13"
+    },
+    {
+      "bytes": 9656,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/signature_proofs.py",
+      "sha256": "2b3c510d42cc64827bb8e3085b595d03acd61d93761e442dc69b3a3279cec07d"
+    },
+    {
+      "bytes": 15188,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/engine/text_layout.py",
+      "sha256": "ce17271689bd64056423c2a5113a081be4a3adf640ce1ef3b9f725462d39f815"
     },
     {
       "bytes": 52,
@@ -1503,22 +2466,40 @@
       "sha256": "2359ed52137530308255fb85978a6424ac2181283c5926f4eaf855896f31f82e"
     },
     {
-      "bytes": 80030,
+      "bytes": 85576,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/quality/corpus_testing.py",
-      "sha256": "8edb0a8516073936240298f35391a8dd2b9ee8bbe9cadff3136e1d923ceed454"
+      "sha256": "8b6e4c15e8d19cf245ed9bacd7e8e67d1354dd882ab1972851ca214244a7c85f"
     },
     {
-      "bytes": 38983,
+      "bytes": 7838,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/quality/form_oracle.py",
+      "sha256": "20f149ead84c2f5690b24909d318cc492471c7d20954128e58126581101cf2df"
+    },
+    {
+      "bytes": 45659,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/quality/pdf_oracles.py",
-      "sha256": "3c5c808107ee4d1d089006b024f2d53154c0d3c07873169c59eb660958e8b9e5"
+      "sha256": "5831405eb3e571a990c1879e0f74400ea5e2bb13a5a11e072b6eb6e6c31bc538"
+    },
+    {
+      "bytes": 19556,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/text_layout.py",
+      "sha256": "e1973e2dcc36fdee4a5a29c7c35b93ea7d1013b0d1578951ec150351209c9f8a"
     },
     {
       "bytes": 30,
@@ -1539,13 +2520,22 @@
       "sha256": "6601a24ab9369e843096da8de405ed631b4808334b6bfd460d8bfcad4b93d196"
     },
     {
-      "bytes": 7041,
+      "bytes": 7215,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/app_store.py",
-      "sha256": "5c5bbe7e42b75922c63a7646d403204f25f87d3a6f569fae1bbe817b314d8df2"
+      "sha256": "4fca8779bbd8bf6d705d432445fae33f4632d79c9741cf7b6b1524d87a5677a3"
+    },
+    {
+      "bytes": 33674,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/batch_dialog.py",
+      "sha256": "58e87121e4c0b66b00d8dde380467750d2ec93a670aea1c899050ba984cc35e9"
     },
     {
       "bytes": 6032,
@@ -1566,13 +2556,13 @@
       "sha256": "b3610d9239bb8cf9a6f474d71c49cd702a7d573b33e86612e46806bcb57a1d0d"
     },
     {
-      "bytes": 10333,
+      "bytes": 10338,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/community_page.py",
-      "sha256": "8f96e4870d544018e1d396cd3d56f7d5e506ba84a1c0712757fd6e3675195820"
+      "sha256": "63641e5496588039d1f1c24205e027d364bf392f4117b60bb8541d0536e1218c"
     },
     {
       "bytes": 2488,
@@ -1584,6 +2574,15 @@
       "sha256": "04d62c1b54261e6345314f46d7fef71334e40910825d7240e49e5244d9617462"
     },
     {
+      "bytes": 18153,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/components/annotation_bar.py",
+      "sha256": "568bd81426b295ce13707e76d4d6dbc9437354512f864593a081a81d33eba8b9"
+    },
+    {
       "bytes": 1798,
       "generated": false,
       "license_expression": "Apache-2.0",
@@ -1593,49 +2592,76 @@
       "sha256": "e07d48b98e7d70587b9f1ed62ea363c4bbfedfdbb5ebf22433a3903f3523284a"
     },
     {
-      "bytes": 17131,
+      "bytes": 18671,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/cards.py",
-      "sha256": "0b714783253a3aeb3401704391a71a2baa5a351fb2247dd7ede38a90a5477758"
+      "sha256": "879b9c78b83d271c71ffb86ae31c6a6ab1e198481ce52316d0c2717705efbf62"
     },
     {
-      "bytes": 42976,
+      "bytes": 9761,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/components/catalog_icon.py",
+      "sha256": "b043996ffb4ca4f945a8173ab74a16d0394d6e227b9c198b49dbb7cb0c82465b"
+    },
+    {
+      "bytes": 47096,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/chrome.py",
-      "sha256": "e4d520bde96b77c5122d5d54e394e3cf85ef5e7f6a797a084704780482a9a494"
+      "sha256": "c9cf94bdb292c3150659c716775e59c6e19c364e06387d0bf2b24a833597a660"
     },
     {
-      "bytes": 8379,
+      "bytes": 8385,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/document_pages_panel.py",
-      "sha256": "092c1a502818d0bd6b3fcd275056b1259eafdcea108dd5ba1dc00f2839fd2687"
+      "sha256": "99b9d185f71e59e79c6dac830742af98fe8d30003e38d8bfeec851ee8c815796"
     },
     {
-      "bytes": 5549,
+      "bytes": 7030,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/dropzone.py",
-      "sha256": "805d46ce311cc6a4087f824c88ee0b17db5de537a4f3685ef91bc7b792e4ea70"
+      "sha256": "bbeb96c6d5a3c87196d874ad46faabbe376a250c71b5a6bca4b2479a36050c5d"
     },
     {
-      "bytes": 2426,
+      "bytes": 22364,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/components/edit_tool.py",
+      "sha256": "69b589a723356303b930e7bcf170035ef999d9c94f171c0a9d52e4eb330c8adb"
+    },
+    {
+      "bytes": 2802,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/feedback.py",
-      "sha256": "391f24d3d5f354beb30ab7816c6228c7c5cd78e65696a06c19d685cd8b8724ce"
+      "sha256": "d758304ee30d2aa264fa7c9d90e27a94f3d630cc8ee480518f1a9551f46c9fd9"
+    },
+    {
+      "bytes": 6712,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/components/flow_preview.py",
+      "sha256": "f8f27c88f418b4107383c5c28ce37ee5cf8b550dd37c5d06d7fa2da1007cc54f"
     },
     {
       "bytes": 9655,
@@ -1647,13 +2673,31 @@
       "sha256": "6cfeef8489ca13262ce30baa63fdafe1ae036b6e494ceee02e2f14bb809372e7"
     },
     {
-      "bytes": 32580,
+      "bytes": 37651,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/components/inline_text.py",
+      "sha256": "29977feaf90d75d8e6a5a55b9a713c78b99763fd9a50488e3b89e78244d3c7d5"
+    },
+    {
+      "bytes": 40433,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/isolated_pdf_view.py",
-      "sha256": "1801683d8b5b98a06f12c28b130ea9fbc1bd91c62d78406bc1d54ab55f4ae02e"
+      "sha256": "66fa52d8b7373e4a5b60dbfa0c83cab574c9675b6554b9bd7fcc5cbe0925cb99"
+    },
+    {
+      "bytes": 12682,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/components/original_line.py",
+      "sha256": "8d42b7a91343eeaf339adfa1d6dcd0770d6a9cf2d0d6871a9a2cfa628c396fd9"
     },
     {
       "bytes": 11212,
@@ -1674,58 +2718,76 @@
       "sha256": "391b4589cc47f01209d7761885ba318a8a0f42908710266e117fa69365de2309"
     },
     {
-      "bytes": 4836,
+      "bytes": 4932,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/pdf_input.py",
-      "sha256": "ead0b97b66c7a50f3ab174c295973ddb8f746be1556e76b8b4ee095aa3ae69f8"
+      "sha256": "f8272b26972a7c5502405032afa1632566d3e09386e3293ac9d4ae23dffe76a0"
     },
     {
-      "bytes": 12467,
+      "bytes": 13457,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/source_check.py",
-      "sha256": "c0e04fb4c5484febea9dd1a7577e8a44ac35da9173ae64fdd7d586bec9701026"
+      "sha256": "18f85d3f68265c003768b8bd905a11289484718c58fd8ec1578c25b5ea1139ca"
     },
     {
-      "bytes": 7212,
+      "bytes": 7676,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/components/text_preview.py",
+      "sha256": "8d570304b6e37cfb8fac8d6ffb64bea49ae21378ff2ca1038feb807e2efa4178"
+    },
+    {
+      "bytes": 11646,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/text_selection.py",
-      "sha256": "749a1181f6ea322fbaaa95e905510ca5accc4ddfd5a116c93740751f928ee0a9"
+      "sha256": "634c2dc154f37ae41a4219765684f665a1fc56fb7df3841d81c37bb27f592803"
     },
     {
-      "bytes": 25786,
+      "bytes": 39202,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/tool_flow.py",
-      "sha256": "8420b23f7a555703aefeed7d0369411261dcabed2a717a6108be4b645ac7ed32"
+      "sha256": "fa2060c8345b14b0e7f1d0b4aa7fe83ee5dae31eb617621dc5368784625d1b28"
     },
     {
-      "bytes": 14348,
+      "bytes": 12780,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/tool_icons.py",
-      "sha256": "24cfb68cbc59b45381a17e8f9b21f0c6c648bdf4ac649aca85debbcb4a011151"
+      "sha256": "ee434f7224cf841ed9b38c82239202ac0fcc66f84fa9cb535f9ee1e83390097e"
     },
     {
-      "bytes": 9100,
+      "bytes": 16142,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/components/tool_preview.py",
+      "sha256": "dc1494242f15af7daab217fe652017cdcd908f0742b06cd5103ef8ab3c5dc30c"
+    },
+    {
+      "bytes": 9866,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/components/viewer_tools.py",
-      "sha256": "32def341e04ffacad1f3a0fa9ee97ac7381daf17ffd20c8353d35cd1ee5641e8"
+      "sha256": "3745395053a0d0898596d6466cbf18597b46497ab3fd7af80a5796ce425706ec"
     },
     {
       "bytes": 505,
@@ -1737,31 +2799,31 @@
       "sha256": "1bae898d4b4958d648e68b75cd1b2291781cb1b8328de2c021e43b789782701e"
     },
     {
-      "bytes": 2972,
+      "bytes": 3047,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/controllers/navigation_controller.py",
-      "sha256": "aef33c076a4459042792d0f0f9ad0f988c0c21cd70f0248c38307ba443619756"
+      "sha256": "a08ca7a43154663f2e3ce61d86c68062525d084d51debf2d2ec68b524d9ccd40"
     },
     {
-      "bytes": 5528,
+      "bytes": 5635,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/controllers/startup_coordinator.py",
-      "sha256": "944eda577502ffe9c27649589a218330c4c85991e4532a71bfd33752efe07a76"
+      "sha256": "1d22ae5cea20e8410c3c2aff5c25e6d2efaf3ab62aefe7170d4f6fbd6cf192fc"
     },
     {
-      "bytes": 16848,
+      "bytes": 17591,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/controllers/update_controller.py",
-      "sha256": "9bb1a69ba8954d22ed98cfb5111b2a0ccd2400a917c1ce9ac7b7944e9f5e33bd"
+      "sha256": "2799f0e3ee0ccb63de391142739eadfae11ce786d2035dba922948899b0db023"
     },
     {
       "bytes": 4943,
@@ -1773,22 +2835,31 @@
       "sha256": "2be290a8c5d5f50902723978e4e76afb8b4c37e2f7534f438ab7f2f7b4e348bd"
     },
     {
-      "bytes": 18273,
+      "bytes": 26461,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/dashboard.py",
-      "sha256": "b1f0b664fc34fc8cb1387ce4178fb3ac9b0e12677fc28c05a534e64742473d44"
+      "sha256": "39318eca502c7a114b81d574850f74e68dcc824c09163dca9be6c9994158a8ae"
     },
     {
-      "bytes": 48493,
+      "bytes": 4111,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/default_reader.py",
+      "sha256": "be220fe2977046eda0a7d64b852a23fe0521a9af8f10b3719e8d5bf7be1c6a7c"
+    },
+    {
+      "bytes": 61925,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/document_workspace.py",
-      "sha256": "4362ae5805da787550d79b873351445956b385da27a34ce1159f934cad9ac6c2"
+      "sha256": "bb0793cb92e276bd958af789a03d0096ba1e3125d793c46632430977fec57acb"
     },
     {
       "bytes": 3443,
@@ -1800,13 +2871,76 @@
       "sha256": "f4336d96116a6529c30902289a5b8f54921b863d86ae63b16a66e44e012babfa"
     },
     {
-      "bytes": 145170,
+      "bytes": 219476,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/i18n.py",
-      "sha256": "af4cbb3e2a08f4fa13271249d0da8da8a9593ba1e9fff07bfafee0b83e471a51"
+      "sha256": "2e5c7cd482a17e4abe74a0cc62b9c11c9ad3edeefda9460a3f33e436874763f0"
+    },
+    {
+      "bytes": 6768,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/i18n_compose.py",
+      "sha256": "ceab610ab6fa15dd5885c43b7ea282f5db504f077eee6d3bb87f311b2504de04"
+    },
+    {
+      "bytes": 34935,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/i18n_editor.py",
+      "sha256": "217dfd173a6a7e22c759dcb90500c1c7b964486f00f2b8834bff18fdef5c2086"
+    },
+    {
+      "bytes": 109707,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/i18n_es.py",
+      "sha256": "8b8b5704561ef14b9f276e057d162f8ee1539733a2633c875fbfcac401ff7fad"
+    },
+    {
+      "bytes": 42635,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/i18n_extra.py",
+      "sha256": "9eb75e81938ad150983a2c9209623e69925bc150c3995924129ae43ed2013abc"
+    },
+    {
+      "bytes": 8447,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/i18n_objects.py",
+      "sha256": "9fb092e79cec8457b498d209dc7e32142b1dedece59ac5a2e7283a68726f1c3d"
+    },
+    {
+      "bytes": 5020,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/i18n_office.py",
+      "sha256": "cace66caf5b06cf526319b8f056f5eeb04b94307495aca2166613420cd9f82a0"
+    },
+    {
+      "bytes": 13668,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/i18n_reader.py",
+      "sha256": "fda304047083701943d034b3b23b151938cc3fd3691df8aaacab7e6172db68da"
     },
     {
       "bytes": 1356,
@@ -1818,13 +2952,31 @@
       "sha256": "ad9866295e3eee31aa64bd49b0419e9791ed7672b05907ecbe857840d9eb4d62"
     },
     {
-      "bytes": 46645,
+      "bytes": 25794,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/local_dialog.py",
+      "sha256": "3d35e8dba3f106a872741835d7e4efc63fd392507836fd3930818c8e3bafb1ed"
+    },
+    {
+      "bytes": 62307,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/main_window.py",
-      "sha256": "bc857017d8a494a6f3fea518c36e2b054b3502f58f8db0af6a9b05a9fb10c5fc"
+      "sha256": "7795ac00a32dc00ed1fb8113c1896363b2d8de33a5e01e7ebe150d0dd5ae50bb"
+    },
+    {
+      "bytes": 40034,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/object_dialog.py",
+      "sha256": "3a6c356e6dd7aa181d29e18b6619740aa6920c00f366d61a2b65eae02397a0a7"
     },
     {
       "bytes": 7901,
@@ -1836,22 +2988,76 @@
       "sha256": "2c4fb1f5cb9dfc57c6aa9851416598f30a8d1a7cce1701f2a3e8c9ea9a710595"
     },
     {
-      "bytes": 27156,
+      "bytes": 31048,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/options_dialog.py",
-      "sha256": "4f2bfa364da4911aca7ae0d582c02cc6160c64e4581edad2d172742d0f6f56e1"
+      "sha256": "8670c59c0704c8c500e7b38e3a60f1b51bb5fb629477f1343bbfbda17f106197"
     },
     {
-      "bytes": 841,
+      "bytes": 1066,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/page_contracts.py",
-      "sha256": "892bdaf651876ba24e4076d48ca23a99bae3704c5a516da2ab04003e7dfa4b81"
+      "sha256": "7e23539385bf0eeb6e779914951c255826272e70c19de5c322b0696cdc2e1e00"
+    },
+    {
+      "bytes": 5877,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/reader_copy_dialog.py",
+      "sha256": "be9ca0b94c18efe6ceed8d8852133d571a4203cf0575d398b79a30487db1fcca"
+    },
+    {
+      "bytes": 15976,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/reader_details.py",
+      "sha256": "b548db9ed024d03973483a8a1861a6b8feab8fc73bc3983df3b4fad83a274073"
+    },
+    {
+      "bytes": 6361,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/reader_portal_dialog.py",
+      "sha256": "e2c3f9a219dd77fe7f8a77978ad9d8fe8b9f2e837f3f9a127ac7fadc2454a387"
+    },
+    {
+      "bytes": 7170,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/reader_print_dialog.py",
+      "sha256": "ae7ce6ba99958ea004c8fc91b83cb7a9c6909d95e7ccf7d96b57d1c862b95771"
+    },
+    {
+      "bytes": 5433,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/scanner_i18n.py",
+      "sha256": "75a15cc3d1d7277deea0321b2627fb87a774bab368437678946a896561dfc156"
+    },
+    {
+      "bytes": 7647,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/signature_proofs.py",
+      "sha256": "11045148313558cbe285aa0c969b486c56ae1073fab55efc9d75bebdf5acee16"
     },
     {
       "bytes": 411,
@@ -1881,13 +3087,13 @@
       "sha256": "e9efa7ff6d2e4490f9fafe2e54eb105614c25a925b23fd2abaeba6a85522c527"
     },
     {
-      "bytes": 24158,
+      "bytes": 32809,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/theme/styles.py",
-      "sha256": "86c219619f5f90b6b4821a89379732d8be19071af08cac18cd896c5ff8fadd90"
+      "sha256": "907df55bea14902ccb7ba0c1dd30a965ff3b987dbc707a1bf93372f9532702cd"
     },
     {
       "bytes": 8107,
@@ -1899,13 +3105,13 @@
       "sha256": "f8f42ffb0ea3010915181147743d6f0e7c411f7379b7fa549f03f854c58a77c4"
     },
     {
-      "bytes": 15989,
+      "bytes": 17011,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/theme/tokens.py",
-      "sha256": "54e6cc77832e6bac66c26d3515b646fceb41825c23274ff27eb9d786b8bd044f"
+      "sha256": "b6fd2bf597a89377af6fde99b969af851df38f215ef0c1e5ebb643be3e8c42dc"
     },
     {
       "bytes": 18,
@@ -1917,67 +3123,139 @@
       "sha256": "fa46c01d6340b3577ebd27b3cf310320e69c058c2be8cd79100e0f540ef98de4"
     },
     {
-      "bytes": 8029,
+      "bytes": 24902,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/compare_pdf_page.py",
+      "sha256": "5647765f10862c3f6a80dcb2744173e2837b6654a384aaf6881101652500f2c0"
+    },
+    {
+      "bytes": 19344,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/compose_pdf_page.py",
+      "sha256": "d14af4b938d88fd7873f2f5e97dd63819bdecc97c73a7b12419f299a0734bd73"
+    },
+    {
+      "bytes": 18369,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/compress_pdf_page.py",
-      "sha256": "aeed8f4952c4e26a4f62a24cc9987d42fa1f701b28394c996befd26ea7088ab3"
+      "sha256": "154efc3441dafa8f468178d8e5da2f9f660162eb5e3f64e0c5f2e2fa4e01e654"
     },
     {
-      "bytes": 2745,
+      "bytes": 14546,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/convert_pdf_page.py",
+      "sha256": "4a4e2b45e96403bad3024c1ac0e7fbf5ef3554c6c5adb3d4f5e23afd80052722"
+    },
+    {
+      "bytes": 14693,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/create_pdf_page.py",
+      "sha256": "c1f36b108d70615c40095d4ee929c2f3a83c4cc0c09983e70c76df727b07273a"
+    },
+    {
+      "bytes": 105629,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/edit_pdf_page.py",
+      "sha256": "ee2b278b08607eec7afd72ffe4c34477d10b952a3ca2ff7a00e74c0542af0653"
+    },
+    {
+      "bytes": 2710,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/form_tool_page.py",
-      "sha256": "9e284e17c38a4adcc34940cb0ac0fda50e89d0820b1859b00a73312f6803b0a6"
+      "sha256": "afb660391211ec8303f21dc5e4e3139355884e6260af8cf3568809ed33834c70"
     },
     {
-      "bytes": 16751,
+      "bytes": 41470,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/forms_pdf_page.py",
+      "sha256": "3396dea1a56a27640df82050e0a4e5362c719769d983892b7fcff7e3d5009145"
+    },
+    {
+      "bytes": 16666,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/insert_blank_page.py",
-      "sha256": "3dd6e89d7b79993cde66b271e799956a0dbe2f1579554120b3eca69bdaf2444b"
+      "sha256": "44838f4b54bd66de69f6a73da61faf2413c9870c4c80f83ff6ca42d16a03221b"
     },
     {
-      "bytes": 21943,
+      "bytes": 21952,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/insert_pdf_pages_page.py",
-      "sha256": "b9c80e36208ed88afaa7469879ec3d8de3b984d8e463717bc645d490ec11ee09"
+      "sha256": "4ea3ec1963110f9beea4ee8db4307442956753788225f562c0d6be36f19396db"
     },
     {
-      "bytes": 20708,
+      "bytes": 20752,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/merge_pdf_page.py",
-      "sha256": "51ebb580bc8e25b777d6c3ad181ad2ee658395fd16f5ffac7110df40603f3f77"
+      "sha256": "dff789b2f3d4ec9eb884eea7aaa43c29e966e8d40e0f14bbd574764924e12a8b"
     },
     {
-      "bytes": 19129,
+      "bytes": 5499,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/ocr_batch.py",
+      "sha256": "0cdb537395dc503027146c7ad48f4abb2bb8f961459ba7521cb11ad14cf62de6"
+    },
+    {
+      "bytes": 33284,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/ocr_pdf_page.py",
-      "sha256": "f8a187c4a5476410fbc61464fce5a552205736185ec516e31c335b0c9cb11198"
+      "sha256": "6f9a70f021ac7a2bfaf06dcd2efba25499780cd4975f5722e34304bcfb5fd656"
     },
     {
-      "bytes": 20809,
+      "bytes": 11599,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/office_pdf_page.py",
+      "sha256": "ec45c0472b2a86c3f0d5de4caeb8312d0023278c249725cc255d58b6fd2c02c3"
+    },
+    {
+      "bytes": 20995,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/page_operation_page.py",
-      "sha256": "23582b9d4653142647ca6d94c188f71ead3d20cfc0b429dd7e27e5d1a2b2f6d4"
+      "sha256": "4a6b11aec0419e783c13935fdc861d1f1a96ec495b4840969f664daae6cd9102"
     },
     {
       "bytes": 2773,
@@ -1989,13 +3267,13 @@
       "sha256": "17a3797a25d6359c418bd8037bd07e804ec6dd2558d18a2ebbe3b3f816b83b15"
     },
     {
-      "bytes": 14050,
+      "bytes": 34013,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/password_pdf_page.py",
-      "sha256": "b70c963049de951dd050dbe3e151928135c9aecbb5b0ec92964a5bd97704ab81"
+      "sha256": "fb198c269d521e7106d8757f005d82d2154d154458ff643500784b7134b419b8"
     },
     {
       "bytes": 5111,
@@ -2007,22 +3285,40 @@
       "sha256": "58143cce2d2f750d30233842d71bbcc954bf8afe9a669d2f171e2498716370b8"
     },
     {
-      "bytes": 22160,
+      "bytes": 27520,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/rotate_pdf_page.py",
-      "sha256": "b552e1a2a4af8847274d56f8674650c248f553d843a35004458149e58629b828"
+      "sha256": "b399f18915d794524b808eeeb884ad8e1ad5002308520e8caccc389e9d6a4728"
     },
     {
-      "bytes": 33641,
+      "bytes": 13610,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/scanner_pdf_page.py",
+      "sha256": "f0891a76c5ce096f7e3865087ec8023cb30cf977b4b6fddf79cb5fa1622233a9"
+    },
+    {
+      "bytes": 43868,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/share_pdf_page.py",
-      "sha256": "1b4aa43ebd4a36560e7b27b59254ea08867f56ff0ed53c71083f07cd917c4bbf"
+      "sha256": "69d0e7c7f9d5118748abb591e84a54cc80b8d505618e08d072e8add7b3948b8f"
+    },
+    {
+      "bytes": 7662,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/ui/tool_pages/signature_placement.py",
+      "sha256": "31514c85b841a08ac56b363cfff929ec5cc19eff892c8a8d5232db48102f9760"
     },
     {
       "bytes": 10599,
@@ -2034,49 +3330,49 @@
       "sha256": "a4c45c8854da0545f349974135041ebb45140e8b38c214242f60f514cb30a843"
     },
     {
-      "bytes": 17485,
+      "bytes": 17947,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/viewer_tool_page.py",
-      "sha256": "18f0d552017268cfe868f190c2732e13fc1f913626d0e2ae8df4fc7f3e8c1770"
+      "sha256": "1277d153df2f7547cd84f499d3fc6fa657b40bd0cb7fd746fd121e99138c479e"
     },
     {
-      "bytes": 35588,
+      "bytes": 35825,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/visual_page_operation_page.py",
-      "sha256": "ea99d4018e326bca72d835b1e8e175af57b91dad69fc6b82af1bb96e6e81aaa8"
+      "sha256": "7f38d296251fe01a7483d248663f0b1857e1c194794f946ad1877a10cc263e15"
     },
     {
-      "bytes": 5630,
+      "bytes": 8784,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_pages/watermark_pdf_page.py",
-      "sha256": "911b42ab7ab909c936202c51fb91310c170c06ea8c67ce636e15f4c64f6d8d30"
+      "sha256": "1f5113c817c550e989e8a812fbbacbbf697d2dbe1a8136f943583d215e11b29a"
     },
     {
-      "bytes": 23320,
+      "bytes": 23228,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/tool_specs.py",
-      "sha256": "f2af46df78b2a7793d5040c31641742c2823f40c60d1559708c48d38d80e64ae"
+      "sha256": "a884994bb5ee636d2e61c8ccdf13d9865a28b14d7b771280d6e405593eb856b7"
     },
     {
-      "bytes": 14092,
+      "bytes": 14181,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/ui/workspace_state.py",
-      "sha256": "a257d1d220dff4bddee42a2bb252f6638f8a7bc2bd04fd0bd33460b0eacfca17"
+      "sha256": "58f840bf1dc39577a17b888bcd0f40f8062117245cceb004234b7c6ed79cb8ac"
     },
     {
       "bytes": 496,
@@ -2088,13 +3384,13 @@
       "sha256": "e71d8bbd3281a2b329960ba46cfb156bb39f9279e8d90ac4d32cdec2b8840122"
     },
     {
-      "bytes": 24724,
+      "bytes": 25212,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/utils/secure_paths.py",
-      "sha256": "45ef8258a9fa54e26492fdf07a84e00f8f77a17ea6b28a093862c947a8f26c11"
+      "sha256": "55a06461a098c65a012cd50016eaa517041fc569c6b8655d0734c5bbb2bab6c7"
     },
     {
       "bytes": 1002,
@@ -2115,13 +3411,31 @@
       "sha256": "5384bfdb2df380b6557cc7a71d16891415bccaa87699406e236f752c6415389f"
     },
     {
-      "bytes": 10862,
+      "bytes": 15096,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/workers/batch.py",
+      "sha256": "c987371e2823ead9b71c497f418bb316b469dccc731bcbe3b0105e89f3676199"
+    },
+    {
+      "bytes": 3946,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/workers/composition.py",
+      "sha256": "08c2d083ed41a575594ea28a46bda1471fb5a650aee2cb36790c55d60a898b04"
+    },
+    {
+      "bytes": 13480,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/document_inspection_runner.py",
-      "sha256": "24f3b8e7330eaa2ac224ffa6b75bdf2e538d638cf774e51b92af02e7e1faaf01"
+      "sha256": "523efe4eb54cb17a6dc7a6dd73f991315b9b8be84d264ed020b2ecff07788c5a"
     },
     {
       "bytes": 4273,
@@ -2133,13 +3447,13 @@
       "sha256": "d2f087adac14173996da6a69e1d607c1c4a8722441384f02e73b39fc034c694c"
     },
     {
-      "bytes": 10210,
+      "bytes": 11550,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/job_runner.py",
-      "sha256": "60c4973d28c4b45f79654f7f1d0acec6544c6ed6ff61960fd26e080e2753119c"
+      "sha256": "662eb0b473879d1cdc3378dc9402d64e535aa277b3d07ce6c0abee4872554479"
     },
     {
       "bytes": 10498,
@@ -2151,49 +3465,103 @@
       "sha256": "61d85a476a1881ed4b894c4531e57c40eada0d954d05e95c4a9e0ac3ea006d8b"
     },
     {
-      "bytes": 952,
+      "bytes": 3484,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/workers/local_pdf_task.py",
+      "sha256": "a61efa153b2169376c6bc625dd484b8c64f408af32363d06199081031a4ccd46"
+    },
+    {
+      "bytes": 23325,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/workers/local_tasks.py",
+      "sha256": "27aed744e7c5628cd40a353f0d92350b88055e3ac39ba36483d75c16afe92abc"
+    },
+    {
+      "bytes": 1558,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/network_isolation.py",
-      "sha256": "9071e5cee8673edce645ca0599314bea91d5898355bb4fb770457a7151bccce4"
+      "sha256": "bb9b5fe25356a5026d3e8527006b9dde6f0770619974ca8f8b8c8ea9fe705561"
     },
     {
-      "bytes": 35080,
+      "bytes": 8471,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/workers/object_check.py",
+      "sha256": "337a1a0601d38f838d6327b4b3bda85305cab7f9eaa7cb27de7c916952c5c7ef"
+    },
+    {
+      "bytes": 8597,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/workers/office_conversion.py",
+      "sha256": "6c100cab635ba09e05822ff84ed9e4e9fd21b9b465702e7fcce1437f8ec9c259"
+    },
+    {
+      "bytes": 10474,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/workers/office_export.py",
+      "sha256": "dbc98de0e17ab48f28ddf32cff7582039c912fca87d0d81ab5670f81b0c4884c"
+    },
+    {
+      "bytes": 1763,
+      "generated": false,
+      "license_expression": "Apache-2.0",
+      "license_group": "priveopdf-owned",
+      "mode": "0644",
+      "path": "src/priveopdf/workers/office_runner.py",
+      "sha256": "68ab0cb5a4ca5bd2c313ddf4200d41119393d44acdebfe0caaaf8e0bfeaaf681"
+    },
+    {
+      "bytes": 49636,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/pdf_protocol.py",
-      "sha256": "ff91ce2e688da40ce4de9799da1c5b77cb8f9530b2194b42253598bd20cb0cd9"
+      "sha256": "747497e07073ab5db1bbe2c8bc8bab92552dedaf2bc30ab1b8d4bb5f02cfc86a"
     },
     {
-      "bytes": 5725,
+      "bytes": 9039,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/pdf_worker.py",
-      "sha256": "81ff2d4cac3053ea304a95098c0ed70f4b24a2417c1523568713aac345900c39"
+      "sha256": "3c81d5659ed82b03b7912aff481cd5918f7c096462e3424c1750ddd4cfbd9b4e"
     },
     {
-      "bytes": 55071,
+      "bytes": 65050,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/process_supervisor.py",
-      "sha256": "376335b910cf311e570aeee58aadf11bdfbda6260156ed9c75b02a4c7c7706e0"
+      "sha256": "3091fb59e920dadbe1992be390f53becd49b6dfe518da1808f51665a9c0aad85"
     },
     {
-      "bytes": 16245,
+      "bytes": 20283,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/render_client.py",
-      "sha256": "05a07a39fb84e1e002fc72c4da560ac75ae9eadf993e9b028e7bce5575e55297"
+      "sha256": "64cdfbb1421653a43e846b4ac3b587f5e60c0813ae801f110923e147df9de651"
     },
     {
       "bytes": 4909,
@@ -2214,13 +3582,13 @@
       "sha256": "62790d20cab89a4008052bba12bb352b6b04ff8262237eff026757eea03f1311"
     },
     {
-      "bytes": 9042,
+      "bytes": 21144,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/render_worker.py",
-      "sha256": "24e9d9778ab711cb388302121ed7ee28cee0317867c7e5c0f470cf826a152eb8"
+      "sha256": "942f28952e7a525f7000198cc703933dc5d2aa2644444e2181152d4a8636d845"
     },
     {
       "bytes": 887,
@@ -2232,31 +3600,31 @@
       "sha256": "de8625cc4449837cf63d32e62be3364b193212ba8d163b82c62ca2bd40da73b4"
     },
     {
-      "bytes": 3295,
+      "bytes": 4149,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "src/priveopdf/workers/update_runner.py",
-      "sha256": "799241e5df2531e8ef0f61e66d4f4e51e7fa34bc4f573d7a5f709e211c971352"
+      "sha256": "126428ddde8941c6a54295eb3f44887f6cae13f9f2d4bfe3d9516d959e2bf212"
     },
     {
-      "bytes": 3755,
+      "bytes": 4109,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "tests/unit/test_app_info.py",
-      "sha256": "cda74de5095d3ffcfd9339d93890dad19de1ec930e94f63c7f3b1a3c27f2ff22"
+      "sha256": "eae4c521f608dc9213734a5f16d9873005790e8997bbd13ad9d54317c4ef2fd8"
     },
     {
-      "bytes": 3090,
+      "bytes": 5376,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "tests/unit/test_bootstrap_cli.py",
-      "sha256": "8c0a3b8cd98063218a7ecae5f39aeb1c462bcb212331128984875cfae3061491"
+      "sha256": "0dbc4ac6e703e2dced2b44b72d2a45bdc23d89902c1f3f7be9e2365cc1cb8a21"
     },
     {
       "bytes": 7228,
@@ -2268,22 +3636,22 @@
       "sha256": "8441b9a85ff07494e482a130b9cb49f299b2c2f00f816598626f53e4061f11ab"
     },
     {
-      "bytes": 3637,
+      "bytes": 5029,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "tests/unit/test_i18n.py",
-      "sha256": "39e2df17b65882b0c3132b77411d925ccf46d574dba84b567e47a13905cd9dcc"
+      "sha256": "273d411056e8d9aedf06814e0a9dc6086838e1ac902b76101b92e8433b8b8b53"
     },
     {
-      "bytes": 11818,
+      "bytes": 13946,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "tests/unit/test_job_options.py",
-      "sha256": "7f1561cbdabffa9bdfde02e340948fd8a42270b4cf817ecc1738207a3dc92938"
+      "sha256": "91b53a7cece80c4c9efbfc1986e6e8e489c02387c1cd1398c684445434937a96"
     },
     {
       "bytes": 2630,
@@ -2313,13 +3681,13 @@
       "sha256": "9c52671f3598f436ac4ae48fa0abbb986bdfef996b33605c21d8484c31329ed8"
     },
     {
-      "bytes": 17066,
+      "bytes": 17323,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "tests/unit/test_tool_specs.py",
-      "sha256": "5c22d9a2bdfec38cf7c981434368403cf74265879efbca3ec8f8c04de0b33b4c"
+      "sha256": "03f78de33685d2ac8b47f1bc696d2f0a6ff48a44c6015e60c3b103b60b16d4a7"
     },
     {
       "bytes": 1280,
@@ -2349,13 +3717,13 @@
       "sha256": "3ebbfe2e96d67b6315ead21776c50f2fa31dc6b9db0ef244c3b13255846e503f"
     },
     {
-      "bytes": 1153,
+      "bytes": 1402,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "tests/unit/test_workspace_tools.py",
-      "sha256": "c65a022c634254302324b047103edae9d20ae88ba27c77b7b80c5bec73a4cba9"
+      "sha256": "5276fbbdeed59e3558777c879ae10e135734c003a9cc3ff913e3bd34151d7c03"
     },
     {
       "bytes": 27219,
@@ -2394,22 +3762,22 @@
       "sha256": "8486b2c3bda2ce53bdd072dc1335ba96714682be6b7fe1f199cdab5b9a87938d"
     },
     {
-      "bytes": 14202,
+      "bytes": 26746,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0755",
       "path": "tools/launch_priveopdf.sh",
-      "sha256": "f0a2f33cf87fc29384cf32d126595798f1008931c70eb5c36273e9707275fb80"
+      "sha256": "d736204325fc14e9dca3ddd3256148334e4830aa49789e2f6c61374f38b67333"
     },
     {
-      "bytes": 279193,
+      "bytes": 495687,
       "generated": false,
       "license_expression": "Apache-2.0",
       "license_group": "priveopdf-owned",
       "mode": "0644",
       "path": "uv.lock",
-      "sha256": "7b999297e60f67a4961a1823c710daf5e97a64a4c6d85ccab12dcf26c03e97a4"
+      "sha256": "81665c7cd389954de0daf34178ccfaef5f16fecefb2f4f0966fde6e52dc2b61b"
     }
   ],
   "generated_files": [
@@ -2425,9 +3793,9 @@
     "src/priveopdf/app/beta_versions.py",
     "src/priveopdf/app/source_update.py"
   ],
-  "private_source_commit": "2538c1edbbc6ec0ca95c75e1cd0f66678552f3f7",
+  "private_source_commit": "db581c8be1bdc750b78de8d5ed635e9004cf686f",
   "schema_version": 1,
   "source_license": "Apache-2.0",
-  "source_ref": "2538c1edbbc6ec0ca95c75e1cd0f66678552f3f7",
+  "source_ref": "db581c8be1bdc750b78de8d5ed635e9004cf686f",
   "version": "0.1.0"
 }

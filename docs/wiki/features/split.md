@@ -18,7 +18,8 @@ droite :
 
 Le dossier du PDF est proposé d’office ; **CHANGER…** permet d’en choisir un
 autre. Les noms des fichiers à créer s’affichent avant l’action, par exemple
-`Rapport_part-1.pdf`. Tant que le découpage n’est pas possible, le bouton reste
+`Rapport_part-1.pdf`. Avec les [noms de sortie neutres](../privacy.md), vous
+obtenez des noms comme `document_part-1.pdf` ou `document_pages-1-3.pdf`. Tant que le découpage n’est pas possible, le bouton reste
 grisé et la raison s’affiche dessous.
 
 ## Résultat

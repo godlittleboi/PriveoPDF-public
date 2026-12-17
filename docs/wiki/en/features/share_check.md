@@ -2,8 +2,8 @@
 
 ## What it does
 
-Inspect Info and XMP properties without modifying the file, then choose to
-remove global metadata or rebuild pages as images. Both values remain visible
+Inspect Info and XMP properties, edit selected fields in a copy, remove global
+metadata, deep clean a copy or rebuild pages as images. Both values remain visible
 when Info and XMP disagree.
 
 ## How to use it
@@ -25,15 +25,66 @@ restart; returning to the tool starts inspection again.
 proposed (**CHANGE…** for another destination); run the action. If no global containers exist, no file is created; photocopy remains
 available.
 
+**Edit metadata** always creates a copy, named `<name>_metadata.pdf` by
+default. Enter a title, author, subject or keywords (up to 256 printable
+characters per field). Leave a field blank to keep its current value. Check
+**Remove** to delete that field. Click **EDIT METADATA**. If the values
+already match, no file is created.
+
+Only standard document properties (Info) change. XMP properties remain intact,
+so some readers may still display previous values. Compare both in **Technical
+details**. Use **Remove metadata** to remove both sets of properties.
+
+**Which pages need a closer look?** The report lists pages with invisible,
+very pale or tiny text, hidden notes or lines starting outside the visible
+page or a simple rectangular clip. These clues may flag useful text such
+as an OCR layer. Deep cleaning preserves page text. Review pages still listed
+under **After**. To remove invisible text, check the photocopy preview before
+exporting.
+
+**Text under a rectangle?** This row flags pages where a filled rectangle
+or a simple annotation appears to cover the start of a line. A name or
+number under a white mask can remain searchable even after flattening.
+The report lists page numbers without quoting the text. Images, complex
+shapes and masks in the middle of a line can go undetected. Check each
+area and use [Redact PDF](redact_pdf.md) to remove sensitive details from
+a copy. Cleaning can remove an annotation and expose the text beneath it.
+
+**JPEG photos.** Only deep cleaning removes APP1 (EXIF, XMP), APP13 and
+comments found in the headers of separate JPEG images. It preserves the ICC
+colour profile and checks the decoded pixels. Other data may remain,
+including in inline images. The report checks up to 500 pages and 64 MiB of
+single-filter JPEGs. Tagged photos are limited to 20 million pixels each
+and 50 million in total. Combined JPEG filters or exceeding these limits
+make the report incomplete and prevent deep cleaning.
+
+**Deep clean** proposes a separate copy named `<name>_cleaned.pdf`.
+Review the **Before** column, then confirm removal of global metadata,
+annotations, links, forms and answers, actions, bookmarks and accessibility tags.
+If the report detects attachments, it shows their count and requires a second
+confirmation to remove them. No attachments are opened. The original stays intact.
+
+After verification, the **After** column shows the page count, Info and XMP
+status and results for the inspected categories. A dash means a result
+is unavailable. An incomplete inspection, a changed source, encryption, layers,
+pending redactions or detected residual items prevent creation of the copy.
+The check visits up to 50,000 items and compares up to 64 MiB of raw page
+drawing instructions.
+
+**Review the pages.** Removing an annotation can reveal what it covered.
+Invisible text, including OCR, images and embedded image data can remain.
+Deep cleaning does not redact page content or guarantee anonymity. Check
+the proposed filename before sharing as well.
+
 For **Photocopy PDF — images only**, read the warning and prepare the preview.
 Browse pages and zoom to check small text. The preview shows the rebuilt PDF
 using the same settings as export. Until the preview is ready, the button stays greyed out with the reason below
 it. A copy `<name>_photocopy.pdf` is proposed; click **CREATE PHOTOCOPY**. Cancel during rendering or verification. A changed source requires
 a new preview. Unsupported form appearances are refused.
 
-A copy is created by default. **Replace this PDF** requires confirmation for
-every operation, including a reminder of lost text and interactive features
-for photocopy. The original remains intact until successful publication.
+Only global removal and photocopy offer **Replace this PDF**. Each
+replacement requires confirmation. For photocopy, the confirmation also
+reminds you that the document will lose text and interactive features.
 
 ## Result
 

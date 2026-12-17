@@ -6,11 +6,10 @@ from priveopdf.domain.jobs import OperationType
 from priveopdf.ui import i18n
 from priveopdf.ui.components.tool_icons import TOOL_ICON_BY_ID, tool_icon_signature
 from priveopdf.ui.dashboard import (
-    CATALOG_COLUMNS,
-    _available_dashboard_groups,
+    _FILTERS,
     _available_dashboard_specs,
-    _catalog_placement,
     _document_summary_text,
+    _family,
     _pending_dashboard_groups,
     _planned_dashboard_groups,
     _recommended_tool_key,
@@ -34,7 +33,7 @@ VISIBLE_CATEGORIES = {
     "edit",
     "security",
 }
-INPUT_KINDS = {"none", "pdf_single", "pdf_multiple", "images", "folder"}
+INPUT_KINDS = {"none", "pdf_single", "pdf_multiple", "images_or_text", "folder"}
 
 
 def test_page_operation_specs_define_expected_modes() -> None:
@@ -90,7 +89,7 @@ def test_pending_specs_do_not_define_pdf_operations() -> None:
     assert "compress" not in pending_keys
     assert "ocr_pdf" not in pending_keys
     assert "redact_pdf" not in pending_keys
-    assert "sign_pdf" in pending_keys
+    assert "sign_pdf" not in pending_keys
     assert "summarize_pdf_ai" in pending_keys
     assert "searchable_scan" in pending_keys
     assert "visual_signature" in pending_keys
@@ -121,37 +120,29 @@ def test_dashboard_catalog_is_limited_to_ilovepdf_categories() -> None:
         "ocr_pdf",
         "protect",
         "unlock_pdf",
+        "pdf_forms",
         "share_check",
+        "edit_pdf",
         "redact_pdf",
         "watermark",
-    }
-    assert all(spec.dashboard_visibility == "primary" for spec in available)
-    assert {spec.key for spec in pending_dashboard} == {
+        "create_pdf",
+        "convert_pdf",
+        "compare_pdf",
         "scan_to_pdf",
-        "repair_pdf",
-        "jpg_to_pdf",
         "word_to_pdf",
         "powerpoint_to_pdf",
         "excel_to_pdf",
         "html_to_pdf",
-        "pdf_to_jpg",
-        "pdf_to_word",
-        "pdf_to_powerpoint",
-        "pdf_to_excel",
-        "pdf_to_pdfa",
-        "page_numbers",
-        "crop",
-        "edit_pdf",
-        "pdf_forms",
+        "create_from_pages",
         "sign_pdf",
-        "compare_pdf",
     }
+    assert all(spec.dashboard_visibility == "primary" for spec in available)
+    assert not pending_dashboard
     assert {spec.key for spec in roadmap_only} == {
         "summarize_pdf_ai",
         "translate_pdf_ai",
-        "create_from_pages",
     }
-    assert {"batch_operations", "text_to_pdf", "searchable_scan"}.issubset(
+    assert {"batch_operations", "office_to_pdf", "searchable_scan"}.issubset(
         {spec.key for spec in hidden}
     )
     assert all(spec.status == "pending" for spec in pending_dashboard + roadmap_only + hidden)
@@ -165,7 +156,7 @@ def test_ocr_and_signature_wording_avoid_duplicate_or_legal_promise() -> None:
     assert TOOL_SPECS_BY_KEY["searchable_scan"].dashboard_visibility == "hidden"
 
     sign = TOOL_SPECS_BY_KEY["sign_pdf"]
-    assert sign.dashboard_visibility == "pending_dashboard"
+    assert sign.available and sign.dashboard_visibility == "primary"
     assert "signature électronique" in i18n.tr(sign.description_key, "fr")
     assert TOOL_SPECS_BY_KEY["visual_signature"].dashboard_visibility == "hidden"
     assert TOOL_SPECS_BY_KEY["digital_signature"].dashboard_visibility == "hidden"
@@ -189,9 +180,21 @@ def test_dashboard_helpers_exclude_hidden_and_roadmap_only_tools() -> None:
         "ocr_pdf",
         "protect",
         "unlock_pdf",
+        "pdf_forms",
         "share_check",
+        "edit_pdf",
         "redact_pdf",
         "watermark",
+        "create_pdf",
+        "convert_pdf",
+        "compare_pdf",
+        "scan_to_pdf",
+        "word_to_pdf",
+        "powerpoint_to_pdf",
+        "excel_to_pdf",
+        "html_to_pdf",
+        "create_from_pages",
+        "sign_pdf",
     }
     assert "summarize_pdf_ai" not in pending_keys
     assert "translate_pdf_ai" not in pending_keys
@@ -200,51 +203,30 @@ def test_dashboard_helpers_exclude_hidden_and_roadmap_only_tools() -> None:
     assert _planned_dashboard_groups() == _pending_dashboard_groups()
 
 
-def test_compose_pdf_is_a_later_non_executable_planned_item() -> None:
+def test_compose_pdf_has_a_dedicated_workflow_and_localized_title() -> None:
     compose = TOOL_SPECS_BY_KEY["create_from_pages"]
-
-    assert compose.status == "pending"
-    assert compose.dashboard_visibility == "roadmap_only"
-    assert compose.roadmap_stage == "later"
-    assert compose.operation is None
-    assert compose.view_kind == "pending"
+    assert compose.available and compose.dashboard_visibility == "primary"
+    assert compose.operation is None and compose.view_kind == "workflow"
     assert i18n.tr(compose.title_key, "fr") == "COMPOSER UN PDF"
     assert i18n.tr(compose.title_key, "en") == "COMPOSE A PDF"
-    assert "Composer un PDF" in i18n.tr(
-        "dashboard.planned.item",
-        "fr",
-        title="Composer un PDF",
-        stage="plus tard",
-        description="Description",
-    )
 
 
-def test_dashboard_groups_follow_the_registry_and_pack_short_groups() -> None:
-    groups = _available_dashboard_groups()
-
-    assert [key for key, _specs in groups] == [
-        "dashboard.group.organize_pdf",
-        "dashboard.group.edit_pdf",
-        "dashboard.group.optimize_pdf",
-        "dashboard.group.security_pdf",
-    ]
-    assert {spec.key for _key, specs in groups for spec in specs} == {
-        spec.key for spec in _available_dashboard_specs()
+def test_dashboard_categories_include_each_available_tool_and_both_conversion_directions() -> None:
+    specs = _available_dashboard_specs()
+    assert {_family(spec) for spec in specs} == set(_FILTERS) - {"all"}
+    assert {spec.key for spec in specs if _family(spec) == "convert"} == {
+        "convert_pdf",
+        "create_pdf",
+        "word_to_pdf",
+        "excel_to_pdf",
+        "powerpoint_to_pdf",
+        "html_to_pdf",
     }
-    # Organize fills its band; rotate and compress share one; security starts the last.
-    assert _catalog_placement(
-        tuple((key, len(specs)) for key, specs in groups), CATALOG_COLUMNS
-    ) == (
-        ("dashboard.group.organize_pdf", 0, 0, 4),
-        ("dashboard.group.edit_pdf", 1, 0, 1),
-        ("dashboard.group.optimize_pdf", 1, 1, 2),
-        ("dashboard.group.security_pdf", 2, 0, 4),
-    )
-    assert _catalog_placement((("a", 2), ("b", 2), ("c", 1)), 4) == (
-        ("a", 0, 0, 2),
-        ("b", 0, 2, 2),
-        ("c", 1, 0, 1),
-    )
+    for locale in i18n.SUPPORTED_LOCALES:
+        for spec in specs:
+            assert i18n.TRANSLATIONS[locale][f"dashboard.caption.{spec.key}"]
+        for family in _FILTERS:
+            assert i18n.TRANSLATIONS[locale]["dashboard.home." + family]
 
 
 def test_dashboard_recommends_the_next_step_for_the_open_documents(tmp_path) -> None:
@@ -352,7 +334,9 @@ def test_available_tool_specs_have_executable_routes_and_input_contracts() -> No
         assert spec.dashboard_visibility == "primary"
         if spec.view_kind == "viewer":
             assert spec.operation is None
-            assert spec.route_key == "view"
+            assert spec.route_key in {"view", "compare_pdf"}
+        elif spec.view_kind == "workflow":
+            assert spec.operation is None and spec.route_key == spec.key
         else:
             assert spec.view_kind == "operation"
             assert spec.operation in TOOL_SPECS_BY_OPERATION
@@ -371,10 +355,14 @@ def test_available_operation_types_are_all_exposed_once() -> None:
         OperationType.INSERT_PDF_PAGES,
         OperationType.INSERT_BLANK_PAGE,
         OperationType.COMPRESS_PDF,
+        OperationType.CREATE_PDF,
+        OperationType.CONVERT_PDF,
         OperationType.OCR_PDF,
         OperationType.PROTECT_PDF,
         OperationType.UNLOCK_PDF,
+        OperationType.FILL_FORM,
         OperationType.REMOVE_METADATA,
+        OperationType.EDIT_PDF,
         OperationType.REDACT_PDF,
         OperationType.WATERMARK_PDF,
     }
@@ -438,15 +426,31 @@ def test_visible_pending_tools_remain_non_executable_with_coherent_badges() -> N
         assert i18n.tr("pending.badge", "en") == "COMING SOON"
 
 
+def test_dedicated_workflows_have_localized_descriptions_and_routes() -> None:
+    keys = {
+        "word_to_pdf",
+        "scan_to_pdf",
+        "powerpoint_to_pdf",
+        "sign_pdf",
+        "excel_to_pdf",
+        "create_from_pages",
+        "html_to_pdf",
+    }
+    assert {s.key for s in TOOL_SPECS if s.view_kind == "workflow"} == keys
+    for key in keys:
+        spec = TOOL_SPECS_BY_KEY[key]
+        assert spec.available and spec.route_key == key
+        for locale in i18n.SUPPORTED_LOCALES:
+            assert i18n.TRANSLATIONS[locale][spec.description_key].strip()
+
+
 def test_visible_conversion_labels_use_extensions_not_office_brands() -> None:
     forbidden_terms = ("Word", "Excel", "PowerPoint")
     expected_fragments = (
         "DOC/DOCX/ODT",
         "XLS/XLSX/ODS",
         "PPT/PPTX/ODP",
-        "PDF TO DOCX/ODT",
-        "PDF TO XLSX/ODS",
-        "PDF TO PPTX/ODP",
+        "JPG, PNG",
     )
     visible_specs = [
         spec for spec in TOOL_SPECS if spec.dashboard_visibility in {"primary", "pending_dashboard"}

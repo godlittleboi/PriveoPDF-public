@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QScrollArea,
@@ -14,9 +15,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from priveopdf.ui.components.catalog_icon import CatalogIcon
 from priveopdf.ui.components.tool_icons import LineIcon
 from priveopdf.ui.theme.effects import apply_pixel_layers, set_pixel_raised
-from priveopdf.ui.theme.tokens import PALETTES, PIXEL_LAYER_OFFSETS, SIZES, SPACING, ThemeTokens
+from priveopdf.ui.theme.tokens import (
+    PALETTES,
+    PIXEL_LAYER_OFFSETS,
+    RADIUS,
+    SIZES,
+    SPACING,
+    ThemeTokens,
+)
 
 
 def _current_tokens() -> ThemeTokens:
@@ -74,6 +83,16 @@ def _paint_pixel_surface(widget: QWidget, role: str) -> None:
         border_color = (
             _role_color(tokens, pixel_role).name() if raised else tokens.color_border_default
         )
+        if widget.objectName() == "ToolCard":
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(_pixel_pen(border_color, 2 if raised else 1))
+            painter.setBrush(QColor(fill_color))
+            painter.drawRoundedRect(
+                full_rect.adjusted(1, 1, -2, -2), RADIUS["catalog"], RADIUS["catalog"]
+            )
+            if widget.hasFocus():
+                _draw_focus_outline(painter, full_rect, tokens)
+            return
         painter.fillRect(base_rect.adjusted(1, 1, -1, -1), QColor(fill_color))
         painter.setPen(_pixel_pen(border_color, 1))
         painter.drawRect(base_rect)
@@ -331,10 +350,7 @@ class ToolCard(QAbstractButton):
         *,
         compact: bool = False,
     ) -> None:
-        """`compact` (home grid): tighter margins and a wrapped title only.
-
-        The description stays in the tooltip and the accessible description.
-        """
+        """Home cards keep the full description in their tooltip and accessibility tree."""
 
         super().__init__(parent)
         self._key = key
@@ -351,32 +367,51 @@ class ToolCard(QAbstractButton):
         self.setMinimumHeight(SIZES["tool_card_compact_min"] if compact else 124)
         self.clicked.connect(self._emit_activation)
 
-        layout = QHBoxLayout(self)
+        layout = QGridLayout(self)
+        self._symbol = CatalogIcon(key) if compact else LineIcon(icon, accent_role)
+        self._title_label = QLabel(title.upper())
+        self._title_label.setObjectName("CatalogTitle" if compact else "SectionTitle")
+        self._description_label = QLabel(description)
+        self._description_label.setObjectName("CatalogCaption" if compact else "HelpText")
+        self._description_label.setWordWrap(True)
+        layout.setColumnStretch(1, 1)
         if compact:
-            layout.setContentsMargins(SPACING["md"], SPACING["sm"], SPACING["md"], SPACING["sm"])
-            layout.setSpacing(SPACING["md"])
+            layout.setContentsMargins(SPACING["md"], SPACING["xs"], SPACING["md"], SPACING["xs"])
+            layout.setHorizontalSpacing(SPACING["sm"])
+            layout.setVerticalSpacing(SPACING["xs"])
+            self._title_label.setWordWrap(True)
+            self._description_label.hide()
+            layout.addWidget(self._symbol, 0, 0)
+            layout.addWidget(self._title_label, 0, 1)
+            layout.addWidget(self._description_label, 1, 0, 1, 2)
         else:
             layout.setContentsMargins(24, 20, 24, 20)
-            layout.setSpacing(16)
-        layout.addWidget(LineIcon(icon, accent_role))
-
-        text_layout = QVBoxLayout()
-        text_layout.setContentsMargins(0, 0, 0, 0)
-        text_layout.setSpacing(SPACING["xs"] if compact else 8)
-        self._title_label = QLabel(title.upper())
-        self._title_label.setObjectName("SectionTitle")
-        self._description_label = QLabel(description)
-        self._description_label.setObjectName("HelpText")
-        self._description_label.setWordWrap(True)
-        if compact:
-            # Title only: a description cut by "..." would say less than the tooltip.
-            self._title_label.setWordWrap(True)
-            self._description_label.setVisible(False)
-            self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
-        text_layout.addWidget(self._title_label)
-        text_layout.addWidget(self._description_label)
-        layout.addLayout(text_layout, 1)
+            layout.setHorizontalSpacing(16)
+            layout.setVerticalSpacing(8)
+            layout.addWidget(self._symbol, 0, 0, 2, 1)
+            layout.addWidget(self._title_label, 0, 1)
+            layout.addWidget(self._description_label, 1, 1)
         self._set_accessible_text(title, description)
+
+    def set_catalog_text(self, title: str, caption: str) -> None:
+        self._title_label.setText(title)
+        self._description_label.setText(caption)
+
+    def set_catalog_height(self, height: int) -> None:
+        details = height >= SIZES["catalog_details"]
+        size = SIZES["catalog_max_icon" if details else "catalog_min_icon"]
+        self._symbol.setFixedSize(size, size)
+        margin = SPACING["lg"] if details else SPACING["md"]
+        padding = (
+            (height - size - SPACING["xs"] - 2 * self._description_label.fontMetrics().height())
+            // 2
+            if details
+            else SPACING["xs"]
+        )
+        self.layout().setContentsMargins(margin, max(0, padding), margin, max(0, padding))
+        self._description_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self._description_label.setVisible(details)
+        self.setFixedHeight(height)
 
     @property
     def key(self) -> str:

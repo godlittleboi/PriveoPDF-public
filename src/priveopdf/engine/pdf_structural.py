@@ -41,9 +41,14 @@ from priveopdf.domain.page_ranges import (
 )
 from priveopdf.domain.paper_sizes import millimetres_to_points, validate_page_dimension_mm
 from priveopdf.engine.pdf_compression import has_digital_signature, run_compression_job
+from priveopdf.engine.pdf_conversion import run_conversion_job
+from priveopdf.engine.pdf_copy import run_copy_job
+from priveopdf.engine.pdf_creation import run_creation_job
+from priveopdf.engine.pdf_crop import crop_pages
 from priveopdf.engine.pdf_ocr import run_ocr_job
 from priveopdf.engine.pdf_password import run_password_job
 from priveopdf.engine.pdf_share import run_share_job
+from priveopdf.engine.pdf_signing import run_signing_job
 from priveopdf.utils.secure_paths import (
     PublishedOutput,
     atomic_write_no_replace_tracked,
@@ -64,9 +69,17 @@ def run_structural_job(
 ) -> JobResult:
     started = time.monotonic()
     try:
+        if job.operation is OperationType.COPY_PDF:
+            return run_copy_job(job, started, progress)
+        if job.operation is OperationType.CREATE_PDF:
+            return run_creation_job(job, started, progress)
+        if job.operation is OperationType.CONVERT_PDF:
+            return run_conversion_job(job, started, progress)
         if job.operation in {
+            OperationType.FILL_FORM,
             OperationType.REMOVE_METADATA,
             OperationType.PHOTOCOPY_PDF,
+            OperationType.EDIT_PDF,
             OperationType.REDACT_PDF,
             OperationType.WATERMARK_PDF,
         }:
@@ -471,7 +484,9 @@ def _copy_pages(
         seen: set[tuple[int, int]] = set()
         for page_index in indexes:
             reachable.extend(_page_optional_content_groups(source.pages[page_index], walk, seen))
-    destination.add_pages_from(source, pages=indexes, forms="preserve")
+    destination.add_pages_from(
+        source, pages=indexes, forms="preserve", layers="ignore", outlines="ignore"
+    )
     if catalog is not None:
         _preserve_optional_content_defaults(destination, catalog, reachable)
 
@@ -677,6 +692,10 @@ def _run_split_job(job: JobRequest, started: float) -> JobResult:
 def _run_rotate_job(job: JobRequest, started: float) -> JobResult:
     options = job.require_options(RotateOptions)
     input_path = _single_input(job)
+    if options.crop_margins is not None:
+        output_path = _output_path_from_options(job, options.output_path, "pages_recadrees.pdf")
+        crop_pages(input_path, output_path, options)
+        return _success_result(started, (output_path,), "PDF recadre cree.")
     output_path = _output_path_from_options(job, options.output_path, "pages_tournees.pdf")
     output_path = rotate_pages(input_path, output_path, options.page_numbers, options.angle)
     return _success_result(
@@ -731,11 +750,17 @@ def _run_insert_blank_page_job(job: JobRequest, started: float) -> JobResult:
 
 
 _STRUCTURAL_JOB_HANDLERS: Mapping[OperationType, _StructuralJobHandler] = {
+    OperationType.COPY_PDF: run_copy_job,
+    OperationType.CREATE_PDF: run_creation_job,
+    OperationType.CONVERT_PDF: run_conversion_job,
+    OperationType.FILL_FORM: run_share_job,
     OperationType.REMOVE_METADATA: run_share_job,
     OperationType.PHOTOCOPY_PDF: run_share_job,
+    OperationType.EDIT_PDF: run_share_job,
     OperationType.REDACT_PDF: run_share_job,
     OperationType.WATERMARK_PDF: run_share_job,
     OperationType.OCR_PDF: run_ocr_job,
+    OperationType.SIGN_PDF: run_signing_job,
     OperationType.PROTECT_PDF: run_password_job,
     OperationType.UNLOCK_PDF: run_password_job,
     OperationType.COMPRESS_PDF: run_compression_job,

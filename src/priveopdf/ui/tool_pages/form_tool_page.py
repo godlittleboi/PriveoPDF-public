@@ -11,9 +11,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtWidgets import QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 
 from priveopdf.domain.document_context import ToolLaunchContext
+from priveopdf.ui.components.tool_flow import ToolNavigation
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.workspace_state import WorkspaceDocument
 
@@ -34,10 +35,6 @@ class FormToolPageMixin:
         layout = QVBoxLayout(content)
         layout.setContentsMargins(*(SPACING["xxl"],) * 4)
         layout.setSpacing(SPACING["md"])
-        navigation = QHBoxLayout()
-        navigation.addWidget(page._back)
-        navigation.addStretch(1)
-        layout.addLayout(navigation)
         for widget in (page._description, page._input, page._document, page._source_check, panel):
             layout.addWidget(widget)
         layout.addStretch(1)
@@ -48,6 +45,7 @@ class FormToolPageMixin:
         root = QVBoxLayout(page)
         root.setContentsMargins(0, 0, 0, 0)
         root.addWidget(scroll)
+        root.insertWidget(0, ToolNavigation(page, page._back))
 
     def _handle_files(self, paths: list[Path]) -> None:
         if paths and not self._job_runner.is_running():

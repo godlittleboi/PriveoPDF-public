@@ -153,6 +153,8 @@ def test_operation_options_form_an_exhaustive_discriminated_union() -> None:
 
 
 def _option_payload(options: OperationOptions) -> tuple[int, ...]:
+    if options.operation is OperationType.CONVERT_PDF:
+        return options.page_numbers
     if options.operation is OperationType.COMPRESS_PDF:
         return ()
     if options.operation is OperationType.MERGE_PDFS:
@@ -318,25 +320,78 @@ def test_job_request_validates_input_arity_per_operation(
 
 def test_allowed_option_keys_are_centralized_for_every_operation() -> None:
     assert {operation: allowed_option_keys(operation) for operation in OperationType} == {
-        OperationType.REMOVE_METADATA: frozenset({"output_path", "replace_input"}),
+        OperationType.CREATE_PDF: frozenset(
+            {"output_path", "paper_size", "orientation", "margin_mm"}
+        ),
+        OperationType.CONVERT_PDF: frozenset(
+            {"output_format", "page_numbers", "dpi", "output_path", "base_name", "keep_text"}
+        ),
+        OperationType.FILL_FORM: frozenset({"output_path", "fields", "source_identity", "flatten"}),
+        OperationType.EDIT_PDF: frozenset(
+            {
+                "output_path",
+                "marks",
+                "flatten",
+                "source_identity",
+                "text_change",
+                "continuation_pages",
+            }
+        ),
+        OperationType.REMOVE_METADATA: frozenset(
+            {
+                "output_path",
+                "replace_input",
+                "metadata_edits",
+                "deep_clean",
+                "remove_attachments",
+                "source_identity",
+            }
+        ),
+        OperationType.COPY_PDF: frozenset({"output_path", "source_identity", "bookmark_pages"}),
         OperationType.PHOTOCOPY_PDF: frozenset({"output_path", "replace_input", "source_identity"}),
         OperationType.OCR_PDF: frozenset(
-            {"output_path", "languages", "page_numbers", "allow_unsigned_copy"}
+            {"output_path", "languages", "page_numbers", "allow_unsigned_copy", "report_quality"}
         ),
         OperationType.REDACT_PDF: frozenset(
             {"output_path", "areas", "source_identity", "allow_unsigned_copy"}
         ),
         OperationType.WATERMARK_PDF: frozenset(
-            {"output_path", "text", "layout", "strength", "source_identity", "allow_unsigned_copy"}
+            {
+                "output_path",
+                "text",
+                "layout",
+                "strength",
+                "source_identity",
+                "allow_unsigned_copy",
+                "first_number",
+                "position",
+                "show_total",
+            }
         ),
-        OperationType.COMPRESS_PDF: frozenset({"output_path", "profile"}),
-        OperationType.PROTECT_PDF: frozenset({"output_path", "replace_input"}),
+        OperationType.COMPRESS_PDF: frozenset(
+            {"output_path", "profile", "jpeg_quality", "large_images_only", "linearize", "dpi"}
+        ),
+        OperationType.SIGN_PDF: frozenset(
+            {
+                "output_path",
+                "source_identity",
+                "certificate_identity",
+                "pades",
+                "visible_page",
+                "position",
+            }
+        ),
+        OperationType.PROTECT_PDF: frozenset(
+            {"output_path", "replace_input", "allow_print", "allow_copy", "allow_modify"}
+        ),
         OperationType.UNLOCK_PDF: frozenset({"output_path", "replace_input"}),
         OperationType.MERGE_PDFS: frozenset({"output_path"}),
         OperationType.EXTRACT_PAGES: frozenset({"output_path", "page_numbers"}),
         OperationType.REMOVE_PAGES: frozenset({"output_path", "page_numbers"}),
         OperationType.SPLIT_BY_RANGES: frozenset({"ranges", "page_groups", "base_name"}),
-        OperationType.ROTATE_PAGES: frozenset({"output_path", "page_numbers", "angle"}),
+        OperationType.ROTATE_PAGES: frozenset(
+            {"output_path", "page_numbers", "angle", "crop_margins", "source_identity"}
+        ),
         OperationType.REORDER_PAGES: frozenset({"output_path", "page_order"}),
         OperationType.INSERT_PDF_PAGES: frozenset(
             {"output_path", "page_numbers", "insert_after_page"}
@@ -345,3 +400,13 @@ def test_allowed_option_keys_are_centralized_for_every_operation() -> None:
             {"output_path", "width_mm", "height_mm", "insert_after_page"}
         ),
     }
+
+
+def test_ocr_quality_report_requires_explicit_boolean(tmp_path):
+    from priveopdf.domain.jobs import OcrOptions
+
+    output = tmp_path / "searchable.pdf"
+    assert not OcrOptions(output_path=output).report_quality
+    assert OcrOptions(output_path=output, report_quality=True).report_quality
+    with pytest.raises(TypeError):
+        OcrOptions(output_path=output, report_quality="no")

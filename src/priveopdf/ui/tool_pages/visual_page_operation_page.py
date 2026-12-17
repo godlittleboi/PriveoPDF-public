@@ -207,7 +207,9 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._ranges_input.setVisible(False)
         self._ranges_input.textEdited.connect(self._manual_text_edited)
 
-        self._output = OutputTargetField(self._spec.output_mode, locale)
+        self._output = OutputTargetField(
+            self._spec.output_mode, locale, neutral_names=self._settings.neutral_output_names()
+        )
         self._output.changed.connect(self._output_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key(self._spec.action_button_key)
@@ -575,6 +577,8 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
             raise ValueError(tr("visual.error.no_pdf", self._locale))
         output_dir = self._job_output_dir()
         options = self._job_options()
+        if self._is_split() and self._output.neutral_stem():
+            options["base_name"] = self._output.neutral_stem()
         return JobRequest(
             operation=self._operation,
             input_files=(self._input_path,),
@@ -730,12 +734,13 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
             return ()
         try:
             options = self._job_options()
+            stem = self._output.neutral_stem() or self._input_path.stem
             ranges = options.get("ranges")
             if ranges:
                 labels = tuple(page_range.label for page_range in ranges)
-                return split_range_file_names(self._input_path.stem, labels)
+                return split_range_file_names(stem, labels)
             groups = options.get("page_groups") or ()
-            return split_group_file_names(self._input_path.stem, len(groups))
+            return split_group_file_names(stem, len(groups))
         except (ValueError, DangerousOutputError):
             return ()
 

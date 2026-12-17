@@ -17,6 +17,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
         from priveopdf.app.release_opener import main as release_opener_main
 
         return release_opener_main(args[1:])
+    if len(args) == 2 and args[0] == "--package-offer":
+        from pathlib import Path
+
+        from priveopdf.app.package_offer import offer
+
+        return offer(Path(args[1]))
+
     if args and args[0] == "--network-broker":
         from priveopdf.app import network_broker
         from priveopdf.app.update_checker import GitHubRepository, check_for_updates
@@ -38,6 +45,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
     if not document_namespace_verified():
         print("network_isolation_unavailable", file=sys.stderr)
         return 78
+    if args == ["--print-service"]:
+        from priveopdf.app.print_service import main as print_main
+
+        return print_main()
     if args and args[0] == "--pdf-worker":
         from priveopdf.workers.pdf_worker import main as worker_main
 

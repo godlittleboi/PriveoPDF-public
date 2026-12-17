@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from PySide6.QtCore import QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -25,13 +25,12 @@ from PySide6.QtWidgets import (
 
 from priveopdf.app.app_info import is_beta_runtime
 from priveopdf.ui.branding import PixelWordmark, build_app_icon
-from priveopdf.ui.components.buttons import GhostButton, set_button_role
+from priveopdf.ui.components.buttons import GhostButton, PrimaryButton, set_button_role
 from priveopdf.ui.components.cards import ElidedLabel, LineIcon, StatusPill, SurfacePanel
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import PALETTES, SELECTABLE_THEME_PRESETS, SIZES, ThemeTokens
 from priveopdf.ui.tool_specs import ToolSpec
 from priveopdf.ui.workspace_state import (
-    DEFAULT_WORKSPACE_NAME_PREFIX,
     MAX_WORKSPACES,
     WorkspaceDocument,
     WorkspaceInfo,
@@ -173,6 +172,8 @@ class WorkspaceDocumentItem(QWidget):
         if show_folder:
             tooltip = f"{tooltip}\n{document.path.parent}"
         self._button.setToolTip(tooltip)
+        self._button.setAccessibleName(self._button.full_text())
+        self._button.setAccessibleDescription(tooltip)
         self._button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._button.clicked.connect(lambda: self.selected.emit(self._document_id))
@@ -182,6 +183,9 @@ class WorkspaceDocumentItem(QWidget):
         self._remove_button = QPushButton("X")
         set_button_role(self._remove_button, "workspaceRemove")
         self._remove_button.setToolTip(tr("workspace.remove", locale))
+        self._remove_button.setAccessibleName(
+            tr("workspace.remove", locale) + " · " + self._button.full_text()
+        )
         self._remove_button.clicked.connect(lambda: self.remove_requested.emit(self._document_id))
 
         layout = QHBoxLayout(self)
@@ -194,6 +198,9 @@ class WorkspaceDocumentItem(QWidget):
     def set_locale(self, locale: Locale) -> None:
         self._locale = locale
         self._remove_button.setToolTip(tr("workspace.remove", locale))
+        self._remove_button.setAccessibleName(
+            tr("workspace.remove", locale) + " · " + self._button.full_text()
+        )
 
     def enterEvent(self, event) -> None:  # noqa: ANN001
         self._refresh_remove_visibility(True)
@@ -280,11 +287,17 @@ class WorkspaceCard(QFrame):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._button.clicked.connect(lambda: self.selected.emit(self._workspace_id))
         self._button.double_clicked.connect(self._begin_edit)
+        self._button.setAccessibleName(workspace.name)
+        self._button.setAccessibleDescription(tr("workspace.rename", locale) + " (F2)")
+        rename = QShortcut(QKeySequence("F2"), self._button)
+        rename.setContext(Qt.ShortcutContext.WidgetShortcut)
+        rename.activated.connect(self._begin_edit)
         self._button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self._button.customContextMenuRequested.connect(self._open_button_context_menu)
 
         self._edit = _WorkspaceNameEdit(workspace.name)
         self._edit.setObjectName("WorkspaceNameEdit")
+        self._edit.setAccessibleName(tr("workspace.rename", locale))
         self._edit.setVisible(False)
         self._edit.confirmed.connect(self._confirm_edit)
         self._edit.cancelled.connect(self._cancel_edit)
@@ -607,6 +620,9 @@ class Sidebar(QFrame):
         self._workspace_compact_button.setAccessibleName(tr("sidebar.workspace.tooltip", locale))
         self._workspace_action_label.setText(tr("workspace.use_with", locale))
         self._new_workspace_button.setText("+")
+        self.setAccessibleName(tr("reader.sidebar", locale))
+        self._new_workspace_button.setAccessibleName(tr("workspace.new", locale))
+        self._workspace_tool_combo.setAccessibleName(tr("workspace.use_with", locale))
         self._options_button.setToolTip(tr("options", locale))
         self._options_button.setAccessibleName(tr("options", locale))
         self._community_button.setToolTip(tr("sidebar.community.tooltip", locale))
@@ -691,7 +707,8 @@ class Sidebar(QFrame):
             workspace.documents for workspace in self._workspaces
         )
         has_useful_workspace = len(self._workspaces) > 1 or any(
-            workspace.name != f"{DEFAULT_WORKSPACE_NAME_PREFIX} 1" for workspace in self._workspaces
+            workspace.name != f"{tr('workspace.prefix', self._locale)} 1"
+            for workspace in self._workspaces
         )
         show_workspaces = has_documents or has_useful_workspace
         expanded = show_workspaces and not self._collapsed
@@ -850,6 +867,8 @@ class TopBar(QFrame):
     toggle_theme_requested = Signal()
     about_requested = Signal()
     tool_requested = Signal(str)
+    extra_requested = Signal(str)
+    annotate_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -867,9 +886,16 @@ class TopBar(QFrame):
         title_box.addWidget(self._title)
         layout.addLayout(title_box, 1)
 
+        self._annotate_button = PrimaryButton()
+        self._annotate_button.setObjectName("AnnotateShortcut")
+        self._annotate_button.clicked.connect(self.annotate_requested.emit)
+        layout.addWidget(self._annotate_button)
         self._tools_button = GhostButton()
         self._tools_button.clicked.connect(self.open_tools_menu)
         layout.addWidget(self._tools_button)
+        self._extra_button = GhostButton()
+        self._extra_button.clicked.connect(self._open_extras)
+        layout.addWidget(self._extra_button)
 
         self._about_button = GhostButton()
         self._about_button.clicked.connect(self.about_requested.emit)
@@ -881,6 +907,9 @@ class TopBar(QFrame):
         self._preset = "dark_pro"
         self._locale: Locale = "en"
         self._tool_specs: tuple[ToolSpec, ...] = ()
+
+    def set_annotate_visible(self, visible: bool) -> None:
+        self._annotate_button.setVisible(visible)
 
     def set_title(self, title: str, *, uppercase: bool = True) -> None:
         self._title.setText(title.upper() if uppercase else title)
@@ -896,6 +925,20 @@ class TopBar(QFrame):
 
     def set_locale(self, locale: Locale) -> None:
         self._locale = locale
+        self._annotate_button.setText(tr("annotate.title", locale).upper())
+        self._annotate_button.setToolTip(tr("annotate.help", locale))
+        self._annotate_button.setAccessibleDescription(self._annotate_button.toolTip())
+        self._extra_button.setText(tr("extra.more", locale).upper())
+        self._extra_button.setToolTip(
+            " · ".join(
+                [
+                    tr("objects.title", locale),
+                    *(tr("extra." + k, locale) for k in ("queue", "privacy", "security", "ai")),
+                ]
+            )
+        )
+        self._extra_button.setAccessibleDescription(self._extra_button.toolTip())
+        self.setAccessibleName(tr("reader.toolbar", locale))
         self._tools_button.setText(tr("tool_switcher.button", locale))
         self._tools_button.setToolTip(tr("tool_switcher.label", locale))
         self._tools_button.setAccessibleName(tr("tool_switcher.label", locale))
@@ -905,6 +948,16 @@ class TopBar(QFrame):
 
     def set_tool_specs(self, specs: tuple[ToolSpec, ...]) -> None:
         self._tool_specs = specs
+
+    def _open_extras(self) -> None:
+        menu = QMenu(self)
+        menu.addAction(tr("objects.title", self._locale)).setData("objects")
+        for key in ("queue", "privacy", "security", "ai"):
+            menu.addAction(tr("extra." + key, self._locale)).setData(key)
+        action = menu.exec(self._extra_button.mapToGlobal(self._extra_button.rect().bottomLeft()))
+        if action is not None:
+            self.extra_requested.emit(action.data())
+        menu.deleteLater()
 
     def open_tools_menu(self) -> None:
         menu = QMenu(self)
@@ -924,6 +977,40 @@ class TopBar(QFrame):
         key = selected_action.data()
         if isinstance(key, str) and key:
             self.tool_requested.emit(key)
+
+
+def install_region_navigation(parent: QWidget, *regions: QWidget) -> None:
+    """F6 moves between visible regions, keeping ordinary Tab navigation inside each."""
+
+    def move(step: int) -> None:
+        focus = QApplication.focusWidget()
+        current = next(
+            (
+                i
+                for i, zone in enumerate(regions)
+                if focus is not None and (focus is zone or zone.isAncestorOf(focus))
+            ),
+            -1 if step > 0 else 0,
+        )
+        for delta in range(1, len(regions) + 1):
+            zone = regions[(current + step * delta) % len(regions)]
+            if not zone.isVisible():
+                continue
+            widget = zone.nextInFocusChain()
+            while widget is not zone:
+                if (
+                    zone.isAncestorOf(widget)
+                    and widget.isVisible()
+                    and widget.isEnabled()
+                    and widget.focusPolicy() & Qt.FocusPolicy.TabFocus
+                    and widget.window() == parent
+                ):
+                    widget.setFocus(Qt.FocusReason.ShortcutFocusReason)
+                    return
+                widget = widget.nextInFocusChain()
+
+    QShortcut(QKeySequence("F6"), parent, lambda: move(1))
+    QShortcut(QKeySequence("Shift+F6"), parent, lambda: move(-1))
 
 
 def _elide_name(name: str, max_chars: int = 24) -> str:

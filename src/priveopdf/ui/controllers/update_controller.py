@@ -34,7 +34,7 @@ from priveopdf.ui.components import Sidebar
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.options_dialog import OptionsDialog
 from priveopdf.ui.theme.tokens import UPDATE_DIALOG_LAYOUT
-from priveopdf.workers.update_runner import QtUpdateCheckRunner
+from priveopdf.workers.update_runner import QtUpdateCheckRunner, package_download_available
 
 
 class UpdateProgressDialog(QDialog):
@@ -92,6 +92,7 @@ class UpdateController:
         self._runner.finished.connect(self.handle_finished)
         self._runner.idle.connect(self._start_queued_manual_check)
         self._latest_result: UpdateCheckResult | None = None
+        self._package_requested = False
         self._manual_check_pending = False
         self._manual_check_queued = False
         self._manual_dialog: OptionsDialog | None = None
@@ -134,13 +135,25 @@ class UpdateController:
             and cached_result.channel == get_app_channel()
             and cached_result.source != SOURCE_UPDATE_KIND
             and cached_result.status != "update_available"
+            and cached_result.error_code != "package_failed"
         ):
             self._set_result(cached_result)
             return
         if self._runner.is_running():
             return
         self._sidebar.set_update_status("checking")
-        self._runner.start(self._settings.update_manifest_url())
+        manifest_url = self._settings.update_manifest_url()
+        if (
+            self._settings.automatic_package_downloads()
+            and not self._package_requested
+            and package_download_available(manifest_url)
+        ):
+            # The launcher owns one private offer per session. Manual checks
+            # and later refreshes must never replace it or reuse this consent.
+            self._package_requested = True
+            self._runner.start(manifest_url, prepare_package=True)
+        else:
+            self._runner.start(manifest_url)
 
     def request_manual_check(self) -> None:
         if is_beta_runtime():
@@ -303,6 +316,8 @@ class UpdateController:
     def result_text(self, result: UpdateCheckResult) -> str:
         locale = self._locale()
         if result.status == "not_verified" and result.error_code:
+            if result.error_code == "package_failed":
+                return tr("extra.package_failed", locale)
             return tr(f"update.state.{result.error_code}", locale)
         return tr(f"update.state.{result.status}", locale)
 

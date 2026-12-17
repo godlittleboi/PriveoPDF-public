@@ -35,6 +35,7 @@ from priveopdf.ui.components import (
     proposed_output_directory,
     set_button_role,
 )
+from priveopdf.ui.components.tool_flow import ToolNavigation
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.tool_specs import TOOL_SPECS_BY_KEY
@@ -182,7 +183,9 @@ class MergePdfPage(QWidget):
         self._selected_key = ""
         self._source_check.checked.connect(self._preload_checked)
         self._source_check.checked.connect(self._record_page_count)
-        self._output = OutputTargetField("file", locale)
+        self._output = OutputTargetField(
+            "file", locale, neutral_names=self._settings.neutral_output_names()
+        )
         self._output.changed.connect(self._output_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key(self._spec.action_button_key)
@@ -193,10 +196,6 @@ class MergePdfPage(QWidget):
         self._description_label = QLabel()
         self._description_label.setObjectName("HelpText")
         self._description_label.setWordWrap(True)
-
-        page_toolbar = QHBoxLayout()
-        page_toolbar.addWidget(self._back_button)
-        page_toolbar.addStretch(1)
 
         file_toolbar = QHBoxLayout()
         file_toolbar.addStretch(1)
@@ -218,7 +217,6 @@ class MergePdfPage(QWidget):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(14)
-        layout.addLayout(page_toolbar)
         layout.addWidget(self._description_label)
         layout.addWidget(self._input_panel)
         layout.addWidget(file_panel)
@@ -230,6 +228,7 @@ class MergePdfPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.addWidget(scroll)
+        root.insertWidget(0, ToolNavigation(self, self._back_button))
         self.set_locale(locale)
         self._update_action_state()
 

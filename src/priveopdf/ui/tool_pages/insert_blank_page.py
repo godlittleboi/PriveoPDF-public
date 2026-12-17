@@ -39,7 +39,7 @@ from priveopdf.ui.components import (
     output_suffix,
     proposed_output_directory,
 )
-from priveopdf.ui.components.tool_flow import format_decimal, page_count_text
+from priveopdf.ui.components.tool_flow import ToolNavigation, format_decimal, page_count_text
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.workspace_state import WorkspaceDocument
@@ -99,7 +99,9 @@ class InsertBlankPage(QWidget):
         self._after_page.setEnabled(False)
         self._effective = QLabel()
         self._effective.setObjectName("HelpText")
-        self._output = OutputTargetField("file", locale)
+        self._output = OutputTargetField(
+            "file", locale, neutral_names=self._settings.neutral_output_names()
+        )
         self._output.changed.connect(self._output_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key("button.blank_page")
@@ -147,10 +149,6 @@ class InsertBlankPage(QWidget):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(*(SPACING["xxl"],) * 4)
         layout.setSpacing(SPACING["md"])
-        toolbar = QHBoxLayout()
-        toolbar.addWidget(self._back)
-        toolbar.addStretch(1)
-        layout.addLayout(toolbar)
         layout.addWidget(self._description)
         layout.addWidget(self._input)
         layout.addWidget(self._input_status)
@@ -164,6 +162,7 @@ class InsertBlankPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.addWidget(scroll)
+        root.insertWidget(0, ToolNavigation(self, self._back))
         self.set_locale(locale)
         self._apply_preset()
 
@@ -402,10 +401,8 @@ class InsertBlankPage(QWidget):
         for key in ("start", "after", "end"):
             self._position.addItem(tr(f"blank.position.{key}", locale), key)
         self._position.setCurrentIndex(max(0, self._position.findData(current or "end")))
-        # The spin boxes format their value with QLocale: decimal comma in French.
-        number_locale = QLocale(
-            QLocale.Language.French if locale == "fr" else QLocale.Language.English
-        )
+        # Numeric inputs follow the selected interface language.
+        number_locale = QLocale(locale)
         for dimension in (self._width, self._height):
             dimension.setLocale(number_locale)
             dimension.setSuffix(tr("blank.unit_mm", locale))

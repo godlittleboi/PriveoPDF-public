@@ -2,7 +2,10 @@
 
 PriveoPDF traite les fichiers sur la machine de l'utilisateur.
 
-Les PDF et leur contenu sont traités localement et ne sont pas téléversés.
+Les PDF et leur contenu sont traités localement et ne sont pas téléversés par PriveoPDF.
+Dans la DEV locale, une confirmation distincte permet au lecteur de remettre
+une adresse au navigateur ou une copie du PDF à la messagerie. Ces applications
+peuvent communiquer avec leurs propres services, y compris pour les brouillons.
 Aucune télémétrie n'est activée par défaut. Les vérifications de mise à jour
 facultatives peuvent contacter GitHub après une action ou un consentement
 explicite. Elles n'envoient ni document, ni contenu de document, ni chemin de
@@ -11,8 +14,21 @@ document. L'inventaire détaillé et ses limites figurent dans
 
 ## Traitement local
 
-- Les PDF selectionnes sont lus localement.
+- Les PDF, documents bureautiques, textes et images sélectionnés sont lus localement.
 - Les opérations créent de nouveaux fichiers de sortie par défaut.
+- Les brouillons de l’éditeur sont facultatifs et propres au document. Choisissez un dossier local privé, hors des dossiers synchronisés. Le sous-dossier créé contient des PDF complets et un fichier JSON **non chiffré** de reprise. Ce fichier peut contenir le chemin du document, le texte original et les corrections en cours, les images, les liens et les annotations. Seuls les chemins des brouillons, leurs identifiants et la page de reprise du PDF sont inscrits dans les paramètres de cette fonction.
+- Après une interruption, un lancement sans document permet de reprendre la saisie si le fichier de reprise et l’original sont intacts. Les brouillons restent actifs dans cette session. Une correction retrouvée doit repasser par l’aperçu. Si seule une copie PDF vérifiée est récupérable, elle est rouverte avec les brouillons désactivés.
+- Enregistrer la copie, désactiver les brouillons ou confirmer l’abandon retire le fichier de saisie actif s’il est inchangé et accessible. Les deux dernières copies PDF restent sur disque. D’autres fichiers peuvent subsister après une interruption ou si un fichier a changé ou n’a pas pu être retiré. Effacer les réglages supprime les références, sans effacer les fichiers. Les aperçus des corrections sont des copies temporaires distinctes.
+- Le service d’impression séparé accède à la seule interface locale de CUPS et à un dossier temporaire privé. Le lecteur transmet une photocopie de tout le document, même en cas de plage partielle. Le service confirme la destination directe avant de confier la copie à CUPS, qui peut conserver le travail. Le nom d’origine ne lui est pas transmis. Un document signé ou chiffré est refusé.
+- Le certificat PKCS#12 et son mot de passe restent locaux. Les clés privées ne sont pas écrites dans le PDF. Une signature inclut le certificat public et peut donc révéler l’identité du signataire. Le contrôle d’intégrité ne consulte aucun service de confiance. La conversion PDF/A utilise des fichiers privés et le validateur local isolé. Aucun PDF ne part sur un service de validation.
+- Convertir un PDF écrit localement des images, du texte ou des documents bureautiques. Le texte extrait reste local et ne figure pas dans les journaux.
+- Créer un PDF lit le HTML et les formats DOCX, ODT, XLSX, ODS, PPTX et ODP dans le processus isolé, sans navigateur ni suite bureautique pour cet outil. Aucun lien n’est suivi, aucune macro exécutée ni formule recalculée. Les valeurs enregistrées peuvent être anciennes. La nouvelle disposition peut révéler des éléments masqués.
+- Exporter une copie depuis le lecteur vérifie l’identité du fichier ouvert puis tous les octets copiés. Le PDF conserve ses métadonnées, pièces jointes et informations invisibles. Seule l’option de copie avec signets ajoute au PDF les numéros de page marqués. Les réglages d’affichage restent temporaires.
+- Modifier PDF et Formulaires PDF échangent en mémoire avec le processus isolé les ajouts, les pixels nécessaires à l’aperçu et les valeurs de champs. Ces contenus ne figurent pas dans l’historique des opérations. Les copies exportées peuvent contenir des signatures visuelles réutilisables et des réponses personnelles. L’aplatissement des champs conserve les réponses dans la page, avec du texte sélectionnable.
+- Comparer PDF affiche en mémoire le texte sélectionnable et les aperçus demandés, sans historique de comparaison.
+- Deux historiques facultatifs et indépendants conservent jusqu’à dix chemins complets de PDF ouverts ou dix couples heure et outil terminé. Ils sont désactivés par défaut. Décocher une option efface sa liste. Effacer les données locales supprime les deux.
+- Le recadrage et le masque blanc laissent le contenu sous-jacent accessible. Utilisez Caviarder un PDF pour noircir les zones dans une photocopie vérifiée.
+- Les noms neutres facultatifs changent les suggestions de noms, sans effacer le contenu ni les propriétés des documents.
 - Les sources sont préservées par défaut ; tout remplacement proposé exige un choix explicite.
 - Par defaut, aucun chemin de document ouvert n'est persiste. La memorisation locale est un
   consentement explicite, distinct de la reouverture automatique au demarrage.
@@ -22,7 +38,7 @@ document. L'inventaire détaillé et ses limites figurent dans
 - Les selections visuelles, groupes de sortie, inspections et empreintes de fichiers restent
   uniquement en memoire. Les identifiants documentaires de session sont aleatoires.
 - Le lecteur et les miniatures demandent le rendu QtPdf à un processus séparé. L'interface reçoit des pixels bruts et des métadonnées bornés ; les miniatures restent en mémoire dans un cache limité.
-- Le dossier du dernier PDF ouvert par le sélecteur est mémorisé dans les préférences
+- Le dernier dossier utilisé par le sélecteur de sources est mémorisé dans les préférences
   locales (`input/last_dir`) pour que le prochain sélecteur y reparte. Seul le chemin du
   dossier est conservé, jamais le nom ni le contenu d'un document. `Effacer les données
   locales` le supprime avec les autres préférences.
@@ -31,11 +47,35 @@ document. L'inventaire détaillé et ses limites figurent dans
 - Retirer un PDF des documents ouverts ne supprime jamais le fichier disque.
 - Aucun compte utilisateur n'est requis.
 - Aucune telemetrie n'est activee par defaut.
-- Aucun document, extrait, miniature, texte OCR, metadonnee ou log sensible n'est envoye sur Internet.
+- Le traitement documentaire ne dispose pas d’accès réseau. Les confirmations de partage restent distinctes de celles des mises à jour.
+
+En DEV Linux, avec un lecteur d’écran activé, Qt peut exposer le contenu visible
+et les commandes aux clients d’accessibilité locaux via le bus AT-SPI filtré.
+Le bus général de session n’est pas transmis à la fenêtre de document.
+
+## Commandes propres à la DEV locale
+
+- **Traitement par lot** garde au plus 50 actions en mémoire. Les tâches contenant un mot de passe sont retirées à la fermeture de la fenêtre. Répéter une protection ou un déverrouillage peut réutiliser le même mot de passe après confirmation. Une annulation laisse les copies déjà terminées sur disque. **Composer un PDF** permet séparément de mémoriser des scénarios nommés, sans fichiers ni chemins.
+- **Confidentialité et pièces jointes** recherche certains textes invisibles, dont des couches OCR utiles. L’inspection peut manquer du texte masqué. Retirer les flux XMP sur copie peut invalider une archive ou une facture et laisse les propriétés Info. Les pièces jointes protégées par d’autres références restent dans le PDF. Ajouter un TXT, PDF, JPG ou PNG de 2 Mio au plus inclut son nom et ses octets. Une extraction écrit un fichier `.bin` de 16 Mio au plus sans l’ouvrir. Ce fichier peut être dangereux.
+- **Chiffrer par certificat** permet de confier la lecture de la copie à huit certificats RSA au maximum. Les informations de destinataire peuvent rester visibles. Comparez les empreintes SHA-256 avec les destinataires par un canal indépendant et incluez votre certificat si vous voulez rouvrir la copie. L’identité et la révocation ne sont pas validées. Le déchiffrement local avec la clé P12 ou PFX produit une copie lisible en clair.
+- **Résumé et traduction hors ligne** utilise llama.cpp et le modèle Qwen présent sur ce PC. Le texte extrait, y compris le texte invisible ou OCR, passe par un fichier temporaire local. Le PDF peut contenir 2 000 pages et la sélection jusqu’à 1 000 000 d’octets de texte, vers six langues. Le glossaire est transmis au modèle local pour les passages concernés. Il reste en mémoire dans la fenêtre et s’efface au changement de document. La réutilisation des passages identiques est limitée à la demande en cours. Aucun repli en ligne. Vérifiez les faits et les omissions avant de conserver ou de partager une réponse.
+- Les outils dédiés aux documents bureautiques utilisent LibreOffice isolé, macros et actualisation des liens désactivées. Vérifiez les zones d’impression. La conservation facultative du texte dans un PDF/A peut rendre du texte masqué accessible. Le scanner local USB passe par un service Linux séparé, avec confirmation pour chaque page.
+
+## Liens et brouillons du lecteur en DEV locale
+
+Un lien interne déplace la vue. Pour une adresse HTTPS admissible ou un
+brouillon, **Demander confirmation** appelle un service distinct, isolé sans
+réseau. Vérifiez l’adresse complète ou le nom du PDF dans sa fenêtre. Un refus
+avant remise au bureau interrompt la demande. Le processus documentaire n’a
+pas accès au bus de session. Seul le service dédié utilise un accès filtré au
+portail Linux pour ces deux actions.
+
+- Le navigateur reçoit l’adresse complète, qui peut inclure des identifiants. Le site et le navigateur peuvent conserver une trace de la visite. Aucune page du PDF n’est jointe à la requête.
+- La messagerie reçoit une copie exacte du PDF enregistré, nommée `document.pdf`, avec ses métadonnées et pièces jointes. PriveoPDF ne saisit aucun destinataire et n’envoie aucun message. Une messagerie peut synchroniser automatiquement le brouillon et sa pièce jointe. Limites de 25 Mio par PDF et 100 Mio par session. Le relais retire ses copies temporaires à la fermeture normale. Vérifiez le brouillon avant de quitter. Les copies prises en charge par le bureau et la messagerie suivent leurs propres règles de conservation.
 
 ## Wiki et communauté
 
-Le bouton `Aide` lit uniquement les fichiers Markdown FR/EN livrés avec
+Le bouton `Aide` lit uniquement les fichiers Markdown FR/EN/ES livrés avec
 la version et les rend dans un composant Qt natif. Il ne résout aucune URL,
 n'exécute aucun JavaScript et n'ouvre aucune connexion.
 
@@ -61,6 +101,12 @@ signe Ed25519 ; les cles inconnues, les downgrades et URLs non autorisees sont
 refuses. Le canal production reste non configure tant qu'une vraie cle publique
 mainteneur n'est pas provisionnee. Aucun artefact distant n'est auto-installe.
 
+Le téléchargement facultatif du paquet Linux requiert une seconde autorisation.
+Il est désactivé sans canal signé. Le paquet reste dans un répertoire privé
+jusqu’au choix d’un dossier à la fermeture. Aucun PDF ne participe à la requête.
+Pour rétablir le lecteur choisi avant la DEV, utilisez Paramètres avant de la
+retirer. Seul son identifiant de bureau est conservé pour cette restauration.
+
 Dans la copie Git officielle privée, le consentement automatique existant n'autorise
 pas Git. Seule la confirmation manuelle affichee pour chaque clic permet la
 recuperation de `origin/main` dans un stockage Git temporaire prive, apres
@@ -85,13 +131,13 @@ configuree et reste utilisable.
 
 ## Fichiers temporaires
 
-Pour OPT01, le worker écrit uniquement un candidat dans le répertoire privé du
-superviseur. Ce dernier nettoie le répertoire même après l'arrêt forcé du worker,
-puis publie seulement un candidat vérifié et strictement plus petit, via les
-primitives atomiques sans remplacement. Aucun fichier n'est créé sans gain.
-Un arrêt brutal de toute l'application ne garantit pas ce nettoyage.
-La compression ne retire ni métadonnées ni couche OCR ; elle n'est pas une
-sanitisation. Les PDF chiffrés et signatures détectées sont refusés.
+Pour Compresser, le worker écrit la copie dans le répertoire privé du superviseur.
+Celui-ci publie la copie vérifiée sans remplacement, uniquement si elle est plus
+petite ou si l'option Web a été demandée et la linéarisation vérifiée localement.
+Il nettoie le répertoire même après l'arrêt forcé du worker. Un arrêt brutal de
+toute l'application ne garantit pas ce nettoyage. Les métadonnées et la couche OCR
+sont conservées. Un mot de passe à l'ouverture ou une signature détectée empêche
+la compression. Si seules des restrictions s'appliquent, la copie est déchiffrée.
 
 Le moteur écrit dans un temporaire privé `0600`, anonyme si sa création et sa publication
 sont supportées, sinon nommé aléatoirement. Il synchronise les données puis publie atomiquement
@@ -153,21 +199,27 @@ Les futures fonctions d'IA ou de rendu plus avance devront etre requalifiees ava
 
 ## B4 — OCR PDF
 
+En lot, chaque document est traité successivement. Les copies déjà produites restent dans le dossier choisi, y compris après annulation.
+
 La reconnaissance s'exécute dans le worker documentaire isolé (sans réseau,
 budget mémoire de rendu, seccomp, Landlock ou bubblewrap), avec la bibliothèque
 Tesseract et les modèles du système, lus en lecture seule et jamais
 téléchargés. Les images de page et les couches de texte intermédiaires restent
 dans le répertoire privé du superviseur, supprimé à la fin de l'échange. Le
-texte reconnu n'est ni journalisé, ni renvoyé à l'interface : le résultat ne
-transmet que trois compteurs de pages. La copie créée contient ce texte, désormais
+texte reconnu n'est ni journalisé ni renvoyé à l'interface. À l'ouverture
+de l'outil, la détection de langue lit au plus une page scannée dans ce même
+environnement et renvoie uniquement un code de langue ou une réponse vide.
+Elle ne crée aucun fichier de texte. Une fois la reconnaissance lancée, son
+bilan transmet trois compteurs de pages. La copie créée contient ce texte, désormais
 extractible et indexable par les outils de recherche de l'ordinateur ; le
 remplacement de la source n'est pas proposé. Un arrêt brutal de toute
 l'application ne garantit pas le nettoyage des temporaires.
 
 ## Mots de passe PDF (B2)
 
-Les mots de passe SEC01/SEC03 ne sont stockés ni dans les préférences, ni dans
-les journaux, ni dans les fichiers de jobs, ni dans argv ou l'environnement.
+Les mots de passe d’ouverture et de propriétaire (SEC01 à SEC03) ne sont
+stockés ni dans les préférences, ni dans les journaux, ni dans les fichiers
+de tâches, ni dans les arguments de la commande ou l’environnement.
 Ils transitent par le pipe stdin privé du worker. Les champs sont vidés au
 lancement et à la sortie de l'outil ; les références du job sont libérées après
 traitement. Python/Qt ne garantissent pas l'effacement physique de toute copie
@@ -177,6 +229,11 @@ quand les champs sont vidés. Le PDF déverrouillé est lisible sans mot de pass
 copie par défaut, ou remplacement du PDF courant après choix et confirmation.
 Ce dernier choix n'est pas mémorisé dans les préférences.
 
+Une restriction d’impression, de copie ou de modification exige un mot de
+passe propriétaire distinct de celui d’ouverture. L’outil vérifie les deux mots
+de passe et les permissions sur la sortie. Un lecteur peut ignorer les restrictions.
+Une personne qui connaît le mot de passe d’ouverture peut déverrouiller une copie.
+
 ## B3 — contrôle avant partage
 
 L'inspection approfondie retourne un rapport en mémoire sans cache partagé,
@@ -184,12 +241,23 @@ export ni création d'un PDF. Les valeurs sont affichées en texte brut, sans
 liens actifs ni résolution XML externe. Le rapport est recalculé après traitement
 et effacé à la sortie de la page. Le retrait standard cible seulement Info et
 le XMP global ; commentaires, formulaires, pièces jointes et informations
-visibles restent. La photocopie reconstruit l'apparence en images, sans OCR.
+visibles restent. La modification sélective ne change que les propriétés
+Info demandées dans une copie. Le contenu XMP reste identique et peut donc
+révéler des valeurs antérieures. Les saisies ne sont ni journalisées ni
+enregistrées dans les réglages. La photocopie reconstruit l'apparence en images, sans OCR.
 Elle ne promet ni anonymat, ni disparition des marques visibles ou du nom,
 ni effacement physique sécurisé du disque, du swap ou des sauvegardes.
 
-L'aperçu est un PDF reconstruit privé et temporaire, supprimé après usage ;
-l'export reprend le même moteur et profil et exige une source inchangée depuis
+En DEV, **Nettoyer en profondeur** retire sur copie les métadonnées globales,
+annotations, liens, formulaires et réponses interactives, actions, signets et
+balises d’accessibilité. Les pièces jointes détectées demandent un deuxième
+accord. L’outil compare les instructions brutes des pages et contrôle les
+structures restantes avant publication. Le bilan avant/après porte sur les
+catégories inspectées. Le texte OCR, les réponses déjà aplaties et les pixels
+des images peuvent subsister. Retirer une annotation peut dévoiler du contenu.
+
+L’aperçu de photocopie est un PDF reconstruit privé, supprimé après usage.
+L’export reprend le même moteur et profil et exige une source inchangée depuis
 l'aperçu. Une annulation ou erreur avant publication conserve l'original.
 La photocopie utilise un scope systemd local sans description documentaire.
 Dans le lanceur, un relais séparé sans réseau ni documents identifie le worker

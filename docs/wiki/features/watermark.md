@@ -10,14 +10,22 @@ annotation qu'un lecteur retire d'un clic.
 
 ## Comment faire
 
-Ouvrez **Filigraner un PDF** depuis l'accueil, famille **SÉCURISER PDF**, ou
+Ouvrez **Filigraner un PDF** depuis **Accueil → Sécuriser** ou
 depuis un PDF ouvert avec **Outils**. Déposez un seul PDF.
 
-Les pages s'affichent à gauche. À droite, saisissez le **Texte** (jusqu'à
-120 caractères : lettres latines avec accents, chiffres, ponctuation
-courante), choisissez la **Disposition** — en diagonale au centre, ou répété
-sur toute la page — et l'**Intensité** (légère, moyenne, forte). L'aperçu se
-met à jour sur les pages à chaque changement. Ctrl + molette règle le zoom.
+Choisissez une **Disposition** à droite. L’aperçu à gauche se met à jour à
+chaque changement. Ctrl + molette règle le zoom.
+
+- Pour un filigrane en diagonale ou répété, saisissez le **Texte** (jusqu’à
+  120 caractères latins avec accents, chiffres et ponctuation courante)
+  et choisissez l’**Intensité**.
+- Pour **Numéros de page**, choisissez la **Position** en haut ou en bas,
+  à gauche, au centre ou à droite. Le **Format** affiche le numéro seul ou
+  le numéro suivi du dernier numéro. Par exemple, avec **Départ** réglé
+  sur 5 pour trois pages, vous obtenez 5/7, 6/7 et 7/7. Le numéro de départ
+  va de 1 à 99 999. Toutes les pages sont numérotées dès la première.
+  Vérifiez les marges pour éviter de recouvrir du texte. La numérotation
+  ne modifie ni les numéros existants ni le compteur du lecteur.
 
 Un fichier de destination est proposé d'office dans le dossier du PDF, par
 exemple `contrat_filigrané.pdf` ; **CHANGER…** permet d'en choisir un autre.

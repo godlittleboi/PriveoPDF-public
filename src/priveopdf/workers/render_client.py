@@ -11,7 +11,7 @@ from contextlib import suppress
 from enum import IntEnum
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QSize, QSizeF, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QSize, QSizeF, QThreadPool, Signal, Slot
 from PySide6.QtGui import QImage
 
 from priveopdf.domain.errors import InputPathError
@@ -56,6 +56,33 @@ def decode_frame(frame: bytes, action: str):
         if pixels or value["error"] not in ("password", "load"):
             raise ValueError("invalid error")
         return value
+    if action == "outline":
+        entries = value.get("entries")
+        if pixels or not isinstance(entries, list) or len(entries) > 1_000:
+            raise ValueError("invalid outline")
+        for entry in entries:
+            if (
+                not isinstance(entry, list)
+                or len(entry) != 3
+                or type(entry[0]) is not int
+                or not 0 <= entry[0] < 10_000
+                or type(entry[1]) is not int
+                or not 0 <= entry[1] <= 32
+                or not isinstance(entry[2], str)
+                or len(entry[2]) > 96
+                or not entry[2].isprintable()
+            ):
+                raise ValueError("invalid outline item")
+        return value
+    if action == "editable_marks":
+        from priveopdf.domain.edits import read_marks
+
+        if pixels or set(value) != {"marks"}:
+            raise ValueError("invalid annotation report")
+        marks = () if value["marks"] == [] else read_marks(value["marks"])
+        if any(m.origin is None or m.removed for m in marks):
+            raise ValueError("unidentified annotation")
+        return marks
     if action == "metadata":
         pages = value.get("pages")
         if pixels or not isinstance(pages, list) or not 0 < len(pages) <= 10_000:
@@ -71,11 +98,21 @@ def decode_frame(frame: bytes, action: str):
             ):
                 raise ValueError("invalid geometry")
         return value
-    if action == "selection":
+    if action in {"selection", "page_text"}:
         text = value.get("text")
         if pixels or not isinstance(text, str) or len(text) > 100_000:
             raise ValueError("invalid text")
         text.encode("utf-8", errors="strict")
+        if "target" in value:
+            from priveopdf.domain.edits import valid_target
+
+            target = value["target"]
+            if (
+                action != "selection"
+                or not isinstance(target, list)
+                or not valid_target(tuple(target))
+            ):
+                raise ValueError("invalid selection target")
         bounds = value.get("bounds", [])
         if not isinstance(bounds, list) or len(bounds) > 4096:
             raise ValueError("invalid selection geometry")
@@ -96,6 +133,21 @@ def decode_frame(frame: bytes, action: str):
         matches = value.get("matches")
         if pixels or not isinstance(matches, list) or len(matches) > MAX_SEARCH_MATCHES:
             raise ValueError("invalid search results")
+        contexts = value.get("contexts")
+        if (
+            not isinstance(contexts, list)
+            or len(contexts) != len(matches)
+            or any(
+                not isinstance(pair, list)
+                or len(pair) != 2
+                or any(
+                    not isinstance(part, str) or len(part) > 40 or not part.isprintable()
+                    for part in pair
+                )
+                for pair in contexts
+            )
+        ):
+            raise ValueError("invalid match excerpts")
         for match in matches:
             if (
                 not isinstance(match, list)
@@ -108,6 +160,22 @@ def decode_frame(frame: bytes, action: str):
             ):
                 raise ValueError("invalid search results")
         return value
+    if action == "links" or (action == "text_lines" and "links" in value):
+        from priveopdf.app.reader_portal import valid_https
+
+        links = value.get("links")
+        if pixels or not isinstance(links, list) or len(links) > 256:
+            raise ValueError("invalid links")
+        for link in links:
+            if (
+                not isinstance(link, list)
+                or len(link) != 2
+                or not _valid_box(link[0])
+                or not ((type(link[1]) is int and 0 <= link[1] < 10000) or valid_https(link[1]))
+            ):
+                raise ValueError("invalid link")
+        if action == "links":
+            return value
     if action == "text_lines":
         rects = value.get("rects")
         if pixels or not isinstance(rects, list) or len(rects) > MAX_TEXT_RECTS:
@@ -294,12 +362,16 @@ class RemotePdfDocument(QObject):
             task.cancel()
         self._tasks.clear()
 
-    def close(self):
+    def shutdown(self):
+        """Invalidate pending work before Qt tears down the receiving widgets."""
         self._generation += 1
         self._cancel_tasks()
         self._pages = []
         self._path = None
         self._status = self.Status.Null
+
+    def close(self):
+        self.shutdown()
         self.pageCountChanged.emit(0)
         self.statusChanged.emit(self._status)
 
@@ -310,6 +382,11 @@ class RemotePdfDocument(QObject):
         self.statusChanged.emit(self._status)
         self.request("metadata")
         return self.Error.None_
+
+    def preview_image(self, path: Path, stamp: tuple[int, ...]) -> int:
+        self.close()
+        self._path = path
+        return self.request("preview_image", stamp=stamp)
 
     def cancel_request(self, request_id):
         task = self._tasks.pop(request_id, None)
@@ -324,9 +401,10 @@ class RemotePdfDocument(QObject):
         _pool().start(task)
         return self._serial
 
+    @Slot(int, int, str, object)
     def _completed(self, generation, request_id, action, result):
-        self._tasks.pop(request_id, None)
-        if generation != self._generation:
+        # A completion can already be queued when the user cancels the request.
+        if generation != self._generation or self._tasks.pop(request_id, None) is None:
             return
         if action == "metadata":
             error = self.Error.None_
@@ -368,6 +446,7 @@ class RemoteRenderOptions:
     def __init__(self):
         self.rotation = 0
         self.annotations = False
+        self.exclude: tuple[int, ...] = ()
 
     def setScaledSize(self, size):
         pass
@@ -387,12 +466,22 @@ class RemotePageRenderer(QObject):
         super().__init__(parent)
         self._requests = {}
 
-    def setDocument(self, document):
+    def setDocument(self, document) -> bool:
+        previous = getattr(self, "_document", None)
+        if previous is document:
+            return False
+        if previous is not None:
+            self.cancel_pending()
+            previous.resultReady.disconnect(self._ready)
+            previous.statusChanged.disconnect(self._status_changed)
         self._document = document
         document.resultReady.connect(self._ready)
-        document.statusChanged.connect(
-            lambda _: self._requests.clear() if document.status() == document.Status.Null else None
-        )
+        document.statusChanged.connect(self._status_changed)
+        return True
+
+    def _status_changed(self, status):
+        if status == self._document.Status.Null:
+            self._requests.clear()
 
     def cancel_pending(self):
         for request_id in self._requests:
@@ -407,6 +496,7 @@ class RemotePageRenderer(QObject):
             size=[size.width(), size.height()],
             rotation=options.rotation,
             annotations=options.annotations,
+            **({"exclude": options.exclude} if options.exclude else {}),
         )
         self._requests[request] = (page, size, options)
         return request
@@ -428,6 +518,16 @@ def bounded_render_size(size: QSize) -> QSize:
 
 
 def _resident_tree_bytes(pid: int, proc_root: Path = Path("/proc")) -> int:
+    """Resample once if a task exited while reading its procfs records."""
+    try:
+        return _read_resident_tree(pid, proc_root)
+    except ProcessLookupError:
+        # A fresh traversal must still account for all remaining processes.
+        # Persistent inspection errors propagate to the fail-closed watcher.
+        return _read_resident_tree(pid, proc_root)
+
+
+def _read_resident_tree(pid: int, proc_root: Path) -> int:
     """Count processes forked by every thread, with each process RSS counted once."""
     pending, seen, total = [pid], set(), 0
     while pending:

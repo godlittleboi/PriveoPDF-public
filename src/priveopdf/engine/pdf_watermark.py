@@ -28,8 +28,9 @@ from pathlib import Path
 import pikepdf
 
 from priveopdf.domain.errors import PdfModError
-from priveopdf.domain.jobs import WATERMARK_LAYOUTS, WATERMARK_STRENGTHS, validate_watermark_text
-from priveopdf.domain.watermark_layout import GRAY, OPACITIES, encode_text, placements
+from priveopdf.domain.jobs import NUMBER_POSITIONS, validate_watermark, validate_watermark_text
+from priveopdf.domain.watermark_layout import GRAY, OPACITIES, encode_text, page_label, placements
+from priveopdf.engine.pdf_compression import pdf_syntax_warnings
 from priveopdf.engine.pdf_photocopy import (
     MAX_PAGE_PIXELS,
     MAX_PAGES,
@@ -71,14 +72,33 @@ class WatermarkSpec:
     text: str
     layout: str = "diagonal"
     strength: str = "medium"
+    position: str = NUMBER_POSITIONS[0]
+    first_number: int = 1
+    show_total: bool = False
 
     def __post_init__(self) -> None:
         try:
-            encode_text(self.text)
+            validate_watermark(
+                self.text,
+                self.layout,
+                self.strength,
+                self.position,
+                self.first_number,
+                self.show_total,
+            )
+            if self.layout != "numbers":
+                encode_text(self.text)
         except ValueError:
             raise WatermarkTextError() from None
-        if self.layout not in WATERMARK_LAYOUTS or self.strength not in WATERMARK_STRENGTHS:
-            raise WatermarkTextError()
+
+    def label(self, index: int, count: int) -> str:
+        if self.layout == "numbers":
+            return page_label(index, count, self.first_number, self.show_total)
+        return validate_watermark_text(self.text)
+
+    @property
+    def opacity(self) -> float:
+        return 1.0 if self.layout == "numbers" else OPACITIES[self.strength]
 
 
 @dataclass(frozen=True)
@@ -171,12 +191,17 @@ def content_for(
     rotation: int,
     font_name: str = "/Fwm",
     state_name: str = "/GSwm",
+    *,
+    label: str,
 ) -> bytes:
     """The content stream fragment that draws the watermark on one page."""
-    size, angle, origins = placements(spec.text, spec.layout, box, rotation)
+    try:
+        size, angle, origins = placements(label, spec.layout, box, rotation, position=spec.position)
+    except ValueError:
+        raise WatermarkUnsupportedError() from None
     radians = math.radians(angle)
     cos, sin = math.cos(radians), math.sin(radians)
-    text = _escape(encode_text(spec.text))  # same normalisation as the job
+    text = _escape(encode_text(label))  # same normalisation as the job
     parts = [
         b"q %s gs %s g BT %s %s Tf"
         % (state_name.encode(), _f(GRAY).encode(), font_name.encode(), _f(size).encode())
@@ -225,11 +250,11 @@ def apply_watermark(pdf: pikepdf.Pdf, spec: WatermarkSpec) -> int:
             Encoding=pikepdf.Name.WinAnsiEncoding,
         )
     )
-    alpha = OPACITIES[spec.strength]
+    alpha = spec.opacity
     state = pdf.make_indirect(
         pikepdf.Dictionary(Type=pikepdf.Name.ExtGState, CA=alpha, ca=alpha, BM=pikepdf.Name.Normal)
     )
-    for page in pdf.pages:
+    for index, page in enumerate(pdf.pages):
         rotation = _rotation(page)
         box = page_box(page)
         resources = _own_resources(pdf, page)
@@ -255,7 +280,9 @@ def apply_watermark(pdf: pikepdf.Pdf, spec: WatermarkSpec) -> int:
             + (b"\nET" if in_text else b"")
             + b"\nQ" * (1 + unclosed)
             + b"\n"
-            + content_for(spec, box, rotation, font_name, state_name)
+            + content_for(
+                spec, box, rotation, font_name, state_name, label=spec.label(index, len(pdf.pages))
+            )
         )
         page.obj["/Contents"] = pdf.make_stream(merged)
     return len(pdf.pages)
@@ -265,9 +292,11 @@ def _squeezed(text: str) -> str:
     return "".join(text.split())
 
 
-def _reference_ink(
-    spec: WatermarkSpec, shapes: tuple[tuple[float, float, int], ...]
-) -> dict[tuple[float, float, int], int]:
+# A number can differ on every page even when the paper size is identical.
+type _Shape = tuple[float, float, int, str]
+
+
+def _reference_ink(spec: WatermarkSpec, shapes: tuple[_Shape, ...]) -> dict[_Shape, int]:
     """Channels the watermark alone darkens on a blank page of each shape
     (width, height, rotation), rendered like the verification renders."""
     from PySide6.QtCore import QBuffer, QByteArray, QIODevice
@@ -282,16 +311,18 @@ def _reference_ink(
             Encoding=pikepdf.Name.WinAnsiEncoding,
         )
     )
-    alpha = OPACITIES[spec.strength]
+    alpha = spec.opacity
     state = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.ExtGState, CA=alpha, ca=alpha))
-    for width, height, rotation in shapes:
+    for width, height, rotation, label in shapes:
         page = pdf.add_blank_page(page_size=(width, height))
         if rotation:
             page.obj["/Rotate"] = rotation
         page.obj["/Resources"] = pikepdf.Dictionary(
             Font=pikepdf.Dictionary(Fwm=font), ExtGState=pikepdf.Dictionary(GSwm=state)
         )
-        page.obj["/Contents"] = pdf.make_stream(content_for(spec, (0, 0, width, height), rotation))
+        page.obj["/Contents"] = pdf.make_stream(
+            content_for(spec, (0, 0, width, height), rotation, label=label)
+        )
     data = io.BytesIO()
     pdf.save(data)
     buffer = QBuffer()
@@ -303,10 +334,10 @@ def _reference_ink(
     if document.status() != QPdfDocument.Status.Ready or document.pageCount() != len(shapes):
         document.close()
         raise WatermarkError()
-    ink: dict[tuple[float, float, int], int] = {}
+    ink: dict[_Shape, int] = {}
     try:
         for index, shape in enumerate(shapes):
-            width, height, rotation = shape
+            width, height, rotation, _ = shape
             if rotation in (90, 270):
                 width, height = height, width
             pixels = render_pixels(document, index, (width, height), dpi=VERIFY_DPI).pixels
@@ -328,25 +359,35 @@ def verify_watermark(
     `source_annotations` is the number of annotations of every source page.
     """
     with pikepdf.open(candidate, attempt_recovery=False, suppress_warnings=True) as pdf:
-        if pdf.is_encrypted or pdf.check_pdf_syntax():
+        if pdf.is_encrypted or pdf_syntax_warnings(pdf):
             raise WatermarkError()
         if len(pdf.pages) != len(source_annotations):
             raise WatermarkError()
-        for page, count in zip(pdf.pages, source_annotations, strict=True):
+        labels = tuple(spec.label(i, len(pdf.pages)) for i in range(len(pdf.pages)))
+        for page, count, label in zip(pdf.pages, source_annotations, labels, strict=True):
             if len(page.obj.get("/Annots", [])) != count:
                 raise WatermarkError()
+            if spec.layout == "numbers":
+                # A matching digit in the body alone cannot prove the page is numbered.
+                stream = page.obj.get("/Contents")
+                ending = b"(" + label.encode("ascii") + b") Tj\nET Q\n"
+                if not isinstance(stream, pikepdf.Stream) or not stream.read_bytes().endswith(
+                    ending
+                ):
+                    raise WatermarkError()
         geometry = tuple(
             (box[2] - box[0], box[3] - box[1]) for box in (page_box(page) for page in pdf.pages)
         )
         rotations = tuple(_rotation(page) for page in pdf.pages)
-    wanted = _squeezed(validate_watermark_text(spec.text))
     changed = 0
     source = open_renderer(source_fd_path)
     # What the watermark alone paints on each page shape: the output must
     # change at least half of it, wherever the source content is (review of B6).
-    shapes = tuple(dict.fromkeys((w, h, r) for (w, h), r in zip(geometry, rotations, strict=True)))
-    expected_ink = _reference_ink(spec, shapes)
+    shapes = tuple(
+        (w, h, r, label) for (w, h), r, label in zip(geometry, rotations, labels, strict=True)
+    )
     try:
+        expected_ink = _reference_ink(spec, tuple(dict.fromkeys(shapes)))
         output = open_renderer(candidate)
         try:
             if output.pageCount() != len(geometry) or source.pageCount() != len(geometry):
@@ -360,7 +401,7 @@ def verify_watermark(
                     and math.isclose(size.height(), height, abs_tol=0.02)
                 ):
                     raise WatermarkError()
-                if wanted not in _squeezed(output.getAllText(index).text()):
+                if _squeezed(labels[index]) not in _squeezed(output.getAllText(index).text()):
                     raise WatermarkError()
                 before = render_pixels(source, index, (width, height), dpi=VERIFY_DPI)
                 after = render_pixels(output, index, (width, height), dpi=VERIFY_DPI)
@@ -368,7 +409,7 @@ def verify_watermark(
                     raise WatermarkError()
                 # Every channel counts; the reference is measured the same way.
                 differing = sum(a != b for a, b in zip(before.pixels, after.pixels, strict=True))
-                ink = expected_ink[(geometry[index][0], geometry[index][1], rotations[index])]
+                ink = expected_ink[shapes[index]]
                 if ink == 0 or differing < ink / 2:
                     raise WatermarkError()
                 changed += differing

@@ -1,11 +1,16 @@
 from __future__ import annotations
 
+import json
+import os
+import stat
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 from PySide6.QtCore import QByteArray, QCoreApplication, QSettings, QThread, QTimer
 
+from priveopdf.domain.jobs import OperationType
+from priveopdf.domain.presets import CompressionPreset, read_compression_presets
 from priveopdf.ui.i18n import Locale, normalize_locale
 from priveopdf.ui.theme.tokens import (
     DEFAULT_THEME_PRESET,
@@ -19,10 +24,16 @@ if TYPE_CHECKING:
     from priveopdf.app.app_info import ProductChannel
     from priveopdf.app.update_checker import UpdateCheckResult, UpdateStatus
 
+HistoryKind = Literal["recent", "operations"]
+HISTORY_LIMIT = 10
+_OPERATION_DATE_FORMAT = "%Y-%m-%d %H:%M"
 AfterJobBehavior = Literal["none", "open_output_folder"]
 PdfOpeningMode = Literal["fit_page", "fit_width"]
 # L7 / E11: an A4 page is readable at opening without zooming (new installations).
 DEFAULT_PDF_OPENING_MODE: PdfOpeningMode = "fit_width"
+_RECOVERY_KEY = "documents/editor_recovery"
+_INPUT_KEY = "documents/editor_input"
+_PREVIOUS_KEY = "documents/editor_previous"
 WORKSPACE_SESSION_KEY = "documents/open_session"
 # 4: existing profiles keep `fit_page` as their PDF opening mode (L7).
 SETTINGS_SCHEMA_VERSION = 4
@@ -30,6 +41,7 @@ SETTINGS_SCHEMA_VERSION_KEY = "privacy/settings_schema_version"
 REMEMBER_OPEN_DOCUMENTS_KEY = "privacy/remember_open_documents"
 AUTOMATIC_UPDATE_CHECKS_KEY = "updates/automatic_checks"
 AUTOMATIC_UPDATE_CONSENT_KEY = "updates/automatic_checks_consent"
+PACKAGE_DOWNLOAD_CONSENT_KEY = "updates/package_download_consent"
 _UPDATE_STATUS_VALUES = {
     "up_to_date",
     "update_available",
@@ -41,12 +53,130 @@ _PRODUCT_CHANNEL_VALUES = {"alpha", "beta", "stable"}
 SETTINGS_WRITE_DEBOUNCE_MS = 200
 
 
+def _valid_recent_pdf(path: Path) -> bool:
+    return (
+        path.is_absolute()
+        and path.suffix.lower() == ".pdf"
+        and len(str(path)) <= 4096
+        and str(path).isprintable()
+    )
+
+
 class AppSettings:
     def __init__(self, settings: QSettings | None = None) -> None:
         self._settings = settings or QSettings("PriveoPDF", "PriveoPDF")
         self._sync_timer: QTimer | None = None
         self._sync_pending = False
         self._migrate_settings()
+
+    def editor_input(self) -> str:
+        raw = self._settings.value(_INPUT_KEY, "")
+        return raw if isinstance(raw, str) and len(raw) <= 32768 else ""
+
+    def set_editor_input(self, reference: str) -> bool:
+        # Only the checkpoint identity and path belong in the application settings.
+        if reference:
+            self._settings.setValue(_INPUT_KEY, reference)
+        else:
+            self._settings.remove(_INPUT_KEY)
+        self.flush()
+        return self._settings.status() == QSettings.Status.NoError
+
+    def forget_editor_draft(self) -> None:
+        if self._settings.contains(_RECOVERY_KEY) or self._settings.contains(_PREVIOUS_KEY):
+            self._settings.remove(_RECOVERY_KEY)
+            self._settings.remove(_PREVIOUS_KEY)
+            self.flush()
+
+    def remember_editor_draft(
+        self,
+        path: Path,
+        identity: tuple[int, ...],
+        page: int,
+        *,
+        previous: tuple[Path, tuple[int, ...]] | None = None,
+    ) -> bool:
+        """Only called for verified copies after the user selected a drafts folder."""
+        if previous and previous[0].parent == path.parent and previous[0] != path:
+            self._settings.setValue(_PREVIOUS_KEY, json.dumps([str(previous[0]), previous[1], 0]))
+        else:
+            self._settings.remove(_PREVIOUS_KEY)
+        self._settings.setValue(_RECOVERY_KEY, json.dumps([str(path), list(identity), page]))
+        self.flush()
+        return (
+            self.editor_draft() is not None and self._settings.status() == QSettings.Status.NoError
+        )
+
+    def editor_draft(self, *, previous: bool = False) -> tuple[Path, tuple[int, ...], int] | None:
+        key = _PREVIOUS_KEY if previous else _RECOVERY_KEY
+        raw = self._settings.value(key, "")
+        if not raw:
+            return None
+        try:
+            if not isinstance(raw, str) or len(raw) > 32768:
+                raise ValueError
+            name, identity, page = json.loads(raw)
+            path = Path(name)
+            if (
+                _valid_recent_pdf(path)
+                and path.stem.startswith("PriveoPDF-")
+                and path.stem.removeprefix("PriveoPDF-").isascii()
+                and path.stem.removeprefix("PriveoPDF-").isdigit()
+                and path.parent.name.startswith("PriveoPDF-")
+                and type(page) is int
+                and 0 <= page < 1_000_000
+                and isinstance(identity, list)
+                and all(type(item) is int for item in identity)
+                and path.resolve(strict=True) == path
+            ):
+                directory = path.parent.lstat()
+                file = path.lstat()
+                current = (
+                    file.st_dev,
+                    file.st_ino,
+                    file.st_size,
+                    file.st_mtime_ns,
+                    file.st_ctime_ns,
+                )
+                if (
+                    stat.S_ISREG(file.st_mode)
+                    and file.st_nlink == 1
+                    and stat.S_ISDIR(directory.st_mode)
+                    and (
+                        os.name != "posix"
+                        or (
+                            directory.st_uid == file.st_uid == os.getuid()
+                            and not directory.st_mode & 0o077
+                        )
+                    )
+                    and current == tuple(identity)
+                ):
+                    return path, current, page
+        except (OSError, RuntimeError, TypeError, ValueError, OverflowError, RecursionError):
+            pass
+        self._settings.remove(key)
+        self.flush()
+        return None
+
+    def compression_presets(self) -> dict[str, CompressionPreset]:
+        raw = self._settings.value("compress/presets-v1", "")
+        return read_compression_presets(raw) if isinstance(raw, str) else {}
+
+    def set_compression_presets(self, items: dict[str, CompressionPreset]) -> bool:
+        raw = json.dumps(items, ensure_ascii=False, separators=(",", ":"))
+        if read_compression_presets(raw) != items:
+            return False
+        self._settings.setValue("compress/presets-v1", raw)
+        self._settings.sync()
+        return self._settings.status() == QSettings.Status.NoError
+
+    def composition_presets(self) -> str:
+        raw = self._settings.value("compose/presets-v1", "")
+        return raw if isinstance(raw, str) and len(raw) <= 256_000 else ""
+
+    def set_composition_presets(self, data: str) -> None:
+        self._settings.setValue("compose/presets-v1", data)
+        self._settings.sync()
 
     def theme_preset(self) -> ThemePreference:
         value = str(self._settings.value("ui/theme_preset", "")).strip()
@@ -142,6 +272,8 @@ class AppSettings:
         return self._bool_value(AUTOMATIC_UPDATE_CHECKS_KEY, False)
 
     def set_automatic_update_checks(self, enabled: bool) -> None:
+        if not enabled or not self.automatic_update_checks():
+            self._settings.remove(PACKAGE_DOWNLOAD_CONSENT_KEY)
         self._settings.setValue(AUTOMATIC_UPDATE_CONSENT_KEY, True)
         self._settings.setValue(AUTOMATIC_UPDATE_CHECKS_KEY, bool(enabled))
         self.request_sync()
@@ -149,8 +281,22 @@ class AppSettings:
     def has_automatic_update_consent(self) -> bool:
         return self._bool_value(AUTOMATIC_UPDATE_CONSENT_KEY, False)
 
+    def automatic_package_downloads(self) -> bool:
+        return self.automatic_update_checks() and self._bool_value(
+            PACKAGE_DOWNLOAD_CONSENT_KEY, False
+        )
+
+    def set_automatic_package_downloads(self, enabled: bool) -> None:
+        if enabled is True and self.automatic_update_checks():
+            self._settings.setValue(PACKAGE_DOWNLOAD_CONSENT_KEY, True)
+        else:
+            self._settings.remove(PACKAGE_DOWNLOAD_CONSENT_KEY)
+        self.request_sync()
+
     def update_manifest_url(self) -> str:
-        return str(self._settings.value("updates/manifest_url", "")).strip()
+        from priveopdf.app.update_checker import DEFAULT_MANIFEST_URL
+
+        return str(self._settings.value("updates/manifest_url", DEFAULT_MANIFEST_URL)).strip()
 
     def default_output_dir(self) -> Path | None:
         value = self._settings.value("output/default_dir", "")
@@ -222,6 +368,76 @@ class AppSettings:
         # Revoking path persistence is privacy-sensitive and must not wait for a timer.
         self.flush()
 
+    def neutral_output_names(self) -> bool:
+        return self._bool_value("privacy/neutral_output_names", False)
+
+    def set_neutral_output_names(self, enabled: bool) -> None:
+        self._settings.setValue("privacy/neutral_output_names", bool(enabled))
+        self.request_sync()
+
+    def history_enabled(self, kind: HistoryKind) -> bool:
+        return self._bool_value(f"privacy/{kind}", False)
+
+    def set_history_enabled(self, kind: HistoryKind, enabled: bool) -> None:
+        if enabled == self.history_enabled(kind):
+            if not enabled and self._settings.contains(f"history/{kind}"):
+                self.clear_history(kind)
+            return
+        if enabled:
+            # Fresh consent never revives entries left in a stale settings file.
+            self._settings.remove(f"history/{kind}")
+        self._settings.setValue(f"privacy/{kind}", bool(enabled))
+        if enabled:
+            self.request_sync()
+        else:
+            self.clear_history(kind)
+
+    def clear_history(self, kind: HistoryKind) -> None:
+        self._settings.remove(f"history/{kind}")
+        self.flush()
+
+    def _history(self, kind: HistoryKind) -> tuple[str, ...]:
+        if not self.history_enabled(kind):
+            return ()
+        entries = self._settings.value(f"history/{kind}", [])
+        # An INI file may return a single item as a scalar.
+        if isinstance(entries, str):
+            return (entries,)
+        if not isinstance(entries, list):
+            return ()
+        return tuple(item for item in entries[:HISTORY_LIMIT] if isinstance(item, str))
+
+    def recent_pdfs(self) -> tuple[Path, ...]:
+        paths = (Path(entry) for entry in self._history("recent"))
+        return tuple(path for path in paths if _valid_recent_pdf(path))
+
+    def record_recent_pdf(self, path: Path) -> None:
+        if not self.history_enabled("recent") or not _valid_recent_pdf(path):
+            return
+        entries = [str(path), *(str(old) for old in self.recent_pdfs() if old != path)]
+        self._settings.setValue("history/recent", entries[:HISTORY_LIMIT])
+        self.request_sync()
+
+    def operation_history(self) -> tuple[tuple[str, OperationType], ...]:
+        operations = []
+        for item in self._history("operations"):
+            stamp, _, name = item.partition("|")
+            try:
+                time.strptime(stamp, _OPERATION_DATE_FORMAT)
+                operations.append((stamp, OperationType(name)))
+            except ValueError:
+                continue
+        return tuple(operations)
+
+    def record_operation(self, operation: OperationType) -> None:
+        # No job data, output paths or user-supplied labels enter this list.
+        if not self.history_enabled("operations") or not isinstance(operation, OperationType):
+            return
+        entries = [f"{time.strftime(_OPERATION_DATE_FORMAT)}|{operation.value}"]
+        entries.extend(f"{stamp}|{op.value}" for stamp, op in self.operation_history())
+        self._settings.setValue("history/operations", entries[:HISTORY_LIMIT])
+        self.request_sync()
+
     def workspace_session_json(self) -> str:
         if not self.remember_open_documents():
             if self._settings.contains(WORKSPACE_SESSION_KEY):
@@ -287,6 +503,12 @@ class AppSettings:
     def clear_local_data(self) -> None:
         """Remove locally persisted paths and caches without touching source documents."""
         self.set_remember_open_documents(False)
+        self._settings.remove(_RECOVERY_KEY)
+        self._settings.remove(_INPUT_KEY)
+        self._settings.remove(_PREVIOUS_KEY)
+        self._settings.remove("history")
+        self._settings.remove("privacy/recent")
+        self._settings.remove("privacy/operations")
         self._settings.remove("output/default_dir")
         self._settings.remove("input/last_dir")
         self._settings.remove("ui/window_geometry")

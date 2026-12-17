@@ -61,6 +61,17 @@ class PublishedOutput:
         self._file_descriptor = -1
 
 
+def preview_stamp(path: Path) -> tuple[int, ...]:
+    """Do not start a renderer on a symlink, pipe, missing or empty file."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return ()
+    if not stat.S_ISREG(info.st_mode) or info.st_size <= 0:
+        return ()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
 def portable_filename_stem(stem: str, *, max_bytes: int = 180) -> str:
     """Turn a source name into a stem that normalize_filename_component accepts.
 
@@ -133,6 +144,8 @@ def build_confined_destination(
     destination = directory / safe_name
     try:
         resolved_destination = destination.resolve(strict=False)
+    except RuntimeError:  # Symlink loop on Python 3.12.
+        raise DangerousOutputError() from None
     except OSError:
         raise OutputWriteError() from None
     if not resolved_destination.is_relative_to(directory):
@@ -167,7 +180,7 @@ def prepare_new_output_path(
     try:
         resolved_destination = confined.resolve(strict=False)
         resolved_inputs = {Path(path).resolve(strict=True) for path in input_paths}
-    except OSError:
+    except (OSError, RuntimeError):
         raise DangerousOutputError() from None
     if resolved_destination in resolved_inputs:
         raise DangerousOutputError()

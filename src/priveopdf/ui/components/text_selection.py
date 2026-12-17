@@ -20,6 +20,8 @@ Rect = tuple[float, float, float, float]  # x, y, width, height in page points
 
 # The snapped point sits this far inside a box, so QtPdf hits a character.
 _INSET = 0.6
+# A full line needs its outermost punctuation, even when the glyph box is rounded.
+_LINE_EDGE = 0.1
 _HOVER_MARGIN = 2.0
 
 
@@ -92,6 +94,21 @@ class TextLayout:
         if not self._lines:
             return None
         u, v = self._frame.point(x, y)
+        # Slanted rows can overlap in their *overall* bounding rectangles.
+        # Prefer an actual word under the pointer. In particular, avoid
+        # snapping both ends of a diagonal drag to a single horizontal axis.
+        hit = min(
+            (
+                (abs(v - top - h / 2), i)
+                for i, line in enumerate(self._lines)
+                if line.top <= v <= line.bottom and line.start <= u <= line.end
+                for left, top, w, h in line.boxes
+                if left <= u <= left + w and top <= v <= top + h
+            ),
+            default=None,
+        )
+        if hit is not None:
+            return Caret(hit[1], u, x, y)
         index = min(range(len(self._lines)), key=lambda i: _distance(self._lines[i], u, v))
         line = self._lines[index]
         if v < line.top:
@@ -106,6 +123,70 @@ class TextLayout:
         px, py = self._frame.page(inside, box[1] + box[3] / 2)
         return Caret(index, inside, px, py)
 
+    def line_at(self, x: float, y: float) -> Rect | None:
+        """Endpoints inside one horizontal line, never across a column gap."""
+        if self._frame.vertical or not self.is_text_at(x, y):
+            return None
+        caret = self.caret(x, y)
+        if caret is None:
+            return None
+        line = self._lines[caret.line]
+        boxes = line.boxes
+        selected = min(range(len(boxes)), key=lambda i: _gap(boxes[i], caret.position))
+        left = right = selected
+        gap = 1.5 * (line.bottom - line.top)
+        while left and _gap(boxes[left - 1], boxes[left][0]) < gap:
+            left -= 1
+        while right + 1 < len(boxes) and _gap(boxes[right], boxes[right + 1][0]) < gap:
+            right += 1
+        a, b = boxes[left], boxes[right]
+        start = self._frame.page(a[0] + min(_LINE_EDGE, a[2] / 4), a[1] + a[3] / 2)
+        end = self._frame.page(b[0] + b[2] - min(_LINE_EDGE, b[2] / 4), b[1] + b[3] / 2)
+        return (*start, *end)
+
+    def paragraph_at(self, x: float, y: float) -> Rect | None:
+        """Extend to aligned neighbour lines. Do not join columns or a different heading."""
+        caret = self.caret(x, y)
+        span = self.line_at(x, y)
+        if not caret or not span or self._frame != _Frame():
+            return span
+        ref = self._lines[caret.line]
+        h = ref.bottom - ref.top
+
+        def aligned(line: _Line) -> bool:
+            return (
+                abs(line.start - ref.start) <= max(2.0, h * 0.45)
+                and 0.65 * h <= line.bottom - line.top <= 1.45 * h
+                and all(b[0] - a[0] - a[2] < 1.5 * h for a, b in pairwise(line.boxes))
+            )
+
+        if not aligned(ref):
+            return span
+        first = last = caret.line
+        while first:
+            prior = self._lines[first - 1]
+            if (
+                not aligned(prior)
+                or not -0.2 * h <= self._lines[first].top - prior.bottom <= 1.35 * h
+            ):
+                break
+            first -= 1
+        while last + 1 < len(self._lines):
+            following = self._lines[last + 1]
+            if (
+                not aligned(following)
+                or not -0.2 * h <= following.top - self._lines[last].bottom <= 1.35 * h
+            ):
+                break
+            last += 1
+        a, b = self._lines[first].boxes[0], self._lines[last].boxes[-1]
+        return (
+            a[0] + min(_LINE_EDGE, a[2] / 4),
+            a[1] + a[3] / 2,
+            b[0] + b[2] - min(_LINE_EDGE, b[2] / 4),
+            b[1] + b[3] / 2,
+        )
+
     def highlight(self, start: Caret, end: Caret) -> list[Rect]:
         """Page rectangles covering the text between two carets, line by line."""
         first, last = sorted((start, end), key=Caret.key)
@@ -115,8 +196,18 @@ class TextLayout:
             low = first.position if index == first.line else line.start
             high = last.position if index == last.line else line.end
             if high > low:
-                reading = (low, line.top, high - low, line.bottom - line.top)
-                rects.append(self._frame.rect(reading, to_page=True))
+                if len(line.boxes) > 1 and line.bottom - line.top > 1.25 * max(
+                    box[3] for box in line.boxes
+                ):
+                    # A single envelope on a tilted scan can cover several
+                    # adjacent rows. Follow the individual words while dragging.
+                    for x, y, w, h in line.boxes:
+                        left, right = max(low, x), min(high, x + w)
+                        if right > left:
+                            rects.append(self._frame.rect((left, y, right - left, h), to_page=True))
+                else:
+                    reading = (low, line.top, high - low, line.bottom - line.top)
+                    rects.append(self._frame.rect(reading, to_page=True))
         return rects
 
 
@@ -158,7 +249,7 @@ def _reads_vertically(rects: list[Rect]) -> bool:
 def _group_lines(rects: list[Rect]) -> list[list[Rect]]:
     lines: list[list[Rect]] = []
     for rect in rects:
-        if lines and _same_line(lines[-1][-1], rect):
+        if lines and _same_line(lines[-1], rect):
             lines[-1].append(rect)
         else:
             lines.append([rect])
@@ -169,8 +260,20 @@ def _overlap(start_a: float, size_a: float, start_b: float, size_b: float) -> fl
     return min(start_a + size_a, start_b + size_b) - max(start_a, start_b)
 
 
-def _same_line(previous: Rect, rect: Rect) -> bool:
-    return _overlap(previous[1], previous[3], rect[1], rect[3]) > 0.5 * min(previous[3], rect[3])
+def _same_line(row: list[Rect], rect: Rect) -> bool:
+    previous = row[-1]
+    thickness = min(previous[3], rect[3])
+    across = _overlap(previous[1], previous[3], rect[1], rect[3])
+    if across < 0.35 * thickness:
+        return False
+    if len(row) >= 2:
+        # On a slant the next row can start level with the last word.
+        # A return towards the earlier boxes starts a new line.
+        step = rect[0] - previous[0]
+        if step * (previous[0] - row[0][0]) < 0 and abs(step) > thickness:
+            return False
+    along = _overlap(previous[0], previous[2], rect[0], rect[2])
+    return across > 0.5 * thickness or -0.6 * thickness <= along <= 0
 
 
 def _make_line(boxes: list[Rect]) -> _Line:

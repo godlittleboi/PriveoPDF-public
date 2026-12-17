@@ -7,8 +7,8 @@ from collections import OrderedDict
 from enum import IntEnum
 from math import trunc
 
-from PySide6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QKeySequence, QPainter
+from PySide6.QtCore import QObject, QPointF, QRectF, QSize, QSizeF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QKeySequence, QPainter, QTransform
 from PySide6.QtWidgets import QAbstractScrollArea, QApplication
 
 from priveopdf.ui.components.cards import _current_tokens
@@ -40,9 +40,14 @@ class _Navigator(QObject):
         return self._page
 
     def jump(self, page, location=None, zoom=0):
-        if self.view._document is None or not 0 <= page < self.view._document.pageCount():
+        if self.view._document is None or not 0 <= page < len(self.view._sizes):
             return
         self.view.verticalScrollBar().setValue(round(self.view._offsets[page]))
+        if self.view._spread:
+            area = self.view._rect(page)
+            bar = self.view.horizontalScrollBar()
+            if area.left() < 0 or area.right() > self.view.viewport().width():
+                bar.setValue(round(bar.value() + area.left() - SPACING["md"]))
         self._set(page)
         self.view.viewport().update()
 
@@ -69,6 +74,8 @@ class IsolatedPdfView(QAbstractScrollArea):
     # Current match (0-based, -1 when none), match count, and state: "idle",
     # "running", "done" or "failed".
     search_changed = Signal(int, int, str)
+    link_requested = Signal(object)
+    text_selected = Signal(int, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -80,7 +87,10 @@ class IsolatedPdfView(QAbstractScrollArea):
         self._fit_zoom_ceiling = 4.0
         self._page_mode = self.PageMode.MultiPage
         self._offsets = [0.0]
+        self._extra_pages = 0
         self._sizes = []
+        self._spread = False
+        self._turns = 0
         self._cache = OrderedDict()
         self._cache_bytes = 0
         self._requests = {}
@@ -88,6 +98,8 @@ class IsolatedPdfView(QAbstractScrollArea):
         # Text boxes per page, fetched once from the render worker for selection.
         self._layouts: OrderedDict[int, TextLayout] = OrderedDict()
         self._layout_requests: dict[int, int] = {}
+        self._links: dict[int, list] = {}
+        self._pressed_link = None
         self._selection_page: int | None = None
         self._anchor = QPointF()
         self._focus = QPointF()
@@ -100,6 +112,7 @@ class IsolatedPdfView(QAbstractScrollArea):
         self._prefetch_text = False
         self._matches: list[tuple[int, list[tuple[float, float, float, float]]]] = []
         self._match_index = -1
+        self._excerpts: list[tuple[int, str]] = []
         self._renderer = RemotePageRenderer(self)
         self._renderer.pageRendered.connect(self._rendered)
         self._timer = QTimer(self)
@@ -118,6 +131,7 @@ class IsolatedPdfView(QAbstractScrollArea):
         # Annotation appearances (comments, stamps, filled fields) are part of
         # the page as any PDF reader shows it (#398).
         self._render_annotations = True
+        self._replacements: dict[int, tuple[int, ...]] = {}
         self.verticalScrollBar().valueChanged.connect(self._scrolled)
         self.horizontalScrollBar().valueChanged.connect(lambda _: self.viewport().update())
         self.verticalScrollBar().setSingleStep(48)
@@ -196,20 +210,35 @@ class IsolatedPdfView(QAbstractScrollArea):
             return None
         return min(
             visible,
-            key=lambda p: abs(self._rect(p).center().y() - position.y()),
+            key=lambda p: (self._rect(p).center() - position).manhattanLength(),
         )
 
     def page_rect(self, page):
         """Rectangle of a page in viewport pixels."""
         return self._rect(page)
 
+    def set_reading_layout(self, *, spread=False, turns=0):
+        """Display only. Tool previews never opt in to reader transforms."""
+        if self._active_tool is not None or self._overlays:
+            return
+        anchor = self._navigator.currentPage()
+        self._spread, self._turns = bool(spread), turns % 4
+        self._layout()
+        self._navigator.jump(anchor)
+
+    def _page_transform(self, page):
+        rect = self._rect(page)
+        x = rect.right() if self._turns in (1, 2) else rect.left()
+        y = rect.bottom() if self._turns in (2, 3) else rect.top()
+        return QTransform().translate(x, y).rotate(90 * self._turns).scale(self._zoom, self._zoom)
+
     def to_page(self, page, position):
         """Viewport point to page units (origin: top-left corner of the page)."""
-        return (position - self._rect(page).topLeft()) / self._zoom
+        return self._page_transform(page).inverted()[0].map(position)
 
     def to_view(self, page, point):
         """Page units to viewport pixels."""
-        return self._rect(page).topLeft() + point * self._zoom
+        return self._page_transform(page).map(point)
 
     # Overlays and active tool (6A).
 
@@ -254,13 +283,39 @@ class IsolatedPdfView(QAbstractScrollArea):
     def render_annotations(self):
         return self._render_annotations
 
+    def set_replaced_annotations(self, indices: dict[int, tuple[int, ...]]) -> None:
+        if indices == self._replacements:
+            return
+        self._replacements = indices
+        self._invalidate_rendering()
+
+    def show_verified_pages(self, proof=None) -> None:
+        """Render the checked copy without changing the original selection coordinates."""
+        if self._renderer.setDocument(proof if proof is not None else self._document):
+            self._invalidate_rendering()
+
+    def _invalidate_rendering(self) -> None:
+        self._renderer.cancel_pending()
+        self._requests.clear()
+        self._cache.clear()
+        self._cache_bytes = 0
+        self._failed.clear()
+        self.viewport().update()
+        self._timer.start()
+
     def _reset(self, count):
+        self._extra_pages = 0
+        self._turns = 0
+        self._spread = False
+        self._replacements = {}
         self._fit_zoom_ceiling = 4.0
         self._cache.clear()
         self._cache_bytes = 0
         self._requests.clear()
         self._failed.clear()
         self._layouts.clear()
+        self._links.clear()
+        self._pressed_link = None
         self._layout_requests.clear()
         self._clear_selection()
         # An open search follows the newly loaded document.
@@ -274,6 +329,29 @@ class IsolatedPdfView(QAbstractScrollArea):
         else:
             self._query = query
 
+    def set_continuation_pages(self, extra: int) -> None:
+        """Append blank paper to this preview. The reader still owns only source pages."""
+        actual = self._document.pageCount() if self._document else 0
+        extra = max(0, min(10000 - actual, extra)) if actual else 0
+        if self._extra_pages != extra:
+            self._extra_pages = extra
+            if actual and self._navigator.currentPage() >= actual + extra:
+                self._navigator._set(actual + extra - 1)
+            self._layout()
+
+    def sheet_count(self) -> int:
+        return (self._document.pageCount() if self._document else 0) + self._extra_pages
+
+    def sheet_size(self, page: int) -> QSizeF:
+        """Continuation sheets use the last source page's displayed dimensions."""
+        if not self._document:
+            return QSizeF()
+        return self._document.pagePointSize(min(page, self._document.pageCount() - 1))
+
+    def _oriented(self, page):
+        size = self.sheet_size(page)
+        return size.transposed() if self._turns % 2 else size
+
     def _layout(self):
         anchor_page = self._navigator.currentPage()
         anchor_fraction = 0.0
@@ -286,36 +364,60 @@ class IsolatedPdfView(QAbstractScrollArea):
                     / (self._sizes[anchor_page].height() + SPACING["md"]),
                 ),
             )
-        count = self._document.pageCount() if self._document else 0
+        count = self._document.pageCount() + self._extra_pages if self._document else 0
         self._sizes = []
         self._offsets = [0.0]
         if count:
-            first = self._document.pagePointSize(min(self._navigator.currentPage(), count - 1))
+            index = min(self._navigator.currentPage(), count - 1)
+            if self._spread:
+                index -= index % 2
+            first = self._oriented(index)
+            gap = SPACING["md"] if self._spread and index + 1 < count else 0
+            if gap:
+                second = self._oriented(index + 1)
+                first = QSizeF(first.width() + second.width(), max(first.height(), second.height()))
             old_zoom = self._zoom
             if self._zoom_mode == self.ZoomMode.FitToWidth:
-                self._zoom = max(0.01, (self.viewport().width() - SPACING["xl"]) / first.width())
+                # Reserve room for the scrollbar even before it appears. A page
+                # just taller than the viewport otherwise shrinks, hides the bar
+                # and grows again, continually postponing the first render.
+                available = min(
+                    self.viewport().width(),
+                    self.maximumViewportSize().width()
+                    - self.verticalScrollBar().sizeHint().width(),
+                )
+                self._zoom = max(0.01, (available - SPACING["xl"] - gap) / first.width())
             elif self._zoom_mode == self.ZoomMode.FitInView:
                 self._zoom = max(
                     0.01,
                     min(
-                        (self.viewport().width() - SPACING["xl"]) / first.width(),
+                        (self.viewport().width() - SPACING["xl"] - gap) / first.width(),
                         (self.viewport().height() - SPACING["xl"]) / first.height(),
                     ),
                 )
             if self._zoom_mode != self.ZoomMode.Custom:
                 self._fit_zoom_ceiling = max(4.0, self._zoom)
             for page in range(count):
-                points = self._document.pagePointSize(page)
+                points = self._oriented(page)
                 # Qt scrollbars are signed 32-bit. Bound extreme PDF geometry.
                 size = QSize(
                     max(1, min(100_000, round(points.width() * self._zoom))),
                     max(1, min(100_000, round(points.height() * self._zoom))),
                 )
                 self._sizes.append(size)
-                self._offsets.append(self._offsets[-1] + size.height() + SPACING["md"])
+                if self._spread and page % 2 == 0 and page + 1 < count:
+                    self._offsets.append(self._offsets[-1])
+                else:
+                    height = size.height()
+                    if self._spread and page % 2:
+                        height = max(height, self._sizes[page - 1].height())
+                    self._offsets.append(self._offsets[-1] + height + SPACING["md"])
             if old_zoom != self._zoom:
                 self.zoomFactorChanged.emit(self._zoom)
-        width = max((s.width() for s in self._sizes), default=0) + SPACING["xl"]
+        width = (
+            max((self._row_width(p) for p in range(0, count, 2 if self._spread else 1)), default=0)
+            + SPACING["xl"]
+        )
         bar = self.verticalScrollBar()
         was_blocked = bar.blockSignals(True)
         try:
@@ -335,7 +437,13 @@ class IsolatedPdfView(QAbstractScrollArea):
             bar.blockSignals(was_blocked)
         self.horizontalScrollBar().setRange(0, max(0, width - self.viewport().width()))
         self.horizontalScrollBar().setPageStep(self.viewport().width())
-        self._scrolled(bar.value())
+        # A manual jump can target a short last page while part of the
+        # previous page is still visible. Resizing is not a user scroll.
+        if not (
+            0 <= anchor_page < len(self._sizes)
+            and self._rect(anchor_page).intersects(QRectF(self.viewport().rect()))
+        ):
+            self._scrolled(bar.value())
         self.viewport().update()
         self._timer.start()
 
@@ -349,12 +457,24 @@ class IsolatedPdfView(QAbstractScrollArea):
         y = self.verticalScrollBar().value()
         first = max(0, bisect_right(self._offsets, y) - 1)
         last = min(len(self._sizes), bisect_right(self._offsets, y + self.viewport().height()) + 1)
+        if self._spread:
+            first -= first % 2
+            last = min(len(self._sizes), last + last % 2)
         return range(first, last)
+
+    def _row_width(self, left):
+        width = self._sizes[left].width()
+        if self._spread and left + 1 < len(self._sizes):
+            width += self._sizes[left + 1].width() + SPACING["md"]
+        return width
 
     def _rect(self, page):
         size = self._sizes[page]
+        right = self._spread and page % 2
+        first = page - 1 if right else page
         x = (
-            max(SPACING["md"], (self.viewport().width() - size.width()) / 2)
+            max(SPACING["md"], (self.viewport().width() - self._row_width(first)) / 2)
+            + (self._sizes[first].width() + SPACING["md"] if right else 0)
             - self.horizontalScrollBar().value()
         )
         return QRectF(
@@ -365,7 +485,9 @@ class IsolatedPdfView(QAbstractScrollArea):
         )
 
     def _key(self, page):
-        size = bounded_render_size(self._sizes[page])
+        size = bounded_render_size(
+            self._sizes[page].transposed() if self._turns % 2 else self._sizes[page]
+        )
         return page, size.width(), size.height()
 
     def paintEvent(self, event):
@@ -387,7 +509,18 @@ class IsolatedPdfView(QAbstractScrollArea):
             elif image is not None:
                 self._cache.move_to_end(key)
             if image is not None:
-                painter.drawImage(rect, image)
+                if self._turns:
+                    painter.save()
+                    painter.translate(rect.center())
+                    painter.rotate(90 * self._turns)
+                    box = QRectF(rect)
+                    if self._turns % 2:
+                        box.setSize(rect.size().transposed())
+                    box.moveCenter(QPointF())
+                    painter.drawImage(box, image)
+                    painter.restore()
+                else:
+                    painter.drawImage(rect, image)
             elif key in self._failed:
                 painter.setPen(self.palette().text().color())
                 painter.drawText(
@@ -427,16 +560,9 @@ class IsolatedPdfView(QAbstractScrollArea):
         # Text placed outside the page box is never highlighted over a neighbour.
         painter.save()
         painter.setClipRect(rect)
-        for x, y, width, height in boxes:
-            painter.fillRect(
-                QRectF(
-                    rect.x() + x * self._zoom,
-                    rect.y() + y * self._zoom,
-                    width * self._zoom,
-                    height * self._zoom,
-                ),
-                color,
-            )
+        transform = self._page_transform(page)
+        for box in boxes:
+            painter.fillRect(transform.mapRect(QRectF(*box)), color)
         painter.restore()
 
     def search(self, query):
@@ -455,10 +581,18 @@ class IsolatedPdfView(QAbstractScrollArea):
             self._document.cancel_request(self._search_id)
         self._search_id = None
         self._query = ""
+        self._excerpts = []
         self._matches = []
         self._match_index = -1
         self.search_changed.emit(-1, 0, "idle")
         self.viewport().update()
+
+    def excerpts(self):
+        return tuple(self._excerpts)
+
+    def select_match(self, index):
+        if 0 <= index < len(self._matches):
+            self.show_match(index - self._match_index)
 
     def show_match(self, step):
         """Go to the next (1) or previous (-1) match, wrapping around."""
@@ -467,14 +601,13 @@ class IsolatedPdfView(QAbstractScrollArea):
         self._match_index = (self._match_index + step) % len(self._matches)
         page, boxes = self._matches[self._match_index]
         if page < len(self._sizes):
-            top = min(box[1] for box in boxes) * self._zoom
-            left = min(box[0] for box in boxes) * self._zoom
-            self.verticalScrollBar().setValue(
-                round(self._offsets[page] + top - self.viewport().height() / 3)
-            )
+            transform = self._page_transform(page)
+            anchor = transform.mapRect(QRectF(*boxes[0]))
+            vertical = self.verticalScrollBar()
+            vertical.setValue(round(vertical.value() + anchor.top() - self.viewport().height() / 3))
             bar = self.horizontalScrollBar()
-            if not bar.value() <= left <= bar.value() + self.viewport().width() * 0.8:
-                bar.setValue(round(left - self.viewport().width() / 4))
+            if anchor.left() < 0 or anchor.right() > self.viewport().width():
+                bar.setValue(round(bar.value() + anchor.left() - self.viewport().width() / 4))
             # The page indicator names the page of the match, not the page above it.
             self._navigator._set(page)
         self.search_changed.emit(self._match_index, len(self._matches), "done")
@@ -482,7 +615,9 @@ class IsolatedPdfView(QAbstractScrollArea):
 
     def _scrolled(self, value):
         visible = self._visible()
-        if visible:
+        if visible and not (
+            self._spread and self._navigator.currentPage() // 2 == visible.start // 2
+        ):
             self._navigator._set(visible.start)
         self.viewport().update()
         if not self._timer.isActive():
@@ -493,6 +628,8 @@ class IsolatedPdfView(QAbstractScrollArea):
             return
         pending = set(self._requests.values())
         for page in self._visible():
+            if page >= self._document.pageCount():
+                continue
             key = self._key(page)
             if key in self._cache or key in pending or key in self._failed:
                 continue
@@ -500,6 +637,7 @@ class IsolatedPdfView(QAbstractScrollArea):
                 break
             options = RemoteRenderOptions()
             options.setAnnotations(self._render_annotations)
+            options.exclude = self._replacements.get(page, ())
             request = self._renderer.requestPage(page, QSize(*key[1:]), options)
             self._requests[request] = key
         # Text becomes selectable without waiting for the pointer: once the pixels
@@ -539,11 +677,13 @@ class IsolatedPdfView(QAbstractScrollArea):
         return page, self.to_page(page, position)
 
     def _layout_for(self, page):
+        if self._document is None or page >= self._document.pageCount():
+            return None
         layout = self._layouts.get(page)
         if layout is not None:
             self._layouts.move_to_end(page)
         elif page not in self._layout_requests.values() and self._document is not None:
-            request = self._document.request("text_lines", page=page)
+            request = self._document.request("text_lines", page=page, links=self._prefetch_text)
             self._layout_requests[request] = page
         return layout
 
@@ -581,6 +721,13 @@ class IsolatedPdfView(QAbstractScrollArea):
             "selection", page=self._selection_page, points=[start.x, start.y, end.x, end.y]
         )
 
+    def _link_at(self, page, point):
+        if self._prefetch_text and self._active_tool is None:
+            for box, target in self._links.get(page, ()):
+                if QRectF(*box).contains(point):
+                    return target
+        return None
+
     def _update_cursor(self, position):
         page, point = self._page_point(position)
         if self._active_tool is not None:
@@ -591,7 +738,9 @@ class IsolatedPdfView(QAbstractScrollArea):
                 self.viewport().setCursor(shape)
             return
         layout = self._layout_for(page) if page is not None else None
-        if layout is not None and layout.is_text_at(point.x(), point.y()):
+        if self._link_at(page, point) is not None:
+            self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+        elif layout is not None and layout.is_text_at(point.x(), point.y()):
             self.viewport().setCursor(Qt.CursorShape.IBeamCursor)
         else:
             self.viewport().unsetCursor()
@@ -609,7 +758,7 @@ class IsolatedPdfView(QAbstractScrollArea):
             page = self._tool_page
             point = self.to_page(page, event.position())
             if self._document is not None and page < len(self._sizes):
-                size = self._document.pagePointSize(page)
+                size = self.sheet_size(page)
                 point = QPointF(
                     min(max(point.x(), 0.0), size.width()),
                     min(max(point.y(), 0.0), size.height()),
@@ -629,7 +778,10 @@ class IsolatedPdfView(QAbstractScrollArea):
             self.setFocus()
             self._clear_selection()
             page, point = self._page_point(event.position())
+            self._pressed_link = self._link_at(page, point)
             if page is not None:
+                if self._spread:
+                    self._navigator._set(page)
                 self._selection_page = page
                 self._anchor = self._focus = point
                 self._layout_for(page)
@@ -668,6 +820,17 @@ class IsolatedPdfView(QAbstractScrollArea):
                 return
         if self._selection_page is not None and event.button() == Qt.MouseButton.LeftButton:
             self._focus = self._page_point(event.position(), self._selection_page)[1]
+            target, self._pressed_link = self._pressed_link, None
+            if (
+                target is not None
+                and target == self._link_at(self._selection_page, self._focus)
+                and (self._focus - self._anchor).manhattanLength() * self._zoom
+                < QApplication.startDragDistance()
+            ):
+                self._clear_selection()
+                self.link_requested.emit(target)
+                event.accept()
+                return
             self._update_highlight()
             self._request_selection()
         super().mouseReleaseEvent(event)
@@ -687,6 +850,11 @@ class IsolatedPdfView(QAbstractScrollArea):
                 for page, boxes in matches
                 if page < len(self._sizes)
             ]
+            self._excerpts = [
+                (match[0], before + "[" + self._query + "]" + after)
+                for match, (before, after) in zip(matches, result.get("contexts", []), strict=False)
+                if match[0] < len(self._sizes)
+            ]
             self._match_index = -1
             if self._matches:
                 self.show_match(1)
@@ -698,9 +866,11 @@ class IsolatedPdfView(QAbstractScrollArea):
             if page is None:
                 return
             rects = result.get("rects", []) if isinstance(result, dict) else []
+            self._links[page] = result.get("links", []) if isinstance(result, dict) else []
             self._layouts[page] = TextLayout([tuple(rect) for rect in rects])
             while len(self._layouts) > _MAX_TEXT_LAYOUTS:
-                self._layouts.popitem(last=False)
+                evicted, _ = self._layouts.popitem(last=False)
+                self._links.pop(evicted, None)
             if not self._timer.isActive():
                 self._timer.start()
             if self.viewport().underMouse():
@@ -711,6 +881,8 @@ class IsolatedPdfView(QAbstractScrollArea):
                     self._request_selection()
         elif action == "selection" and request == self._selection_id:
             self._selection_text = result.get("text", "").replace("\r\n", "\n")
+            if self._selection_page is not None and self._selection_text.strip():
+                self.text_selected.emit(self._selection_page, self._selection_text)
             bounds = result.get("bounds", [])
             # Exact character boxes replace the line-level highlight.
             self._selection_rects = [tuple(rect) for rect in bounds] if bounds else []

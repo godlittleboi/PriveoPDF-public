@@ -1,0 +1,420 @@
+"""Recover approximate text positions from the same PDFium selection used for TXT."""
+
+from __future__ import annotations
+
+import itertools
+import math
+import re
+import unicodedata
+from bisect import bisect_right
+from dataclasses import dataclass
+from statistics import median
+
+from PIL import Image, ImageDraw
+from PySide6.QtPdf import QPdfDocument
+
+from priveopdf.engine.pdf_photocopy import PhotocopyError, render_pixels
+
+
+@dataclass(frozen=True, slots=True)
+class TextBox:
+    text: str
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+type TextRows = list[list[TextBox]]
+
+
+def _words(renderer: QPdfDocument, page: int, text: str) -> list[TextBox]:
+    # Each Qt call performs a native selection. Bound work separately from TXT.
+    if len(text) > 100_000 or any(
+        unicodedata.bidirectional(c) in {"R", "AL", "RLE", "RLO", "RLI"} for c in text
+    ):
+        return []
+    words: list[TextBox] = []
+    for match in re.finditer(r"\S+", text):
+        if len(words) >= 5000:
+            return []
+        selected = renderer.getSelectionAtIndex(page, match.start(), len(match[0]))
+        rect = selected.boundingRectangle()
+        bounds = rect.x(), rect.y(), rect.width(), rect.height()
+        if (
+            selected.text() != match[0]
+            or not rect.isValid()
+            or not all(math.isfinite(v) and abs(v) <= 14400 for v in bounds)
+        ):
+            return []
+        words.append(TextBox(match[0], *bounds))
+    return words
+
+
+def layout_text(renderer: QPdfDocument, page: int, text: str) -> TextRows:
+    """Group aligned words into rows and fields. An empty layout requests plain text."""
+    return [_fields(row) for row in _group(_words(renderer, page, text))]
+
+
+def _group(words: list[TextBox]) -> TextRows:
+    rows: TextRows = []
+    for word in sorted(words, key=lambda w: w.y + w.height / 2):
+        if not rows:
+            rows.append([word])
+            continue
+        anchor = rows[-1][0]
+        offset = (word.y + word.height / 2) - (anchor.y + anchor.height / 2)
+        if offset > 0.55 * max(word.height, anchor.height):
+            rows.append([word])
+        else:
+            rows[-1].append(word)
+    return rows
+
+
+def _fields(row: list[TextBox]) -> list[TextBox]:
+    fields: list[TextBox] = []
+    for word in sorted(row, key=lambda w: w.x):
+        if fields:
+            previous = fields[-1]
+            gap = word.x - (previous.x + previous.width)
+            if gap <= max(8, 1.4 * max(previous.height, word.height)):
+                left, top = previous.x, min(previous.y, word.y)
+                right = max(previous.x + previous.width, word.x + word.width)
+                bottom = max(previous.y + previous.height, word.y + word.height)
+                fields[-1] = TextBox(
+                    previous.text + " " + word.text, left, top, right - left, bottom - top
+                )
+                continue
+        fields.append(word)
+    return fields
+
+
+def _column(columns: list[TextBox], box: TextBox) -> int:
+    """Labels can be left aligned and values right aligned or centred."""
+    best = -1
+    error = max(10.0, box.height)
+    for i, reference in enumerate(columns):
+        delta = box.x - reference.x
+        span = box.width - reference.width
+        distance = min(abs(delta), abs(delta + span), abs(delta + span / 2))
+        if distance <= error:
+            best, error = i, distance
+    return best
+
+
+def _columns(group: TextRows) -> list[TextBox]:
+    # A table need not contain a single complete row. Extend the fullest
+    # observed row only for other anchors repeated on distinct rows.
+    columns = list(max(group, key=len))
+    pending: list[TextBox] = []
+    for row in group:
+        additions = []
+        for box in row:
+            if _column(columns, box) >= 0:
+                continue
+            if _column(pending, box) >= 0:
+                if len(columns) == 64:
+                    return []
+                columns.append(box)
+            elif len(pending) + len(additions) < 64:
+                additions.append(box)
+        pending.extend(additions)
+    return sorted(columns, key=lambda b: b.x)
+
+
+def table_rows(rows: TextRows, grids: list[RuledTable] | None = None) -> list[list[str]]:
+    """Infer blanks only in aligned text outside the already identified grids."""
+    result = [[box.text for box in row] for row in rows]
+    ends = {t.start: t.stop for t in grids or []}
+    start = 0
+    while start < len(rows):
+        if start in ends:
+            start = ends[start]
+            continue
+        if not 2 <= len(rows[start]) <= 64:
+            start += 1
+            continue
+        end = start + 1
+        while end < len(rows) and end not in ends and 1 <= len(rows[end]) <= 64:
+            prev, current = rows[end - 1][0], rows[end][0]
+            if current.y - prev.y > max(34, 3.6 * max(current.height, prev.height)):
+                break
+            # Do not pull unrelated paragraphs into the preceding table.
+            if len(rows[end]) == len(rows[end - 1]) == 1:
+                break
+            end += 1
+        group = rows[start:end]
+        columns = _columns(group)
+        for i in range(start, end):
+            if len(rows[i]) >= len(columns):
+                continue
+            occupied = -1
+            cells = [""] * len(columns)
+            for box in rows[i]:
+                column = _column(columns, box)
+                if column <= occupied:
+                    break
+                occupied = column
+                cells[column] = box.text
+            else:
+                # A single trailing line at the left may be prose, not a row.
+                if len(rows[i]) > 1 or occupied > 0 or i < end - 1:
+                    result[i] = cells
+        start = end
+    return result
+
+
+type _Coord = tuple[int, int]
+type _Rules = dict[int, list[_Coord]]
+
+
+@dataclass(slots=True)
+class RuledTable:
+    start: int  # First and past-last visual rows replaced by the grid
+    stop: int
+    x: list[int]  # PDF points, measured from the displayed top-left corner
+    y: list[int]
+    font_size: float
+    cells: list[list[str]]
+    origins: list[list[_Coord]]
+    spans: dict[_Coord, _Coord]  # (row, column) -> (height, width), including 1x1
+
+
+def _rules(image: Image.Image) -> _Rules:
+    """Thin lines of at least 10 points, joining the two sides of a raster stroke."""
+    data = image.tobytes()
+    width = image.width
+    rules: _Rules = {}
+    count = 0
+    start = -2
+    last = -2
+    streaks = re.compile(rb"\x00{20,}")
+    for y in range(image.height):
+        scan = data[y * width : (y + 1) * width]
+        if b"\0" * 20 not in scan:
+            continue
+        runs = [(m.start(), m.end()) for m in streaks.finditer(scan)]
+        count += len(runs)
+        if count > 4096:
+            return {}
+        if y != last + 1:
+            start = y
+            rules[start] = runs
+        elif y - start >= 6:
+            rules.pop(start, None)  # A solid background is not a boundary.
+        elif sum(b - a for a, b in runs) > sum(b - a for a, b in rules[start]):
+            rules[start] = runs
+        last = y
+    return rules
+
+
+def _cuts(rules: _Rules, lo: int, hi: int, start: int, end: int) -> list[int]:
+    cuts = [
+        n
+        for n, runs in rules.items()
+        if lo - 4 <= n <= hi + 4 and any(a < end - 4 and b > start + 4 for a, b in runs)
+    ]
+    if len(cuts) < 3 or abs(cuts[0] - lo) > 4 or abs(cuts[-1] - hi) > 4:
+        return []
+    # Separations smaller than the stroke tolerance are ambiguous.
+    return cuts if all(b - a > 8 for a, b in itertools.pairwise(cuts)) else []
+
+
+def _walls(rules: _Rules, lines: list[int], cuts: list[int]) -> list[list[bool]]:
+    """Refuse a broken or unrelated stroke ending partway through a cell."""
+    walls = []
+    for line in lines:
+        row = []
+        for lo, hi in itertools.pairwise(cuts):
+            present = False
+            for a, b in rules[line]:
+                if a >= hi - 4 or b <= lo + 4:
+                    continue
+                if a > lo + 4 or b < hi - 4:
+                    return []
+                present = True
+            row.append(present)
+        walls.append(row)
+    return walls if all(walls[0]) and all(walls[-1]) else []
+
+
+def _regions(
+    horizontal: list[list[bool]], vertical: list[list[bool]]
+) -> tuple[list[list[_Coord]], dict[_Coord, _Coord]]:
+    """Open edges join neighbours only when the entire region is rectangular."""
+    origins: list[list[_Coord]] = []
+    spans: dict[_Coord, _Coord] = {}
+    for i, row in enumerate(horizontal[:-1]):
+        current: list[_Coord] = []
+        for j, top in enumerate(row):
+            left = vertical[j][i]
+            if top and left:
+                origin = i, j
+            else:
+                origin = current[-1] if top else origins[i - 1][j]
+                if (not left and current[-1] != origin) or (left and origin[1] != j):
+                    return [], {}
+            r, c = origin
+            if top and r != i:
+                return [], {}
+            spans[origin] = (i - r + 1, max(spans.get(origin, (0, 0))[1], j - c + 1))
+            current.append(origin)
+        origins.append(current)
+    if sum(h * w for h, w in spans.values()) != len(origins) * len(origins[0]):
+        return [], {}
+    return origins, spans
+
+
+def _table(
+    words: list[TextBox], horizontal: _Rules, vertical: _Rules, x: list[int], y: list[int]
+) -> RuledTable | None:
+    if not 3 <= len(x) <= 65 or not 3 <= len(y) <= 257 or (len(x) - 1) * (len(y) - 1) > 5000:
+        return None
+    h = _walls(horizontal, y, x)
+    v = _walls(vertical, x, y)
+    if not h or not v:
+        return None
+    origins, spans = _regions(h, v)
+    if not spans:
+        return None
+    contents: dict[_Coord, list[TextBox]] = {}
+    for word in words:
+        i = bisect_right(y, 2 * word.y + word.height) - 1
+        j = bisect_right(x, 2 * word.x + word.width) - 1
+        if not 0 <= i < len(y) - 1 or not 0 <= j < len(x) - 1:
+            return None
+        r, c = origin = origins[i][j]
+        height, width = spans[origin]
+        if (
+            2 * word.x < x[c] - 4
+            or 2 * (word.x + word.width) > x[c + width] + 4
+            or 2 * word.y < y[r] - 4
+            or 2 * (word.y + word.height) > y[r + height] + 4
+        ):
+            return None
+        contents.setdefault(origin, []).append(word)
+    if len(contents) < 3:
+        return None
+    cells = [[""] * (len(x) - 1) for _ in origins]
+    for (i, j), words in contents.items():
+        cells[i][j] = "\n".join(
+            " ".join(w.text for w in sorted(line, key=lambda w: w.x)) for line in _group(words)
+        )
+    return RuledTable(
+        0,
+        0,
+        [round(n / 2) for n in x],
+        [round(n / 2) for n in y],
+        median(word.height for words in contents.values() for word in words) * 1.22,
+        cells,
+        origins,
+        spans,
+    )
+
+
+def office_layout(
+    renderer: QPdfDocument, page: int, text: str
+) -> tuple[TextRows, list[RuledTable]]:
+    """Detect closed grids on a bounded PDFium preview, including clipped and nested drawings."""
+    words = _words(renderer, page, text)
+    rows = _group(words)
+    fields = [_fields(row) for row in rows]
+    size = renderer.pagePointSize(page)
+    # 144 dpi. On a large page, ambiguous layout or failed preview use the
+    # existing whitespace-based reconstruction without dropping any text.
+    if (
+        len(rows) < 2
+        or all(len(row) == 1 and abs(row[0].x - fields[0][0].x) < 5 for row in fields)
+        or len(words) < 3
+        or max(size.width(), size.height()) > 1800
+        or size.width() * size.height() > 900_000
+    ):
+        return fields, []
+    try:
+        pixels = render_pixels(renderer, page, (size.width(), size.height()), 144)
+    except PhotocopyError:
+        return fields, []
+    with Image.frombytes("RGB", (pixels.width, pixels.height), pixels.pixels) as image:
+        mask = image.convert("L").point([0] * 211 + [255] * 45)
+        draw = ImageDraw.Draw(mask)
+        for word in words:
+            # Only tall glyphs can leave 10-point vertical strokes. Expanding
+            # smaller words would erase adjacent borders in scaled spreadsheets.
+            padding = 1 if word.height >= 10 else 0
+            draw.rectangle(
+                (
+                    2 * word.x - padding,
+                    2 * word.y,
+                    2 * (word.x + word.width) + padding,
+                    2 * (word.y + word.height),
+                ),
+                fill=255,
+            )
+        horizontal = _rules(mask)
+        if not 3 <= len(horizontal) <= 300:
+            return fields, []
+        vertical = _rules(mask.transpose(Image.Transpose.TRANSPOSE))
+    if not 3 <= len(vertical) <= 128:
+        return fields, []
+    grids: list[tuple[RuledTable, list[TextBox]]] = []
+    for top, segments in horizontal.items():
+        for left, right in segments:
+            bottom = next(
+                (
+                    b
+                    for n, runs in vertical.items()
+                    if abs(n - left) <= 4
+                    for a, b in runs
+                    if abs(a - top) <= 4
+                ),
+                None,
+            )
+            if bottom is None:
+                continue
+            # Stacked grids may share their outline but have different columns.
+            x = _cuts(vertical, left, right, top, bottom)
+            y = _cuts(horizontal, top, bottom, left, right)
+            if not x or not y:
+                continue
+            # A baseline can cross two unrelated grids and a margin note.
+            # Assign whole words by bounds, rejecting partial intersections
+            # in _table and never consuming a word for two overlapping grids.
+            if any(
+                x[0] < t.x[-1] * 2
+                and x[-1] > t.x[0] * 2
+                and y[0] < t.y[-1] * 2
+                and y[-1] > t.y[0] * 2
+                for t, _ in grids
+            ):
+                continue
+            inside = [
+                w
+                for w in words
+                if 2 * w.x < x[-1]
+                and 2 * (w.x + w.width) > x[0]
+                and 2 * w.y < y[-1]
+                and 2 * (w.y + w.height) > y[0]
+            ]
+            table = _table(inside, horizontal, vertical, x, y)
+            if table:
+                grids.append((table, inside))
+    if not grids:
+        return fields, []
+
+    # Keep paragraphs outside the grids. Each exporter receives disjoint
+    # runs of rows even when the original PDF had coincident baselines.
+    used = {id(w) for _, inside in grids for w in inside}
+    prose = iter(_group([w for w in words if id(w) not in used]))
+    row = next(prose, None)
+    result: TextRows = []
+    for table, inside in grids:
+        while row and row[0].y + row[0].height / 2 < table.y[0]:
+            result.append(_fields(row))
+            row = next(prose, None)
+        table.start = len(result)
+        result.extend(_fields(line) for line in _group(inside))
+        table.stop = len(result)
+    if row:
+        result.append(_fields(row))
+    result.extend(_fields(line) for line in prose)
+    return result, [table for table, _ in grids]

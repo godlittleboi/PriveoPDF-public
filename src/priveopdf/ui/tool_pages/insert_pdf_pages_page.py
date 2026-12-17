@@ -5,7 +5,6 @@ from pathlib import Path
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QLabel,
     QScrollArea,
     QSpinBox,
@@ -30,7 +29,7 @@ from priveopdf.ui.components import (
     output_suffix,
     proposed_output_directory,
 )
-from priveopdf.ui.components.tool_flow import page_count_text
+from priveopdf.ui.components.tool_flow import ToolNavigation, page_count_text
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.workspace_state import WorkspaceDocument
@@ -120,7 +119,9 @@ class InsertPdfPagesPage(QWidget):
         self._summary_label.setObjectName("HelpText")
         self._summary_label.setWordWrap(True)
 
-        self._output = OutputTargetField("file", locale)
+        self._output = OutputTargetField(
+            "file", locale, neutral_names=self._settings.neutral_output_names()
+        )
         self._output.changed.connect(self._output_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key("button.insert_pages")
@@ -128,10 +129,6 @@ class InsertPdfPagesPage(QWidget):
         self._action_bar.cancel_requested.connect(self._job_runner.cancel)
         self._action_bar.open_pdf_requested.connect(self.output_pdf_requested.emit)
         self._action_button = self._action_bar.action_button()
-
-        toolbar = QHBoxLayout()
-        toolbar.addWidget(self._back_button)
-        toolbar.addStretch(1)
 
         plan_panel = SurfacePanel(role="primary")
         plan_layout = QVBoxLayout(plan_panel)
@@ -147,7 +144,6 @@ class InsertPdfPagesPage(QWidget):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(*(SPACING["xxl"],) * 4)
         layout.setSpacing(SPACING["md"])
-        layout.addLayout(toolbar)
         layout.addWidget(self._description_label)
         layout.addWidget(self._primary_title)
         layout.addWidget(self._primary_input)
@@ -169,6 +165,7 @@ class InsertPdfPagesPage(QWidget):
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.addWidget(scroll_area)
+        root_layout.insertWidget(0, ToolNavigation(self, self._back_button))
         self.set_locale(locale)
 
     def _handle_primary_files(self, paths: list[Path]) -> None:

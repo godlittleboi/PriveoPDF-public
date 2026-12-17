@@ -130,6 +130,7 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
     OPERATION: OperationType
     READY_STATUS_KEY = ""
     FRESH_BLOCKER_KEY = ""
+    ALLOW_UNSIGNED_COPY = True
 
     def __init__(self, locale: Locale = "en", settings: AppSettings | None = None) -> None:
         super().__init__()
@@ -158,7 +159,7 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
         self._input_panel = PdfInputPanel(multiple=False, locale=locale)
         self._input_panel.paths_selected.connect(self._handle_files)
         # L4: a protected or damaged source is reported under it.
-        self._source_check = SourceCheck(locale, unsigned_copy=True)
+        self._source_check = SourceCheck(locale, unsigned_copy=self.ALLOW_UNSIGNED_COPY)
         self._source_check.changed.connect(self._source_check_changed)
         # E2: the page names the file it will act on, with its page count.
         self._input_status = QLabel()
@@ -174,7 +175,9 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
         self._status_label.setObjectName("StatusText")
         self._status_label.setWordWrap(True)
 
-        self._output = OutputTargetField("file", locale)
+        self._output = OutputTargetField(
+            "file", locale, neutral_names=self._settings.neutral_output_names()
+        )
         self._output.changed.connect(self._output_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key(self._spec.action_button_key)
@@ -190,7 +193,7 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
         self._build_settings(settings_layout)
 
         viewer_panel = SurfacePanel(role="primary")
-        viewer_layout = QVBoxLayout(viewer_panel)
+        viewer_layout = self._viewer_layout = QVBoxLayout(viewer_panel)
         viewer_layout.setContentsMargins(*(SPACING["lg"],) * 4)
         viewer_layout.setSpacing(SPACING["md"])
         viewer_layout.addWidget(self._view, 1)
@@ -203,6 +206,11 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
         output_layout.addWidget(self._output)
         output_layout.addWidget(self._action_bar)
 
+        self._install_layout(viewer_panel)
+        self.set_locale(locale)
+        self._clear_document()
+
+    def _install_layout(self, viewer_panel: QWidget) -> None:
         install_page_tool_layout(
             self,
             back=self._back_button,
@@ -215,8 +223,6 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
             pages=viewer_panel,
             side_panels=(self._settings_panel, self._output_panel),
         )
-        self.set_locale(locale)
-        self._clear_document()
 
     # Subclass hooks -------------------------------------------------------
 
@@ -381,9 +387,10 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
             {
                 "output_path": output_path,
                 "source_identity": self._loaded_identity,
-                "allow_unsigned_copy": self._source_check.unsigned_copy_allowed(),
             }
         )
+        if self.ALLOW_UNSIGNED_COPY:
+            options["allow_unsigned_copy"] = self._source_check.unsigned_copy_allowed()
         return JobRequest(
             operation=self.OPERATION,
             input_files=(self._input_path,),
@@ -406,7 +413,7 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
             open_output_folder_if_requested(self._settings, result)
         self.job_completed.emit(result)
 
-    def _blocker(self) -> str:
+    def _source_blocker(self) -> str:
         if self._input_path is None:
             return tr("tool.required.source", self._locale)
         problem = self._source_check.blocker_text()
@@ -418,6 +425,12 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
             return tr("viewer.loading", self._locale)
         if not self._loaded_identity or _identity(self._input_path) != self._loaded_identity:
             return tr(self.FRESH_BLOCKER_KEY, self._locale)
+        return ""
+
+    def _blocker(self) -> str:
+        source_problem = self._source_blocker()
+        if source_problem:
+            return source_problem
         settings_problem = self._settings_blocker()
         if settings_problem:
             return settings_problem

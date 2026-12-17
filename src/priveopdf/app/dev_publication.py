@@ -62,6 +62,31 @@ _TEXT: dict[Locale, dict[str, str]] = {
             "pending."
         ),
     },
+    "es": {
+        "heading": "PUBLICACIÓN DEV",
+        "help": (
+            "Publicar una copia limpia de main en el repositorio público. Nunca se copian "
+            "el historial privado, las PR de la beta ni los archivos internos."
+        ),
+        "check": "COMPROBAR LA PUBLICACIÓN",
+        "publish": "ACTUALIZAR EL REPOSITORIO PÚBLICO",
+        "check_title": "Comprobar la publicación",
+        "check_message": (
+            "¿Cerrar PriveoPDF DEV y verificar la copia pública de la rama main actual? "
+            "Los repositorios remotos se mantendrán intactos."
+        ),
+        "publish_title": "Actualizar el repositorio público",
+        "publish_message": (
+            "¿Cerrar PriveoPDF DEV y publicar una copia limpia de la rama main actual en "
+            "PriveoPDF-public? En la primera publicación puede crearse el repositorio "
+            "público tras las comprobaciones obligatorias."
+        ),
+        "queue_error_title": "Publicación DEV no disponible",
+        "queue_error_message": (
+            "No se pudo preparar la solicitud. Compruebe que no quede pendiente "
+            "ninguna publicación anterior."
+        ),
+    },
 }
 
 

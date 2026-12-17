@@ -10,11 +10,15 @@ from xml.parsers import expat
 
 import pikepdf
 
+from priveopdf.domain.errors import PdfStructureTooComplexError
 from priveopdf.domain.share_inspection import (
     CATEGORIES,
+    MAX_SCAN_PAGES,
     MetadataProperty,
     ShareInspection,
 )
+from priveopdf.engine.hidden_content import PhotoMetadata, page_signals
+from priveopdf.engine.pdf_compression import reject_decompression_bombs
 
 MAX_METADATA_BYTES = 1024 * 1024
 MAX_PROPERTIES = 128
@@ -196,6 +200,7 @@ def inspect_open_share(
     attachments = set()
     complete = True
     warnings = []
+    images = PhotoMetadata()
     nodes = 0
     try:
         while pending:
@@ -213,6 +218,8 @@ def inspect_open_share(
             if isinstance(obj, pikepdf.Array):
                 children = ((child, role) for child in obj)
             else:
+                if images.check(obj):
+                    counts["jpeg_metadata"] += 1
                 subtype = str(obj.get("/Subtype", ""))
                 if obj.get("/Type") == pikepdf.Name.Annot or ("/Rect" in obj and subtype):
                     kind = (
@@ -307,6 +314,25 @@ def inspect_open_share(
                 break
     except (ValueError, TypeError, pikepdf.PdfError, RecursionError):
         complete = False
+    signals = {}
+    if complete:
+        try:
+            if len(pdf.pages) > MAX_SCAN_PAGES:
+                raise ValueError("limit")
+            reject_decompression_bombs(pdf)
+            signals = page_signals(pdf, deadline=started + timeout)
+        except (
+            ValueError,
+            TypeError,
+            RuntimeError,
+            pikepdf.PdfError,
+            PdfStructureTooComplexError,
+            ArithmeticError,
+            IndexError,
+            AttributeError,
+            KeyError,
+        ):
+            complete = False
     if not complete:
         warnings.append("analysis_incomplete")
     counts["attachments"] = len(attachments)
@@ -320,4 +346,5 @@ def inspect_open_share(
         tuple(counts.values()),
         complete,
         tuple(warnings),
+        tuple((key, tuple(numbers)) for key, numbers in signals.items()),
     )

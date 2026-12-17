@@ -15,11 +15,12 @@ de toute publication, car leur contenu ou leur version peut évoluer.
 | Signalement privé GitHub | <https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/configuring-private-vulnerability-reporting-for-a-repository> | Activation et test de `Report a vulnerability` |
 | CLA | <https://apache.org/licenses/contributor-agreements.html> | Exemple de droits formalisés ; aucun CLA PriveoPDF actif |
 | Qt et LGPL | <https://www.qt.io/development/open-source-lgpl-obligations> | Notices, sources correspondantes, reliaison et absence de restriction |
-| Licences Qt 6.11 | <https://doc.qt.io/qt-6/licensing.html> | Modules LGPL/GPL et liste GPL-only |
+| Licences Qt 6.12 | <https://doc.qt.io/qt-6/licensing.html> | Modules LGPL/GPL et liste GPL-only |
 | Qt for Python | <https://doc.qt.io/qtforpython-6/index.html> | PySide6/Shiboken sous LGPLv3/GPLv3 ou licence commerciale |
-| Sources Qt 6.11.3 | <https://download.qt.io/official_releases/qt/6.11/6.11.3/single/> | Nom, taille et hash officiels de `qt-everywhere-src-6.11.3.tar.xz` |
-| Sources Qt for Python 6.11.3 | <https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.11.3-src/> | Nom, taille et hash officiels de l'archive PySide6/Shiboken6 |
-| Qt PDF 6.11.3 | <https://doc.qt.io/qt-6/qtpdf-index.html> | Options de licence du module Qt PDF utilisé |
+| Sources Qt 6.12.1 | <https://download.qt.io/official_releases/qt/6.12/6.12.1/single/> | Nom, taille et hash officiels de `qt-everywhere-src-6.12.1.tar.xz` |
+| Sources Qt WebEngine 6.140.0 | <https://download.qt.io/official_releases/qtwebengine/6.140/6.140.0/src/> | Nom, taille et hash officiels de l'archive qui contient Qt PDF |
+| Sources Qt for Python 6.12.1 | <https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/> | Nom, taille et hash officiels de l'archive PySide6/Shiboken6 |
+| Qt PDF 6.12.1 | <https://doc.qt.io/qt-6/qtpdf-index.html> | Options de licence du module Qt PDF utilisé |
 | LGPLv3/GPLv3 | <https://www.gnu.org/licenses/lgpl-3.0.html> et <https://www.gnu.org/licenses/gpl-3.0.html> | Textes de licence amont |
 | Cyber Resilience Act | <https://eur-lex.europa.eu/eli/reg/2024/2847/oj> | Règlement (UE) 2024/2847, articles 14, 16 et 71 |
 | Signalement CRA | <https://digital-strategy.ec.europa.eu/en/policies/cra-reporting> | 24 h, 72 h et plateforme unique à compter du 11 septembre 2026 |

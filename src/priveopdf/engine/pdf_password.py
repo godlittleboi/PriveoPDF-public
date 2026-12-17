@@ -22,6 +22,7 @@ from priveopdf.engine.pdf_compression import (
     SignedPdfError,
     _geometry,
     _reject_signatures,
+    pdf_syntax_warnings,
     reject_decompression_bombs,
 )
 from priveopdf.utils.validation import prepare_pdf_output_path, validate_pdf_inputs
@@ -45,6 +46,19 @@ class PdfNotEncryptedError(PdfModError):
 class PdfAlreadyEncryptedError(PdfModError):
     user_message = "Ce PDF est deja protege. Deverrouillez-le avant de le proteger a nouveau."
     technical_code = "pdf_already_encrypted"
+
+
+def _permissions(options: ProtectOptions) -> pikepdf.Permissions:
+    return pikepdf.Permissions(
+        accessibility=True,
+        extract=options.allow_copy,
+        print_lowres=options.allow_print,
+        print_highres=options.allow_print,
+        modify_annotation=options.allow_modify,
+        modify_form=options.allow_modify,
+        modify_assembly=options.allow_modify,
+        modify_other=options.allow_modify,
+    )
 
 
 def run_password_job(job: JobRequest, started: float) -> JobResult:
@@ -91,7 +105,7 @@ def run_password_job(job: JobRequest, started: float) -> JobResult:
                     if not (source.user_password_matched or source.owner_password_matched):
                         raise WrongPasswordError()
                 reject_decompression_bombs(source)
-                if source.check_pdf_syntax():
+                if pdf_syntax_warnings(source):
                     raise PasswordIntegrityError()
                 try:
                     _reject_signatures(source)
@@ -105,14 +119,14 @@ def run_password_job(job: JobRequest, started: float) -> JobResult:
                 catalog_keys = set(source.Root.keys())
                 encryption = (
                     pikepdf.Encryption(
-                        owner=password,
+                        owner=job.owner_password or password,
                         user=password,
                         R=6,
                         aes=True,
                         metadata=True,
-                        allow=pikepdf.Permissions(modify_assembly=True),
+                        allow=_permissions(options),
                     )
-                    if protecting
+                    if isinstance(options, ProtectOptions)
                     else False
                 )
                 output_fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -127,12 +141,30 @@ def run_password_job(job: JobRequest, started: float) -> JobResult:
             ) as result:
                 if (
                     result.is_encrypted != protecting
-                    or result.check_pdf_syntax()
+                    or pdf_syntax_warnings(result)
                     or _geometry(result) != geometry
                     or not catalog_keys.issubset(result.Root.keys())
                     or (protecting and (result.encryption.R != 6 or result.encryption.bits != 256))
                 ):
                     raise PasswordIntegrityError()
+                if isinstance(options, ProtectOptions) and (
+                    result.allow != _permissions(options)
+                    or not result.user_password_matched
+                    or (options.restricted and result.owner_password_matched)
+                ):
+                    raise PasswordIntegrityError()
+            if job.owner_password is not None:
+                try:
+                    with pikepdf.open(
+                        candidate,
+                        password=job.owner_password,
+                        attempt_recovery=False,
+                        suppress_warnings=True,
+                    ) as owner:
+                        if not owner.owner_password_matched or owner.user_password_matched:
+                            raise PasswordIntegrityError()
+                except pikepdf.PasswordError:
+                    raise PasswordIntegrityError() from None
             if protecting:
                 try:
                     with pikepdf.open(candidate, password="", suppress_warnings=True):

@@ -8,11 +8,14 @@ from pathlib import Path
 from typing import Literal
 
 from PySide6.QtCore import QStandardPaths, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QResizeEvent
+from PySide6.QtGui import QAction, QDesktopServices, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QBoxLayout,
     QCheckBox,
+    QDialog,
     QFileDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -24,16 +27,21 @@ from PySide6.QtWidgets import (
 from priveopdf.app.app_info import is_beta_runtime, is_dev_runtime
 from priveopdf.app.settings import AppSettings
 from priveopdf.domain.jobs import JobRequest, JobResult, OperationType
-from priveopdf.ui.components.buttons import PrimaryButton, SecondaryButton
+from priveopdf.ui.components.buttons import GhostButton, PrimaryButton, SecondaryButton
 from priveopdf.ui.components.cards import ElidedLabel
-from priveopdf.ui.components.feedback import ProgressOverlay
+from priveopdf.ui.components.feedback import ProgressOverlay, announce
 from priveopdf.ui.components.guided_action_cue import GuidedActionCue, _app_reduce_motion
+from priveopdf.ui.components.pdf_input import PdfInputPanel
+from priveopdf.ui.components.source_check import SourceCheck
+from priveopdf.ui.components.tool_preview import Stamp, ToolPreview
 from priveopdf.ui.i18n import DEFAULT_LOCALE, TRANSLATIONS, Locale, tr
 from priveopdf.ui.theme.tokens import SIZES, SPACING
-from priveopdf.utils.secure_paths import portable_filename_stem
+from priveopdf.utils.secure_paths import portable_filename_stem, preview_stamp
 
+FILE_EXTENSIONS = frozenset({".pdf", ".txt", ".odt", ".ods", ".odp", ".docx", ".xlsx", ".pptx"})
 OutputTargetMode = Literal["file", "directory"]
 MAX_OUTPUT_NAME_ATTEMPTS = 999
+NEUTRAL_OUTPUT_STEM = "document"
 
 
 def suggest_output_path(
@@ -42,15 +50,20 @@ def suggest_output_path(
     suffix: str,
     *,
     exists: Callable[[Path], bool] = Path.exists,
+    extension: str = ".pdf",
+    neutral_names: bool = False,
 ) -> Path:
-    """Return `<directory>/<stem><suffix>.pdf`, numbered `-2`, `-3`… when taken."""
+    """Return a numbered destination without replacing an existing file."""
+
+    if extension not in FILE_EXTENSIONS:
+        raise ValueError("unsupported output extension")
 
     # The engine refuses some names Linux allows (":", "?", length): propose a valid one.
-    base = f"{portable_filename_stem(stem)}{suffix}"
-    candidate = directory / f"{base}.pdf"
+    base = NEUTRAL_OUTPUT_STEM if neutral_names else f"{portable_filename_stem(stem)}{suffix}"
+    candidate = directory / f"{base}{extension}"
     attempt = 2
     while exists(candidate) and attempt <= MAX_OUTPUT_NAME_ATTEMPTS:
-        candidate = directory / f"{base}-{attempt}.pdf"
+        candidate = directory / f"{base}-{attempt}{extension}"
         attempt += 1
     return candidate
 
@@ -103,7 +116,12 @@ def job_result_message(result: JobResult, locale: Locale, tool_key: str = "") ->
         if len(result.output_files) == 1:
             return tr("job.success.file_created", locale, name=result.output_files[0].name)
         return tr("job.success.files_created", locale, count=len(result.output_files))
-    code = result.technical_detail
+    return job_error_message(result.technical_detail, locale, tool_key)
+
+
+def job_error_message(code: str, locale: Locale, tool_key: str = "") -> str:
+    """Localize a failed preview or export without exposing input text or paths."""
+
     catalogue = TRANSLATIONS[DEFAULT_LOCALE]
     candidates = (f"{tool_key}.error.{code}", f"job.error.{code}") if code else ()
     message = tr("job.error.generic", locale)
@@ -120,20 +138,22 @@ def expected_output_pages(job: JobRequest, source_pages: int | None) -> int | No
 
     options = job.options
     operation = job.operation
-    if operation is OperationType.EXTRACT_PAGES:
-        return len(tuple(options.get("page_numbers") or ())) or None
-    if operation is OperationType.REORDER_PAGES:
-        return len(tuple(options.get("page_order") or ())) or None
+    pages = options.get(
+        "page_order" if operation is OperationType.REORDER_PAGES else "page_numbers"
+    )
+    numbers = pages if isinstance(pages, (list, tuple)) else ()
+    if operation in (OperationType.EXTRACT_PAGES, OperationType.REORDER_PAGES):
+        return len(numbers) or None
     if source_pages is None or source_pages <= 0:
         return None
     if operation is OperationType.REMOVE_PAGES:
-        return source_pages - len(set(options.get("page_numbers") or ())) or None
+        return source_pages - len(set(numbers)) or None
     if operation is OperationType.ROTATE_PAGES:
         return source_pages
     if operation is OperationType.INSERT_BLANK_PAGE:
         return source_pages + 1
     if operation is OperationType.INSERT_PDF_PAGES:
-        return source_pages + len(tuple(options.get("page_numbers") or ()))
+        return source_pages + len(numbers)
     return None
 
 
@@ -158,7 +178,7 @@ def format_bytes(count: int, locale: Locale) -> str:
 
 def format_decimal(value: float, locale: Locale, digits: int = 1) -> str:
     text = f"{value:.{digits}f}"
-    return text.replace(".", ",") if locale == "fr" else text
+    return text.replace(".", ",") if locale in {"fr", "es"} else text
 
 
 class OutputTargetField(QWidget):
@@ -177,10 +197,16 @@ class OutputTargetField(QWidget):
         parent: QWidget | None = None,
         *,
         allow_replace: bool = False,
+        neutral_names: bool = False,
+        extension: str = ".pdf",
     ) -> None:
         super().__init__(parent)
+        if extension not in FILE_EXTENSIONS:
+            raise ValueError("unsupported output extension")
         self._mode: OutputTargetMode = mode
-        self._locale = locale
+        self._neutral_names = neutral_names
+        self._extension = extension
+        self._locale: Locale = locale
         self._path: Path | None = None
         self._base: tuple[Path, str, str] | None = None
         self._manual = False
@@ -211,6 +237,41 @@ class OutputTargetField(QWidget):
         layout.addWidget(self._replace)
         layout.addWidget(self._replace_help)
         self.set_locale(locale)
+
+    def set_compact(self) -> None:
+        """Keep the path and its change button on one line in the editor footer."""
+        self._caption.hide()
+
+    def choose_destination(self) -> None:
+        if self._change.isEnabled():
+            self._change.click()
+
+    def set_mode(self, mode: OutputTargetMode, *, extension: str = ".pdf") -> None:
+        """Switch a conversion destination between a folder and a text file."""
+
+        if extension not in FILE_EXTENSIONS:
+            raise ValueError("unsupported output extension")
+        if (mode, extension) == (self._mode, self._extension):
+            return
+        self._mode = mode
+        self._extension = extension
+        self.clear()
+        self.set_locale(self._locale)
+
+    def neutral_stem(self) -> str | None:
+        """Shared by the preview and worker request for multi-file outputs."""
+        return NEUTRAL_OUTPUT_STEM if self._neutral_names else None
+
+    def set_neutral_names(self, enabled: bool) -> None:
+        """Refresh proposals while preserving chosen names, folders and replace mode."""
+        if enabled == self._neutral_names:
+            return
+        self._neutral_names = enabled
+        if self._mode == "directory":
+            # The folder stays the same but file names and collisions change.
+            self.changed.emit()
+        elif not self._manual:
+            self._apply_base()
 
     def path(self) -> Path | None:
         if self.replacing():
@@ -244,6 +305,13 @@ class OutputTargetField(QWidget):
         self.reset_replace()
         self._set_path(None)
 
+    def set_replacement_allowed(self, allowed: bool) -> None:
+        """A copy-only operation cannot inherit the previous mode's choice."""
+        if not allowed:
+            self.reset_replace()
+        self._replace.setVisible(allowed)
+        self._replace_help.setVisible(allowed)
+
     def reset_replace(self) -> None:
         """Rule 5: replacing the original is never pre-selected."""
 
@@ -256,7 +324,7 @@ class OutputTargetField(QWidget):
             self._apply_base()
 
     def set_locale(self, locale: Locale) -> None:
-        self._locale = locale
+        self._locale: Locale = locale
         caption = (
             "output.panel.destination_dir"
             if self._mode == "directory"
@@ -275,7 +343,15 @@ class OutputTargetField(QWidget):
         if self._mode == "directory":
             self._set_path(directory)
             return
-        self._set_path(suggest_output_path(directory, stem, suffix))
+        self._set_path(
+            suggest_output_path(
+                directory,
+                stem,
+                suffix,
+                extension=self._extension,
+                neutral_names=self._neutral_names and not self._manual,
+            )
+        )
 
     def _choose(self) -> None:
         start = str(self._path) if self._path is not None else ""
@@ -291,12 +367,14 @@ class OutputTargetField(QWidget):
             self,
             title,
             start,
-            "PDF (*.pdf)",
+            tr("output.filter.text", self._locale)
+            if self._extension == ".txt"
+            else f"{self._extension[1:].upper()} (*{self._extension})",
             options=QFileDialog.Option.DontConfirmOverwrite,
         )
         if selected:
             chosen = Path(selected)
-            stem = chosen.stem if chosen.suffix.lower() == ".pdf" else chosen.name
+            stem = chosen.stem if chosen.suffix.lower() == self._extension else chosen.name
             self._manual = True
             self._base = (chosen.parent, stem, "")
             self._apply_base()
@@ -337,6 +415,7 @@ def open_output_folder_if_requested(settings: AppSettings, result: JobResult) ->
 class ToolActionBar(QWidget):
     """Action zone: one primary button, its blocker, progress with cancel, then the result."""
 
+    state_changed = Signal()
     action_requested = Signal()
     cancel_requested = Signal()
     open_pdf_requested = Signal(object)
@@ -344,11 +423,12 @@ class ToolActionBar(QWidget):
 
     def __init__(self, locale: Locale = DEFAULT_LOCALE, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._locale = locale
+        self._locale: Locale = locale
         self._action_key = ""
         self._blocker = ""
         self._running = False
         self._result: JobResult | None = None
+        self._inspection_ok = False
         self._result_text = ""
         self._action = PrimaryButton()
         self._action.clicked.connect(self.request_action)
@@ -364,6 +444,8 @@ class ToolActionBar(QWidget):
         self._error_label = QLabel()
         self._error_label.setObjectName("ErrorText")
         self._error_label.setWordWrap(True)
+        for label in (self._result_label, self._blocker_label, self._error_label):
+            label.setTextFormat(Qt.TextFormat.PlainText)
         # Rule 9: an error and its technical detail can be copied, also with the keyboard.
         self._error_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
@@ -397,13 +479,23 @@ class ToolActionBar(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(SPACING["sm"])
         layout.addWidget(self._action)
-        layout.addWidget(self._blocker_label)
-        layout.addWidget(self._progress)
-        layout.addLayout(cancel_row)
-        layout.addWidget(self._result_label)
-        layout.addWidget(self._error_label)
-        layout.addWidget(self._result_actions)
+        feedback = self._feedback = QVBoxLayout()
+        feedback.setSpacing(SPACING["sm"])
+        layout.addLayout(feedback)
+        feedback.addWidget(self._blocker_label)
+        feedback.addWidget(self._progress)
+        feedback.addLayout(cancel_row)
+        feedback.addWidget(self._result_label)
+        feedback.addWidget(self._error_label)
+        feedback.addWidget(self._result_actions)
         self.set_locale(locale)
+
+    def place_feedback_in(self, destination: QVBoxLayout) -> None:
+        """Keep the shared action in a document header, with feedback below the page."""
+        layout = self.layout()
+        if layout is not None:
+            layout.removeItem(self._feedback)
+        destination.addLayout(self._feedback)
 
     def action_button(self) -> PrimaryButton:
         return self._action
@@ -429,6 +521,7 @@ class ToolActionBar(QWidget):
         self._expected_pages = expected_pages
         self.clear_result()
         self._progress.show_message(message or tr("job.running", self._locale))
+        announce(self, message or tr("job.running", self._locale))
         self._refresh()
 
     def set_progress(self, done: int, total: int, message: str = "") -> None:
@@ -452,24 +545,41 @@ class ToolActionBar(QWidget):
         self._running = False
         self._progress.hide_overlay()
         self._result = result
+        self._inspection_ok = False
         self._result_text = message
+        announce(self, message)
         self._page_count = page_count if page_count is not None else self._expected_pages
         self._show_size = show_size
         self._details = self._result_details()
         self._refresh()
         # The result replaces the button area: bring it into view on short windows.
-        QTimer.singleShot(0, self._reveal)
+        QTimer.singleShot(0, self, self._reveal)
+
+    def finish_inspection(self, message: str, *, success: bool) -> None:
+        """Complete a read-only check without creating a fictitious output or history entry."""
+        self._running = False
+        self._progress.hide_overlay()
+        self._result = None
+        self._inspection_ok = success
+        self._result_text = message
+        announce(self, message)
+        self._details = ""
+        self._refresh()
+        QTimer.singleShot(0, self, self._reveal)
 
     def show_error(self, message: str) -> None:
         """Error raised before any job (invalid input): shown at the same place."""
 
         self._result = None
+        self._inspection_ok = False
         self._result_text = message
+        announce(self, message)
         self._details = ""
         self._refresh()
 
     def clear_result(self) -> None:
         self._result = None
+        self._inspection_ok = False
         self._result_text = ""
         self._details = ""
         self._refresh()
@@ -495,7 +605,7 @@ class ToolActionBar(QWidget):
         return path if path.suffix.lower() == ".pdf" and path.is_file() else None
 
     def set_locale(self, locale: Locale) -> None:
-        self._locale = locale
+        self._locale: Locale = locale
         if self._action_key:
             self._action.setText(tr(self._action_key, locale).upper())
         self._action.setToolTip(tr("tool.action.shortcut", locale))
@@ -509,10 +619,11 @@ class ToolActionBar(QWidget):
     def _refresh(self) -> None:
         busy = self._running
         self._action.setEnabled(not busy and not self._blocker)
+        self._action.setAccessibleDescription(self._blocker)
         self._blocker_label.setText(self._blocker)
         self._blocker_label.setVisible(bool(self._blocker) and not busy)
         self._cancel.setVisible(busy)
-        succeeded = self._result is not None and self._result.success
+        succeeded = self._inspection_ok or (self._result is not None and self._result.success)
         shown = "\n".join(part for part in (self._result_text, self._details) if part)
         self._result_label.setText(shown if succeeded else "")
         self._result_label.setVisible(succeeded and bool(self._result_text) and not busy)
@@ -531,6 +642,7 @@ class ToolActionBar(QWidget):
         # every state update, as the pages did (Codex review).
         self._cue.set_reduce_motion(_app_reduce_motion())
         self._cue.set_target(self._action if ready else None)
+        self.state_changed.emit()
 
     def _result_details(self) -> str:
         result = self._result
@@ -562,7 +674,8 @@ class ToolActionBar(QWidget):
         while parent is not None and not isinstance(parent, QScrollArea):
             parent = parent.parentWidget()
         if isinstance(parent, QScrollArea):
-            parent.ensureWidgetVisible(self, 0, SPACING["lg"])
+            target = self._result_actions if self._result_actions.isVisible() else self
+            parent.ensureWidgetVisible(target, 0, SPACING["lg"])
 
     def request_action(self) -> None:
         """Click or Ctrl+Enter: emits only while the action is allowed."""
@@ -613,17 +726,210 @@ class _ResultActions(QWidget):
         self.update_direction()
 
 
+def bind_tool_menu(page: QWidget, button: QWidget, menu: QMenu) -> None:
+    """Keep text field and thumbnail menus, use the page menu elsewhere."""
+    page.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+    page.customContextMenuRequested.connect(lambda pos: menu.popup(page.mapToGlobal(pos)))
+    shortcut = QShortcut(QKeySequence("Alt+M"), page)
+    shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+    shortcut.setAutoRepeat(False)
+    shortcut.activated.connect(lambda: menu.popup(button.mapToGlobal(button.rect().bottomLeft())))
+
+
+class ToolNavigation(QFrame):
+    """Sticky navigation for a tool with an action, using its actual controls."""
+
+    def __init__(self, page: QWidget, back: QAbstractButton) -> None:
+        super().__init__(page)
+        self.setObjectName("ToolNavigation")
+        self._back = back
+        self._page = page
+        bar = page.findChild(ToolActionBar)
+        output = page.findChild(OutputTargetField)
+        if bar is None or output is None:
+            raise ValueError("Install the action bar and destination before navigation")
+        self._bar = bar
+        self._output = output
+        self._inputs = page.findChildren(PdfInputPanel)
+        self._checks = page.findChildren(SourceCheck)
+        self._result: JobResult | None = None
+        self._outputs: tuple[Path, ...] = ()
+        self._stamps: dict[Path, Stamp] = {}
+        self._menu = QMenu(self)
+        self._menu.aboutToShow.connect(self._populate_menu)
+        self._commands = GhostButton()
+        self._commands.setMenu(self._menu)
+        self._preview = SecondaryButton()
+        self._preview.setObjectName("ToolPreview")
+        self._preview.clicked.connect(self._open_preview)
+        self._hint = ElidedLabel()
+        self._hint.setObjectName("HelpText")
+        self._hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._hint.setTextFormat(Qt.TextFormat.PlainText)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(SPACING["md"], SPACING["xs"], SPACING["md"], SPACING["xs"])
+        row.setSpacing(SPACING["sm"])
+        row.addWidget(back)
+        row.addWidget(self._commands)
+        row.addWidget(self._hint, 1)
+        row.addWidget(self._preview)
+        for sequence, callback in (
+            ("Ctrl+O", self._browse),
+            ("Ctrl+Shift+S", self._destination),
+            ("Ctrl+Shift+P", self._open_preview),
+        ):
+            key = QShortcut(QKeySequence(sequence), page)
+            key.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            key.setAutoRepeat(False)
+            key.activated.connect(callback)
+        bind_tool_menu(page, self._commands, self._menu)
+        self._bar.state_changed.connect(self._refresh)
+        for check in self._checks:
+            check.changed.connect(self._refresh)
+        self._refresh()
+
+    def _browse(self, index: int = 0) -> None:
+        if self._bar.is_running() or index >= len(self._inputs):
+            return
+        target = self._inputs[index]
+        if target.isVisibleTo(self._page):
+            target.browse()
+
+    def _destination(self) -> None:
+        if (
+            not self._bar.is_running()
+            and self._output._change.isVisibleTo(self._page)
+            and self._output._change.isEnabled()
+        ):
+            self._output.choose_destination()
+
+    def _populate_menu(self) -> None:
+        bar = self._bar
+        menu = self._menu
+        menu.clear()
+        locale = bar._locale
+        if not bar.is_running():
+            for index, panel in enumerate(self._inputs):
+                if panel.isVisibleTo(self._page):
+                    label = tr("extra.open_input", bar._locale)
+                    if len(self._inputs) > 1:
+                        label += f" {index + 1}"
+                    action = menu.addAction(label + ("" if index else "\tCtrl+O"))
+                    action.setEnabled(panel.isEnabled())
+                    action.triggered.connect(lambda _checked=False, i=index: self._browse(i))
+            if self._output._change.isVisibleTo(self._page):
+                change = self._output._change
+                destination = menu.addAction(
+                    change.toolTip() + "\t" + tr("extra.destination_key", locale)
+                )
+                destination.setEnabled(change.isEnabled())
+                destination.triggered.connect(self._destination)
+            preview = menu.addAction(self._preview.text() + "\t" + tr("extra.preview_key", locale))
+            preview.setEnabled(self._preview.isEnabled())
+            preview.triggered.connect(self._open_preview)
+        menu.addSeparator()
+        button = bar._cancel if bar.is_running() else bar.action_button()
+        if button.isVisibleTo(self._page):
+            action = menu.addAction(
+                button.text() + ("" if bar.is_running() else "\t" + tr("extra.run_key", locale))
+            )
+            action.setEnabled(button.isEnabled())
+            action.triggered.connect(button.click)
+        for control in (bar._open_pdf, bar._open_folder):
+            if control.isVisibleTo(self._page):
+                menu.addAction(control.text(), control.click)
+        menu.addSeparator()
+        menu.addAction(tr("button.back", bar._locale) + "\tEsc", self._back.click)
+
+    def _sources(self) -> tuple[Path, ...]:
+        outputs = set(self._outputs)
+        return tuple(
+            path for check in self._checks for path in check.sources() if path not in outputs
+        )
+
+    def _refresh(self) -> None:
+        bar = self._bar
+        locale = bar._locale
+        self._commands.setText(tr("extra.tool_actions", locale))
+        self._commands.setToolTip(self._commands.text() + " (Alt+M)")
+        self._commands.setAccessibleName(self._commands.toolTip())
+        self._back.setToolTip(tr("button.back", locale) + " (Esc)")
+        if bar._result is not self._result:
+            self._result = bar._result
+            self._outputs = (
+                tuple(
+                    path
+                    for path in self._result.output_files
+                    if path.suffix.lower() in {".pdf", ".jpg", ".png"}
+                )
+                if self._result and self._result.success
+                else ()
+            )
+            if self._result and self._result.output_stamps:
+                self._stamps = dict(
+                    zip(self._result.output_files, self._result.output_stamps, strict=True)
+                )
+            else:
+                self._stamps = {p: preview_stamp(p) for p in self._outputs[:1]}
+        output = bool(self._outputs)
+        source = any(check.sources() for check in self._checks)
+        if source and output:
+            source = bool(self._sources())
+        self._preview.setEnabled(not bar.is_running() and (source or output))
+        label = "extra.preview_both" if source and output else "extra.preview"
+        self._preview.setText(tr(label, locale))
+        self._preview.setAccessibleName(self._preview.text())
+        help_key = "extra.preview_help" if source or output else "extra.preview_unavailable"
+        self._preview.setToolTip(
+            tr(help_key, locale) + " (" + tr("extra.preview_key", locale) + ")"
+        )
+        self._preview.setAccessibleDescription(self._preview.toolTip())
+        hint = ""
+        if not bar.is_running():
+            if output:
+                hint = tr(
+                    "extra.preview_ready"
+                    if self._outputs[0].suffix.lower() == ".pdf"
+                    else "extra.preview_images",
+                    locale,
+                )
+            elif bar.action_button().isEnabled():
+                hint = tr("extra.tool_ready", locale)
+        self._hint.setText(hint)
+
+    def _open_preview(self) -> None:
+        if not self._preview.isEnabled() or self._bar.is_running():
+            return
+        sources = self._sources()
+        if not sources and not self._outputs:
+            return
+
+        def stale(path: Path) -> bool:
+            return any(check.is_stale(path) for check in self._checks)
+
+        dialog = ToolPreview(
+            self,
+            self._bar._locale,
+            sources,
+            self._outputs,
+            dict(self._stamps),
+            stale,
+            self._result.source_pages if self._result else (),
+        )
+        dialog.open()
+
+
 def install_page_tool_layout(
     page: QWidget,
     *,
-    back: QWidget,
+    back: QAbstractButton,
     header: Sequence[QWidget],
     pages: QWidget,
     side_panels: Sequence[QWidget],
 ) -> QScrollArea:
     """Lay out a page-editing tool (UX contract, rule 1 "page editing" adaptation).
 
-    Back sits alone on the first row, then `header` (description, source input).
+    Back and file actions stay above the scrolling source and settings.
     Below, the source `pages` fill the left; `side_panels` (settings, output,
     action and result) are stacked in that order in a fixed right column. The
     whole content scrolls only when the window is too small for it.
@@ -644,17 +950,21 @@ def install_page_tool_layout(
     body.addWidget(pages, 1)
     body.addWidget(side)
 
-    navigation = QHBoxLayout()
-    navigation.addWidget(back)
-    navigation.addStretch(1)
-
     content = QWidget()
     layout = QVBoxLayout(content)
     layout.setContentsMargins(SPACING["xxl"], SPACING["xl"], SPACING["xxl"], SPACING["xl"])
     layout.setSpacing(SPACING["md"])
-    layout.addLayout(navigation)
-    for widget in header:
-        layout.addWidget(widget)
+    if isinstance(page, QDialog):
+        # A compact row keeps the document and the review controls together.
+        layout.setContentsMargins(SPACING["lg"], SPACING["md"], SPACING["lg"], SPACING["md"])
+        row = QHBoxLayout()
+        row.addWidget(back)
+        for widget in header:
+            row.addWidget(widget)
+        layout.addLayout(row)
+    else:
+        for widget in header:
+            layout.addWidget(widget)
     layout.addLayout(body, 1)
 
     scroll = QScrollArea()
@@ -664,4 +974,6 @@ def install_page_tool_layout(
     root = QVBoxLayout(page)
     root.setContentsMargins(0, 0, 0, 0)
     root.addWidget(scroll)
+    if not isinstance(page, QDialog):
+        root.insertWidget(0, ToolNavigation(page, back))
     return scroll

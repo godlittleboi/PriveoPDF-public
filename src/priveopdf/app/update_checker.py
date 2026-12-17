@@ -2,17 +2,22 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import ipaddress
 import json
 import math
+import os
 import re
 import socket
+import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from importlib import import_module
+from pathlib import Path
 from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
@@ -112,6 +117,118 @@ class UpdateCheckResult:
     repo_full_name: str = ""
     source: str = ""
     channel: ProductChannel = "beta"
+
+
+MAX_PACKAGE_BYTES = 512 * 1024 * 1024
+
+
+def package_channel_ready() -> bool:
+    if not (
+        sys.platform == "linux"
+        and DEFAULT_MANIFEST_URL
+        and DEFAULT_TRUSTED_PUBLIC_KEYS
+        and get_app_channel() == "stable"
+    ):
+        return False
+    try:
+        validate_https_url(DEFAULT_MANIFEST_URL, allowed_hosts=DEFAULT_ALLOWED_UPDATE_HOSTS)
+        return all(
+            len(_decode_public_key(key)) == 32 for key in DEFAULT_TRUSTED_PUBLIC_KEYS.values()
+        )
+    except (TypeError, ValueError, UpdateCheckError):
+        return False
+
+
+def prepare_package(directory: Path) -> UpdateCheckResult:
+    """Broker only. Both URLs and trust roots come from the build, never from IPC."""
+    if not package_channel_ready():
+        return check_for_updates(manifest_url="")
+
+    # Preserve exactly the verified envelope for independent rechecking on exit.
+    def fetch(url: str) -> Any:
+        nonlocal payload
+        payload = fetch_json_url(url, allowed_hosts=DEFAULT_ALLOWED_UPDATE_HOSTS)
+        return payload
+
+    payload: Any = None
+    result = check_for_updates(
+        manifest_url=DEFAULT_MANIFEST_URL, fetcher=fetch, allowed_hosts=DEFAULT_ALLOWED_UPDATE_HOSTS
+    )
+    if result.status != "update_available":
+        return result
+    try:
+        latest = Version(result.latest_version)
+        if (
+            latest.is_prerelease
+            or latest.is_devrelease
+            or latest.local is not None
+            or not urlsplit(result.download_url).path.endswith(".deb")
+        ):
+            raise UpdateCheckError("invalid_payload")
+        envelope = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+        if len(envelope) > MAX_RESPONSE_BYTES:
+            raise UpdateCheckError("invalid_payload")
+        # One complete offer per private launcher session. Publish metadata last.
+        directory.mkdir(mode=0o700, exist_ok=False)
+        _download_package(result, directory / "priveopdf.deb")
+        with (directory / "manifest.json").open("xb") as file:
+            file.write(envelope)
+        return result
+    except (OSError, ValueError, UpdateCheckError, EOFError):
+        return _not_verified(
+            "package_failed",
+            result.installed_version,
+            result.checked_at,
+            result.channel,
+            source="manifest",
+        )
+
+
+def _download_package(result: UpdateCheckResult, target: Path) -> None:
+    validate_https_url(
+        result.download_url, allowed_hosts=DEFAULT_ALLOWED_UPDATE_HOSTS, resolve_dns=True
+    )
+    request = urllib.request.Request(  # noqa: S310
+        result.download_url,
+        headers={"User-Agent": "PriveoPDF-update-check", "Accept-Encoding": "identity"},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _RejectRedirects())
+    deadline = time.monotonic() + 40
+    digest = hashlib.sha256()
+    with (
+        opener.open(request, timeout=5) as response,
+        tempfile.NamedTemporaryFile(dir=target.parent, delete_on_close=False) as stage,
+    ):
+        total = _content_length(response)
+        if (
+            response.status != 200
+            or _content_type(response)
+            not in {
+                "application/vnd.debian.binary-package",
+                "application/x-debian-package",
+                "application/octet-stream",
+            }
+            or response.headers.get("Content-Encoding", "identity") != "identity"
+            or response.headers.get("Transfer-Encoding")
+            or total is None
+            or not 1 <= total <= MAX_PACKAGE_BYTES
+        ):
+            raise UpdateCheckError("invalid_payload")
+        remaining = total
+        while remaining:
+            if time.monotonic() >= deadline:
+                raise UpdateCheckError("offline")
+            part = response.read1(min(remaining, 256 * 1024))
+            if not part or len(part) > remaining:
+                raise UpdateCheckError("invalid_payload")
+            remaining -= len(part)
+            digest.update(part)
+            stage.write(part)
+        if digest.hexdigest() != result.artifact_sha256:
+            raise UpdateCheckError("invalid_checksum")
+        stage.flush()
+        os.fsync(stage.fileno())
+        os.link(stage.name, target)
 
 
 def check_for_updates(
@@ -435,6 +552,12 @@ def fetch_json_url(
         raise UpdateCheckError("offline") from error
     except (OSError, urllib.error.URLError) as error:
         raise UpdateCheckError("offline") from error
+    return decode_manifest_json(payload)
+
+
+def decode_manifest_json(payload: bytes) -> Any:
+    if len(payload) > MAX_RESPONSE_BYTES:
+        raise UpdateCheckError("response_too_large")
     try:
         decoded = payload.decode("utf-8")
         data = json.loads(

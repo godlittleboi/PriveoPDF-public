@@ -15,22 +15,24 @@ from PySide6.QtWidgets import (
 )
 
 from priveopdf.ui.components import GhostButton, SurfacePanel
-from priveopdf.ui.i18n import Locale, tr
+from priveopdf.ui.i18n import SUPPORTED_LOCALES, Locale, tr
 
 
 @dataclass(frozen=True)
 class CommunityDocument:
     key: str
-    french_path: str
-    english_path: str
-    french_label: str
-    english_label: str
+    relative_path: str
+    labels: dict[Locale, str]
 
     def path_for(self, locale: Locale) -> str:
-        return self.french_path if locale == "fr" else self.english_path
+        return _localized_path(self.relative_path, locale)
 
     def label_for(self, locale: Locale) -> str:
-        return self.french_label if locale == "fr" else self.english_label
+        return self.labels[locale]
+
+
+def _localized_path(relative_path: str, locale: Locale) -> str:
+    return relative_path if locale == "fr" else f"{locale}/{relative_path}"
 
 
 _DOCUMENT_ORDER = {
@@ -56,35 +58,27 @@ _DOCUMENT_ORDER = {
 
 
 def discover_community_documents(wiki_root: Path) -> tuple[CommunityDocument, ...]:
-    """Return every installed page that exists in both supported wiki locales."""
+    """Return installed pages with an offline copy in each supported locale."""
 
-    french_paths = {
-        path.relative_to(wiki_root).as_posix(): path
+    relative_paths = (
+        path.relative_to(wiki_root).as_posix()
         for path in wiki_root.rglob("*.md")
         if path.is_file()
         and path != wiki_root / "README.md"
-        and path.relative_to(wiki_root).parts[0] != "en"
-    }
-    english_root = wiki_root / "en"
-    english_paths = {
-        path.relative_to(english_root).as_posix(): path
-        for path in english_root.rglob("*.md")
-        if path.is_file()
-    }
-
-    return tuple(
-        CommunityDocument(
-            key=_document_key(relative_path),
-            french_path=relative_path,
-            english_path=f"en/{relative_path}",
-            french_label=_markdown_title(french_paths[relative_path]),
-            english_label=_markdown_title(english_paths[relative_path]),
-        )
-        for relative_path in sorted(
-            french_paths.keys() & english_paths.keys(),
-            key=_document_sort_key,
-        )
+        and path.relative_to(wiki_root).parts[0] not in SUPPORTED_LOCALES
     )
+    documents: list[CommunityDocument] = []
+    for relative_path in sorted(relative_paths, key=_document_sort_key):
+        paths: dict[Locale, Path] = {
+            locale: wiki_root / _localized_path(relative_path, locale)
+            for locale in SUPPORTED_LOCALES
+        }
+        if all(path.is_file() for path in paths.values()):
+            labels: dict[Locale, str] = {
+                locale: _markdown_title(path) for locale, path in paths.items()
+            }
+            documents.append(CommunityDocument(_document_key(relative_path), relative_path, labels))
+    return tuple(documents)
 
 
 def _document_key(relative_path: str) -> str:
@@ -248,7 +242,7 @@ class CommunityPage(QWidget):
         current_path = Path(
             self._current_document.path_for(self._locale)
             if self._current_document is not None
-            else ("index.md" if self._locale == "fr" else "en/index.md")
+            else _localized_path("index.md", self._locale)
         )
         candidate = self._wiki_root / current_path.parent / (raw_path or current_path.name)
         try:
@@ -261,18 +255,21 @@ class CommunityPage(QWidget):
             self._portal_note.setText(tr("community.link.invalid", self._locale))
             return
 
-        parts = relative_path.parts
-        target_locale: Locale = "en" if parts and parts[0] == "en" else "fr"
-        logical_path = Path(*parts[1:]) if target_locale == "en" else relative_path
-        logical_name = logical_path.as_posix()
-        document = next(
-            (item for item in self._documents if item.french_path == logical_name),
+        name = relative_path.as_posix()
+        target: tuple[Locale, CommunityDocument] | None = next(
+            (
+                (locale, document)
+                for locale in SUPPORTED_LOCALES
+                for document in self._documents
+                if document.path_for(locale) == name
+            ),
             None,
         )
-        if document is None:
+        if target is None:
             self._portal_note.setText(tr("community.link.unavailable", self._locale))
             return
 
+        target_locale, document = target
         encoded_fragment = url.fragment(QUrl.ComponentFormattingOption.FullyEncoded)
         self._pending_anchor = QUrl.fromPercentEncoding(encoded_fragment.encode("ascii"))
         self._apply_locale(target_locale, document.key)

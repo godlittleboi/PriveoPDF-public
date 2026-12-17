@@ -40,6 +40,9 @@ from priveopdf.app.update_checker import (
     check_for_updates,
     validate_https_url,
 )
+from priveopdf.app.update_checker import (
+    prepare_package as prepare_verified_package,
+)
 
 PROTOCOL_VERSION = 1
 MAX_MESSAGE_BYTES = 32 * 1024
@@ -47,7 +50,7 @@ MAX_URL_CHARS = 2048
 MAX_NOTES_CHARS = 4096
 SOURCE_INSTALL_REQUEST = "source-install.request"
 REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}\Z")
-BrokerAction = Literal["ping", "check", "install_source", "open_release"]
+BrokerAction = Literal["ping", "check", "prepare", "install_source", "open_release"]
 
 _RESULT_KEYS = {
     "artifact_sha256",
@@ -90,6 +93,7 @@ _ERROR_CODES = frozenset(
         "port_not_allowed",
         "private_address",
         "private_or_not_found",
+        "package_failed",
         "rate_limited",
         "redirect_not_allowed",
         "response_too_large",
@@ -115,6 +119,7 @@ class BrokerProtocolError(ValueError):
 def request_update_check(
     *,
     allow_source_checkout: bool,
+    prepare_package: bool = False,
     socket_path: Path | None = None,
     timeout_seconds: float = 65.0,
 ) -> UpdateCheckResult:
@@ -126,7 +131,7 @@ def request_update_check(
         response = _request(
             path,
             {
-                "action": "check",
+                "action": "prepare" if prepare_package else "check",
                 "allow_source_checkout": bool(allow_source_checkout),
                 "request_id": request_id,
                 "schema_version": PROTOCOL_VERSION,
@@ -249,7 +254,7 @@ def _handle_connection(
         request_id, action = _validate_request(request)
         if action == "ping":
             return _ack(request_id, True)
-        if action == "check":
+        if action in {"check", "prepare"}:
             result = _perform_check(request, project_root)
             state["release_url"] = _verified_release_url(result)
             # Only the revision this broker just found may be installed (finding N6).
@@ -291,6 +296,10 @@ def _perform_check(request: Mapping[str, Any], project_root: Path) -> UpdateChec
     }
     if set(request) != expected or type(request["allow_source_checkout"]) is not bool:
         raise BrokerProtocolError("invalid check request")
+    if request["action"] == "prepare":
+        if request["allow_source_checkout"] or os.environ.get("PRIVEOPDF_PACKAGE_STAGE") != "1":
+            raise BrokerProtocolError("invalid package request")
+        return prepare_verified_package(Path.home() / "cache" / "offer")
     if request["allow_source_checkout"] and source_checkout_available(project_root):
         return check_source_update(project_root=project_root)
     return check_for_updates()
@@ -515,7 +524,7 @@ def _validate_request(request: Mapping[str, Any]) -> tuple[str, BrokerAction]:
     if not REQUEST_ID_RE.fullmatch(request_id):
         raise BrokerProtocolError("invalid request id")
     action = _bounded_string(request.get("action"), 32)
-    if action not in {"ping", "check", "install_source", "open_release"}:
+    if action not in {"ping", "check", "prepare", "install_source", "open_release"}:
         raise BrokerProtocolError("invalid action")
     if action == "ping" and set(request) != {"action", "request_id", "schema_version"}:
         raise BrokerProtocolError("invalid ping")

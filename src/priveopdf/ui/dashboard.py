@@ -1,17 +1,27 @@
 from __future__ import annotations
 
+import unicodedata
+from functools import partial
+from pathlib import Path
+
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
+    QButtonGroup,
+    QComboBox,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
+    QMenu,
     QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-from priveopdf.app.settings import AppSettings
+from priveopdf.app.settings import AppSettings, HistoryKind
+from priveopdf.domain.jobs import OperationType
 from priveopdf.ui.components import (
     ElidedLabel,
     PdfDropZone,
@@ -20,34 +30,61 @@ from priveopdf.ui.components import (
     SurfacePanel,
     ToolCard,
 )
+from priveopdf.ui.components.catalog_icon import CatalogIcon
 from priveopdf.ui.components.pdf_input import choose_pdf_files
 from priveopdf.ui.i18n import Locale, tr
-from priveopdf.ui.theme.tokens import SPACING
-from priveopdf.ui.tool_specs import TOOL_SPECS, TOOL_SPECS_BY_KEY, ToolSpec
+from priveopdf.ui.theme.tokens import SIZES, SPACING
+from priveopdf.ui.tool_specs import TOOL_SPECS, TOOL_SPECS_BY_KEY, TOOL_SPECS_BY_OPERATION, ToolSpec
 from priveopdf.ui.workspace_state import WorkspaceDocument, preloads_open_documents
 
-# Home grid: available tools fit without scrolling at 1366 x 768.
-CATALOG_COLUMNS = 4
+# Keep a single button per tool, including the shortcuts at the front of the grid.
+_FIRST = ("merge", "split", "compress", "convert_pdf", "edit_pdf", "sign_pdf", "view")
+_FILTERS = ("all", "organize", "edit", "convert", "optimize", "security")
+
+
+def _family(spec: ToolSpec) -> str:
+    group = spec.dashboard_group.removeprefix("dashboard.group.").removesuffix("_pdf")
+    return "convert" if group.startswith("convert_") else group
+
+
+def _card_title(spec: ToolSpec, locale: Locale) -> str:
+    if spec.key in ("word_to_pdf", "powerpoint_to_pdf", "excel_to_pdf"):
+        return tr("dashboard.home." + spec.key, locale)
+    title = tr(spec.title_key, locale).lower()
+    for acronym in ("pdf", "ocr", "html"):
+        title = title.replace(acronym, acronym.upper())
+    return title[:1].upper() + title[1:]
+
+
+def _normalized(text: str) -> str:
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text.casefold()) if not unicodedata.combining(c)
+    )
 
 
 class Dashboard(QWidget):
     tool_requested = Signal(str)
     workspace_files_added = Signal(list)
+    recent_requested = Signal(object)
 
-    def __init__(self, locale: Locale = "en") -> None:
+    def __init__(self, locale: Locale = "en", settings: AppSettings | None = None) -> None:
         super().__init__()
         self.setObjectName("Dashboard")
         self._locale = locale
+        self._settings = settings or AppSettings()
         self._cards: dict[str, ToolCard] = {}
-        self._group_hosts: dict[str, QWidget] = {}
-        self._group_cards: dict[str, QGridLayout] = {}
-        self._catalog_grid: QGridLayout | None = None
+        self._family = "all"
+        self._filters: dict[str, SecondaryButton] = {}
+        self._results: list[str] = []
+        self._columns = 0
+        self._tile_height = 0
         self._workspace_documents: tuple[WorkspaceDocument, ...] = ()
         self._selected_document_id: str | None = None
         self._recommended_key: str | None = None
         self._planned_rows: list[tuple[QLabel, ToolSpec]] = []
 
         scroll = QScrollArea()
+        self._scroll = scroll
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -62,60 +99,101 @@ class Dashboard(QWidget):
         # Context of the open documents; the sidebar keeps the document list itself.
         self._ready_panel = SurfacePanel(role="success")
         self._ready_panel.setObjectName("DashboardReadyPanel")
-        ready_layout = QVBoxLayout(self._ready_panel)
-        ready_layout.setContentsMargins(*(SPACING["lg"],) * 4)
-        ready_layout.setSpacing(SPACING["sm"])
-        heading = QHBoxLayout()
-        heading.setSpacing(SPACING["md"])
+        # Stack the document name under its heading, beside the actions. This
+        # keeps the last tool row visible without reducing title or button sizes.
+        ready_layout = QHBoxLayout(self._ready_panel)
+        ready_layout.setContentsMargins(SPACING["lg"], SPACING["md"], SPACING["lg"], SPACING["md"])
+        ready_layout.setSpacing(SPACING["md"])
+        heading = QVBoxLayout()
+        heading.setSpacing(SPACING["xs"])
         self._ready_title = QLabel()
         self._ready_title.setObjectName("SectionTitle")
         self._ready_summary = ElidedLabel()
         self._ready_summary.setObjectName("HelpText")
         heading.addWidget(self._ready_title)
-        heading.addWidget(self._ready_summary, 1)
+        heading.addWidget(self._ready_summary)
         actions = QHBoxLayout()
         actions.setSpacing(SPACING["md"])
         self._recommended_label = QLabel()
         self._recommended_label.setObjectName("MutedText")
         self._recommended_button = PrimaryButton()
+        self._recommended_button.setObjectName("DashboardNext")
         self._recommended_button.clicked.connect(self._open_recommended_tool)
         self._add_files_button = SecondaryButton()
+        self._add_files_button.setObjectName("DashboardAdd")
         self._add_files_button.clicked.connect(self._browse_files)
         actions.addWidget(self._recommended_label)
         actions.addWidget(self._recommended_button)
-        actions.addStretch(1)
         actions.addWidget(self._add_files_button)
-        ready_layout.addLayout(heading)
+        ready_layout.addLayout(heading, 1)
         ready_layout.addLayout(actions)
         self._ready_panel.setVisible(False)
 
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(SPACING["xl"], SPACING["lg"], SPACING["xl"], SPACING["xl"])
-        layout.setSpacing(SPACING["md"])
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetMinAndMaxSize)
+        layout.setContentsMargins(SPACING["xl"], SPACING["lg"], SPACING["xl"], SPACING["lg"])
+        layout.setSpacing(SPACING["sm"])
         layout.addWidget(self._dropzone)
         layout.addWidget(self._ready_panel)
 
         self._catalog_host = QWidget()
         catalog_layout = QVBoxLayout(self._catalog_host)
         catalog_layout.setContentsMargins(0, 0, 0, 0)
-        catalog_layout.setSpacing(SPACING["sm"])
+        catalog_layout.setSpacing(SPACING["md"])
         catalog_header = QHBoxLayout()
-        catalog_header.setSpacing(SPACING["md"])
-        self._available_title = QLabel()
-        self._available_title.setObjectName("SectionTitle")
+        catalog_header.setSpacing(SPACING["xs"])
+        self._family_box = QComboBox()
+        self._family_box.setObjectName("DashboardFamilies")
+        self._filter_group = QButtonGroup(self)
+        for index, family in enumerate(_FILTERS):
+            button = SecondaryButton()
+            button.setObjectName("DashboardFilter")
+            button.setCheckable(True)
+            self._filter_group.addButton(button, index)
+            self._filters[family] = button
+            self._family_box.addItem("", family)
+            catalog_header.addWidget(button)
+        self._family_box.activated.connect(self._choose_family)
+        self._filter_group.idClicked.connect(self._choose_family)
+        self._filters["all"].setChecked(True)
+        catalog_header.addWidget(self._family_box)
+        catalog_header.addStretch()
         self._search_input = QLineEdit()
         self._search_input.setObjectName("DashboardToolSearch")
         self._search_input.setClearButtonEnabled(True)
-        self._search_input.setMaximumWidth(360)
+        self._search_input.setMaximumWidth(SIZES["catalog_search"])
+        lens = CatalogIcon("search", self._search_input)
+        lens.setFixedSize(*(SIZES["catalog_lens"],) * 2)
+        lens.move(SPACING["md"], (SIZES["button"] - lens.width()) // 2)
+        self._search_input.setFixedHeight(SIZES["button"])
         self._search_input.textChanged.connect(self._filter_available_tools)
-        catalog_header.addWidget(self._available_title)
-        catalog_header.addStretch(1)
+        self._search_input.returnPressed.connect(self._open_first)
+        find = QShortcut(QKeySequence.StandardKey.Find, self)
+        find.activated.connect(self._focus_search)
+        self._recent_button = SecondaryButton()
+        self._recent_menu = QMenu(self._recent_button)
+        self._recent_button.setMenu(self._recent_menu)
+        self._recent_menu.aboutToShow.connect(self._populate_recent_menu)
+        self._operations_button = SecondaryButton()
+        self._operations_menu = QMenu(self._operations_button)
+        self._operations_button.setMenu(self._operations_menu)
+        self._operations_menu.aboutToShow.connect(self._populate_operations_menu)
+        catalog_header.addWidget(self._recent_button)
+        catalog_header.addWidget(self._operations_button)
         catalog_header.addWidget(self._search_input, 1)
         catalog_layout.addLayout(catalog_header)
-        catalog_layout.addLayout(self._build_catalog())
+        self._catalog_grid = self._build_catalog()
+        catalog_layout.addLayout(self._catalog_grid)
+        self._empty = QLabel()
+        self._empty.setObjectName("SectionTitle")
+        self._clear = SecondaryButton()
+        self._clear.clicked.connect(self._reset_search)
+        catalog_layout.addWidget(self._empty, 0, Qt.AlignmentFlag.AlignHCenter)
+        catalog_layout.addWidget(self._clear, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addWidget(self._catalog_host)
 
         self._planned_toggle = SecondaryButton()
+        self._planned_toggle.setVisible(bool(_planned_dashboard_groups()))
         self._planned_toggle.setObjectName("DashboardPlannedToggle")
         self._planned_toggle.clicked.connect(self._toggle_planned_panel)
         layout.addWidget(self._planned_toggle, 0, Qt.AlignmentFlag.AlignLeft)
@@ -145,56 +223,145 @@ class Dashboard(QWidget):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.addWidget(scroll)
         self.set_locale(locale)
+        self.refresh_history_controls()
+
+    def refresh_history_controls(self) -> None:
+        self._recent_menu.clear()
+        self._operations_menu.clear()
+        self._recent_button.setVisible(self._settings.history_enabled("recent"))
+        self._operations_button.setVisible(self._settings.history_enabled("operations"))
+        self._adapt_catalog()
+
+    def _populate_recent_menu(self) -> None:
+        menu = self._recent_menu
+        menu.clear()
+        paths = self._settings.recent_pdfs()
+        names = [path.name for path in paths]
+        for path in paths:
+            text = path.name if names.count(path.name) == 1 else str(path)
+            label = menu.fontMetrics().elidedText(
+                text, Qt.TextElideMode.ElideMiddle, self.width() // 2
+            )
+            action = menu.addAction(label.replace("&", "&&"))
+            action.triggered.connect(partial(self._request_recent, path))
+        self._add_history_footer(menu, "recent")
+
+    def _request_recent(self, path: Path) -> None:
+        self.recent_requested.emit(path)
+
+    def _populate_operations_menu(self) -> None:
+        menu = self._operations_menu
+        menu.clear()
+        for stamp, operation in self._settings.operation_history():
+            spec = TOOL_SPECS_BY_OPERATION.get(operation)
+            if operation is OperationType.COPY_PDF:
+                title = tr("document.copy", self._locale)
+            elif spec is not None:
+                title = tr(spec.title_key, self._locale)
+            else:
+                continue
+            menu.addAction(f"{stamp} · {title}").setEnabled(False)
+        self._add_history_footer(menu, "operations")
+
+    def _add_history_footer(self, menu: QMenu, kind: HistoryKind) -> None:
+        if menu.isEmpty():
+            menu.addAction(tr("dashboard.history.empty", self._locale)).setEnabled(False)
+            return
+        menu.addSeparator()
+        clear = menu.addAction(tr("dashboard.history.clear", self._locale))
+        clear.triggered.connect(partial(self._settings.clear_history, kind))
 
     def _build_catalog(self) -> QGridLayout:
-        """Registry groups packed in bands of CATALOG_COLUMNS equal columns."""
-
         grid = QGridLayout()
-        self._catalog_grid = grid
-        grid.setHorizontalSpacing(SPACING["md"])
-        grid.setVerticalSpacing(SPACING["sm"])
-        for column in range(CATALOG_COLUMNS):
-            grid.setColumnStretch(column, 1)
-        groups = _available_dashboard_groups()
-        specs_by_group = dict(groups)
-        placements = _catalog_placement(
-            tuple((key, len(specs)) for key, specs in groups), CATALOG_COLUMNS
+        grid.setSpacing(SPACING["sm"])
+        specs = sorted(
+            _available_dashboard_specs(),
+            key=lambda spec: _FIRST.index(spec.key) if spec.key in _FIRST else len(_FIRST),
         )
-        for group_key, row, column, span in placements:
-            host = QWidget()
-            host_layout = QVBoxLayout(host)
-            host_layout.setContentsMargins(0, 0, 0, 0)
-            host_layout.setSpacing(SPACING["sm"])
-            host_layout.addWidget(_group_label(group_key, "MutedText"))
-            cards = QGridLayout()
-            cards.setHorizontalSpacing(SPACING["md"])
-            cards.setVerticalSpacing(SPACING["sm"])
-            for inner_column in range(span):
-                cards.setColumnStretch(inner_column, 1)
-            for index, spec in enumerate(specs_by_group[group_key]):
-                card = ToolCard(
-                    spec.key,
-                    tr(spec.title_key, self._locale),
-                    tr(spec.description_key, self._locale),
-                    spec.icon,
-                    spec.role,
-                    compact=True,
-                )
-                card.activated.connect(self.tool_requested.emit)
-                self._cards[spec.key] = card
-                cards.addWidget(card, index // span, index % span)
-            host_layout.addLayout(cards)
-            host_layout.addStretch(1)
-            self._group_hosts[group_key] = host
-            self._group_cards[group_key] = cards
-            grid.addWidget(host, row, column, 1, span)
+        for spec in specs:
+            card = ToolCard(
+                spec.key,
+                tr(spec.title_key, self._locale),
+                tr(spec.description_key, self._locale),
+                spec.icon,
+                spec.role,
+                compact=True,
+                parent=self._catalog_host,
+            )
+            card.activated.connect(self.tool_requested.emit)
+            self._cards[spec.key] = card
         return grid
+
+    def _focus_search(self) -> None:
+        self._search_input.setFocus()
+        self._search_input.selectAll()
+
+    def _open_first(self) -> None:
+        if self._results and self._search_input.text().strip():
+            self._cards[self._results[0]].click()
+
+    def _reset_search(self) -> None:
+        self._choose_family(0)
+        self._focus_search()
+
+    def _choose_family(self, index: int) -> None:
+        self._family = _FILTERS[index]
+        self._family_box.setCurrentIndex(index)
+        self._filters[self._family].setChecked(True)
+        if self._search_input.text():
+            self._search_input.clear()
+        else:
+            self._filter_available_tools("")
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._adapt_catalog()
+
+    def _adapt_catalog(self) -> None:
+        width = self.width() - 2 * SPACING["xl"]
+        history = sum(
+            b.sizeHint().width() + SPACING["xs"]
+            for b in (self._recent_button, self._operations_button)
+            if not b.isHidden()
+        )
+        compact = width - history < SIZES["catalog_compact"]
+        self._family_box.setVisible(compact)
+        for button in self._filters.values():
+            button.setVisible(not compact)
+        columns = (
+            5 if width >= SIZES["catalog_wide"] else max(1, min(4, width // SIZES["catalog_tile"]))
+        )
+        # Base row height on the full catalogue so a search never enlarges its cards.
+        rows = (len(self._cards) + columns - 1) // columns
+        gap = SPACING["sm"]
+        reserved = (
+            2 * SPACING["lg"]
+            + SIZES["catalog_header"]
+            + SIZES["button"]
+            + SPACING["md"]
+            + gap * rows
+        )
+        tile = min(
+            SIZES["catalog_max_height"],
+            max(SIZES["tool_card_compact_min"], (self.height() - reserved) // rows),
+        )
+        if tile == self._tile_height and columns == self._columns:
+            return
+        if tile != self._tile_height:
+            self._tile_height = tile
+            for card in self._cards.values():
+                card.set_catalog_height(tile)
+        for column in range(max(columns, self._columns)):
+            self._catalog_grid.setColumnStretch(column, int(column < columns))
+        self._columns = columns
+        # Clear Qt's cached height-for-width after a change to the row height.
+        self._place_catalog()
 
     def _handle_files(self, files: list) -> None:
         self.workspace_files_added.emit(files)
 
     def _browse_files(self) -> None:
-        pdfs = choose_pdf_files(self, multiple=True, locale=self._locale, settings=AppSettings())
+        pdfs = choose_pdf_files(self, multiple=True, locale=self._locale, settings=self._settings)
         if pdfs:
             self.workspace_files_added.emit(pdfs)
 
@@ -209,8 +376,17 @@ class Dashboard(QWidget):
 
     def set_locale(self, locale: Locale) -> None:
         self._locale = locale
-        self._available_title.setText(tr("dashboard.tools.available", locale))
-        self._search_input.setPlaceholderText(tr("dashboard.search.placeholder", locale))
+        self._recent_button.setText(tr("dashboard.recent", locale))
+        self._operations_button.setText(tr("dashboard.operations", locale))
+        for index, family in enumerate(_FILTERS):
+            name = tr("dashboard.home." + family, locale)
+            self._filters[family].setText(name)
+            self._family_box.setItemText(index, name)
+        self._family_box.setAccessibleName(tr("dashboard.tools.available", locale))
+        self._empty.setText(tr("dashboard.home.none", locale))
+        self._clear.setText(tr("dashboard.home.clear", locale))
+        self._search_input.setPlaceholderText(tr("dashboard.home.search", locale))
+        self._search_input.setToolTip(tr("dashboard.search.accessible", locale) + " (Ctrl+F)")
         self._search_input.setAccessibleName(tr("dashboard.search.accessible", locale))
         self._planned_intro.setText(tr("dashboard.planned.intro", locale))
         self._dropzone.set_locale(locale)
@@ -225,6 +401,9 @@ class Dashboard(QWidget):
             card = self._cards.get(spec.key)
             if card is not None:
                 card.set_text(tr(spec.title_key, locale), tr(spec.description_key, locale))
+                card.set_catalog_text(
+                    _card_title(spec, locale), tr("dashboard.caption." + spec.key, locale)
+                )
         for row, spec in self._planned_rows:
             stage = tr(f"dashboard.planned.stage.{spec.roadmap_stage}", locale)
             row.setText(
@@ -237,6 +416,7 @@ class Dashboard(QWidget):
                 )
             )
         self._refresh_ready_panel()
+        self._adapt_catalog()
         self._filter_available_tools(self._search_input.text())
         self._refresh_planned_toggle()
 
@@ -270,42 +450,76 @@ class Dashboard(QWidget):
     def _filter_available_tools(self, query: str) -> None:
         """Show matching tools; the grid recompacts without empty cells (L7, B34)."""
 
-        normalized = query.strip().casefold()
-        shown: list[tuple[str, list[ToolSpec]]] = []
-        for group_key, specs in _available_dashboard_groups():
-            matching = []
-            for spec in specs:
-                searchable = " ".join(
-                    (tr(spec.title_key, self._locale), tr(spec.description_key, self._locale))
-                ).casefold()
-                matches = not normalized or normalized in searchable
-                self._cards[spec.key].setVisible(matches)
-                if matches:
-                    matching.append(spec)
-            self._group_hosts[group_key].setVisible(bool(matching))
-            if matching:
-                shown.append((group_key, matching))
-        self._place_catalog(shown)
+        normalized = _normalized(query.strip())
+        keywords = {
+            "create_pdf": (
+                "jpg jpeg png txt htm html docx odt xlsx ods pptx odp "
+                "excel calc word writer powerpoint impress"
+            ),
+            "convert_pdf": (
+                "jpg jpeg png txt docx xlsx pptx odt ods odp pdfa verapdf "
+                "word excel powerpoint writer calc impress"
+            ),
+            "protect": "pkcs#12 p12 pfx sha256",
+            "sign_pdf": "pkcs#12 p12 pfx sha256",
+            "scan_to_pdf": "sane scanner usb adf",
+            "word_to_pdf": "word libreoffice writer",
+            "excel_to_pdf": "excel calc libreoffice",
+            "powerpoint_to_pdf": "powerpoint impress libreoffice",
+            "html_to_pdf": "html htm css",
+            "rotate": tr("search.rotate", self._locale),
+            "edit_pdf": tr("search.edit", self._locale),
+            "watermark": tr("search.numbers", self._locale),
+            "ocr_pdf": tr("search.language", self._locale),
+            "view": tr("search.bookmarks", self._locale),
+        }
+        if normalized and self._family != "all":
+            self._family = "all"
+            self._family_box.setCurrentIndex(0)
+            self._filters["all"].setChecked(True)
+        self._results = []
+        words = normalized.split()
+        title_matches: set[str] = set()
+        for key, card in self._cards.items():
+            spec = TOOL_SPECS_BY_KEY[key]
+            if self._family not in ("all", _family(spec)):
+                continue
+            if normalized:
+                searchable = _normalized(
+                    " ".join(
+                        (
+                            card.accessibleName(),
+                            card.accessibleDescription(),
+                            _card_title(spec, self._locale),
+                            tr("dashboard.caption." + key, self._locale),
+                            keywords.get(key, ""),
+                        )
+                    )
+                )
+                if not all(word in searchable for word in words):
+                    continue
+                titles = _normalized(card.accessibleName() + " " + _card_title(spec, self._locale))
+                if all(word in titles for word in words):
+                    title_matches.add(key)
+            self._results.append(key)
+        self._results.sort(key=lambda key: key not in title_matches)
+        self._place_catalog()
+        self._scroll.verticalScrollBar().setValue(0)
 
-    def _place_catalog(self, groups: list[tuple[str, list[ToolSpec]]]) -> None:
+    def _place_catalog(self) -> None:
         grid = self._catalog_grid
-        if grid is None:
-            return
-        for host in self._group_hosts.values():
-            grid.removeWidget(host)
-        placements = _catalog_placement(
-            tuple((key, len(specs)) for key, specs in groups), CATALOG_COLUMNS
-        )
-        specs_by_group = dict(groups)
-        for group_key, row, column, span in placements:
-            cards = self._group_cards[group_key]
-            for spec in specs_by_group[group_key]:
-                cards.removeWidget(self._cards[spec.key])
-            for index, spec in enumerate(specs_by_group[group_key]):
-                cards.addWidget(self._cards[spec.key], index // span, index % span)
-            for inner_column in range(CATALOG_COLUMNS):
-                cards.setColumnStretch(inner_column, 1 if inner_column < span else 0)
-            grid.addWidget(self._group_hosts[group_key], row, column, 1, span)
+        while grid.count():
+            grid.takeAt(0)
+        for key, card in self._cards.items():
+            card.setVisible(key in self._results)
+        for index, key in enumerate(self._results):
+            grid.addWidget(self._cards[key], index // self._columns, index % self._columns)
+        previous: QWidget = self._search_input
+        for key in self._results:
+            QWidget.setTabOrder(previous, self._cards[key])
+            previous = self._cards[key]
+        self._empty.setVisible(not self._results)
+        self._clear.setVisible(not self._results)
 
     def _toggle_planned_panel(self) -> None:
         self._planned_panel.setHidden(not self._planned_panel.isHidden())
@@ -334,37 +548,6 @@ def _available_dashboard_specs() -> tuple[ToolSpec, ...]:
         for spec in sorted(TOOL_SPECS, key=lambda item: item.order)
         if spec.status == "available" and spec.dashboard_visibility == "primary"
     )
-
-
-def _available_dashboard_groups() -> tuple[tuple[str, tuple[ToolSpec, ...]], ...]:
-    """Available tools grouped by registry `dashboard_group`, in registry order."""
-
-    groups: dict[str, list[ToolSpec]] = {}
-    for spec in _available_dashboard_specs():
-        groups.setdefault(spec.dashboard_group, []).append(spec)
-    return tuple((group, tuple(specs)) for group, specs in groups.items())
-
-
-def _catalog_placement(
-    groups: tuple[tuple[str, int], ...], columns: int
-) -> tuple[tuple[str, int, int, int], ...]:
-    """Place each group as (key, band, first column, span) in rows of `columns` cells.
-
-    A group spans as many columns as it has tools (at most `columns`) and wraps
-    its cards inside that span; a group that does not fit in the current band
-    starts the next one. Short groups therefore share a band.
-    """
-
-    placements: list[tuple[str, int, int, int]] = []
-    band = column = 0
-    for key, count in groups:
-        span = max(1, min(count, columns))
-        if column + span > columns:
-            band += 1
-            column = 0
-        placements.append((key, band, column, span))
-        column += span
-    return tuple(placements)
 
 
 def _planned_dashboard_groups() -> tuple[tuple[str, tuple[ToolSpec, ...]], ...]:

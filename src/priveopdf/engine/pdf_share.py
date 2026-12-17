@@ -5,20 +5,30 @@ from __future__ import annotations
 import os
 import stat
 import time
+import zlib
 from collections.abc import Callable
 from pathlib import Path
+from typing import BinaryIO
 
 import pikepdf
 
 from priveopdf.domain.errors import EncryptedPdfError, InputPathError, InvalidPdfError, PdfModError
 from priveopdf.domain.jobs import (
+    EditOptions,
+    FormOptions,
     JobRequest,
     JobResult,
-    OperationType,
     PhotocopyOptions,
     RedactOptions,
     RemoveMetadataOptions,
     WatermarkOptions,
+)
+from priveopdf.domain.share_inspection import EDITABLE_INFO
+from priveopdf.engine.pdf_cleanup import (
+    CleanupRefused,
+    clean_structure,
+    content_fingerprints,
+    verify_clean_structure,
 )
 from priveopdf.engine.pdf_compression import (
     CompressionIntegrityError,
@@ -26,9 +36,11 @@ from priveopdf.engine.pdf_compression import (
     _geometry,
     _reject_signatures,
     has_digital_signature,
+    pdf_syntax_warnings,
     reject_decompression_bombs,
     strip_signatures,
 )
+from priveopdf.engine.share_inspection import MAX_PROPERTIES, _bounded_xmp
 from priveopdf.utils.validation import prepare_pdf_output_path, validate_pdf_inputs
 
 
@@ -50,14 +62,70 @@ def _verify_unsigned(candidate: Path) -> None:
             raise ShareIntegrityError()
 
 
+def _xmp_data(pdf: pikepdf.Pdf) -> bytes | None:
+    if "/Metadata" not in pdf.Root:
+        return None
+    try:
+        return _bounded_xmp(pdf.Root.Metadata)
+    except (OverflowError, ValueError, TypeError, zlib.error):
+        raise ShareIntegrityError() from None
+
+
+def _edited_info(pdf: pikepdf.Pdf, values: tuple[str | None, ...]) -> pikepdf.Dictionary:
+    original = pdf.trailer.get("/Info", pikepdf.Dictionary())
+    if (
+        not isinstance(original, pikepdf.Dictionary)
+        or len(original) > MAX_PROPERTIES
+        or any(
+            not isinstance(value, (pikepdf.String, pikepdf.Name, int, bool))
+            for _, value in original.items()
+        )
+    ):
+        raise ShareIntegrityError()
+    # Do not modify an object that could also be referenced elsewhere in the PDF.
+    edited = pikepdf.Dictionary(dict(original.items()))
+    for field, value in zip(EDITABLE_INFO, values, strict=True):
+        key = "/" + field
+        if value is None:
+            continue
+        if value:
+            edited[key] = pikepdf.String(value)
+        elif key in edited:
+            del edited[key]
+    if len(edited) > MAX_PROPERTIES:
+        raise ShareIntegrityError()
+    return edited
+
+
+def _save_raw_streams(source: pikepdf.Pdf, output: BinaryIO) -> None:
+    """Retain the exact raw page bytes checked by content_fingerprints."""
+    source.save(
+        output,
+        fix_metadata_version=False,
+        compress_streams=False,
+        stream_decode_level=pikepdf.StreamDecodeLevel.none,
+        object_stream_mode=pikepdf.ObjectStreamMode.disable,
+    )
+
+
 def run_share_job(
     job: JobRequest, started: float, progress: Callable[[int, int], None] = lambda *_: None
 ) -> JobResult:
     options = job.options
     if not isinstance(
-        options, (RemoveMetadataOptions, PhotocopyOptions, RedactOptions, WatermarkOptions)
+        options,
+        (
+            RemoveMetadataOptions,
+            PhotocopyOptions,
+            EditOptions,
+            FormOptions,
+            RedactOptions,
+            WatermarkOptions,
+        ),
     ):
         raise ValueError("invalid sharing options")
+    if isinstance(options, EditOptions) and len(job.input_files) != 1:
+        raise InvalidPdfError()
     source_path = job.input_files[0]
     validate_pdf_inputs((source_path,), minimum_count=1)
     candidate = prepare_pdf_output_path(
@@ -73,7 +141,17 @@ def run_share_job(
     try:
         before = os.fstat(fd)
         if (
-            isinstance(options, (PhotocopyOptions, RedactOptions, WatermarkOptions))
+            isinstance(
+                options,
+                (
+                    RemoveMetadataOptions,
+                    PhotocopyOptions,
+                    EditOptions,
+                    FormOptions,
+                    RedactOptions,
+                    WatermarkOptions,
+                ),
+            )
             and options.source_identity
             and options.source_identity
             != (
@@ -92,7 +170,7 @@ def run_share_job(
             pikepdf.open(stream, attempt_recovery=False, suppress_warnings=True) as source,
         ):
             reject_decompression_bombs(source)
-            if source.check_pdf_syntax():
+            if pdf_syntax_warnings(source):
                 raise InvalidPdfError()
             unsigned_copy = False
             try:
@@ -108,17 +186,51 @@ def run_share_job(
                 unsigned_copy = True
             except CompressionIntegrityError:
                 raise ShareIntegrityError() from None
-            if job.operation is OperationType.REMOVE_METADATA:
-                if "/Info" not in source.trailer and "/Metadata" not in source.Root:
-                    return JobResult(
-                        False, (), (), "Aucune propriete globale a retirer.", "metadata_absent"
-                    )
+            if isinstance(options, RemoveMetadataOptions) and options.deep_clean:
+                # The last geometry component is the annotation count, deliberately reset.
+                geometry = tuple((*page[:-1], 0) for page in _geometry(source))
+                fingerprints = content_fingerprints(source)
+                clean_structure(
+                    source, before.st_size, remove_attachments=options.remove_attachments
+                )
+                output_fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                created = True
+                with os.fdopen(output_fd, "wb") as output:
+                    _save_raw_streams(source, output)
+                progress(1, 2)
+                with pikepdf.open(
+                    candidate, attempt_recovery=False, suppress_warnings=True
+                ) as result:
+                    if (
+                        pdf_syntax_warnings(result)
+                        or result.is_encrypted
+                        or _geometry(result) != geometry
+                        or content_fingerprints(result) != fingerprints
+                    ):
+                        raise CleanupRefused()
+                    verify_clean_structure(result)
+                progress(2, 2)
+            elif isinstance(options, RemoveMetadataOptions):
                 geometry = _geometry(source)
-                keys = set(source.Root.keys()) - {"/Metadata"}
-                if "/Info" in source.trailer:
-                    del source.trailer["/Info"]
-                if "/Metadata" in source.Root:
-                    del source.Root["/Metadata"]
+                keys = set(source.Root.keys())
+                expected_info = None
+                expected_xmp = None
+                if options.metadata_edits is not None:
+                    expected_info = _edited_info(source, options.metadata_edits)
+                    if expected_info == source.trailer.get("/Info", pikepdf.Dictionary()):
+                        return JobResult(False, (), (), "Aucun changement.", "metadata_unchanged")
+                    expected_xmp = _xmp_data(source)
+                    source.trailer.Info = source.make_indirect(expected_info)
+                else:
+                    if "/Info" not in source.trailer and "/Metadata" not in source.Root:
+                        return JobResult(
+                            False, (), (), "Aucune propriete globale a retirer.", "metadata_absent"
+                        )
+                    if "/Info" in source.trailer:
+                        del source.trailer["/Info"]
+                    if "/Metadata" in source.Root:
+                        del source.Root["/Metadata"]
+                        keys.remove("/Metadata")
                 output_fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
                 created = True
                 with os.fdopen(output_fd, "wb") as output:
@@ -128,13 +240,76 @@ def run_share_job(
                     candidate, attempt_recovery=False, suppress_warnings=True
                 ) as result:
                     if (
-                        result.check_pdf_syntax()
-                        or "/Info" in result.trailer
-                        or "/Metadata" in result.Root
+                        pdf_syntax_warnings(result)
+                        or (expected_info is None and "/Info" in result.trailer)
+                        or result.trailer.get("/Info") != expected_info
+                        or _xmp_data(result) != expected_xmp
                         or _geometry(result) != geometry
                         or set(result.Root.keys()) != keys
                     ):
                         raise ShareIntegrityError()
+                progress(2, 2)
+            elif isinstance(options, EditOptions):
+                from priveopdf.engine.pdf_edits import (
+                    apply_marks,
+                    marked_fingerprints,
+                    verify_marks,
+                )
+
+                # Resolve passages before any added text or continuation page can match them.
+                expected_text = None
+                expected_marks = None
+                if options.text_change is not None:
+                    from priveopdf.engine.pdf_text_edit import apply_text_change
+
+                    geometry = _geometry(source)
+                    expected_text = apply_text_change(source, options.text_change)
+                if options.marks is not None:
+                    expected_marks = apply_marks(
+                        source,
+                        options.marks,
+                        flatten=options.flatten,
+                        continuation_pages=options.continuation_pages or 0,
+                    )
+                    geometry = _geometry(source)  # includes new pages and annotation counts
+                    if expected_text is not None:
+                        expected_text = marked_fingerprints(
+                            expected_text, expected_marks, len(geometry)
+                        )
+                elif expected_text is None:
+                    raise InvalidPdfError()
+                progress(1, 2)
+                output_fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                created = True
+                with os.fdopen(output_fd, "wb") as output:
+                    if expected_text is not None:
+                        _save_raw_streams(source, output)
+                    else:
+                        source.save(output, fix_metadata_version=False)
+                with pikepdf.open(
+                    candidate, attempt_recovery=False, suppress_warnings=True
+                ) as check:
+                    if (
+                        _geometry(check) != geometry
+                        or pdf_syntax_warnings(check)
+                        or (
+                            expected_text is not None
+                            and content_fingerprints(check) != expected_text
+                        )
+                        or (expected_marks is not None and not verify_marks(check, expected_marks))
+                    ):
+                        raise ShareIntegrityError()
+                progress(2, 2)
+            elif isinstance(options, FormOptions):
+                from priveopdf.engine.pdf_forms import apply_forms, verify_forms
+
+                expected = apply_forms(source, options)
+                output_fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                created = True
+                with os.fdopen(output_fd, "wb") as output:
+                    source.save(output, fix_metadata_version=False)
+                progress(1, 2)
+                verify_forms(candidate, options, expected)
                 progress(2, 2)
             elif isinstance(options, WatermarkOptions):
                 from priveopdf.engine.pdf_watermark import (
@@ -143,7 +318,14 @@ def run_share_job(
                     verify_watermark,
                 )
 
-                spec = WatermarkSpec(options.text, options.layout, options.strength)
+                spec = WatermarkSpec(
+                    options.text,
+                    options.layout,
+                    options.strength,
+                    options.position,
+                    options.first_number,
+                    options.show_total,
+                )
                 annotations = tuple(len(page.obj.get("/Annots", [])) for page in source.pages)
                 if unsigned_copy:
                     strip_signatures(source)

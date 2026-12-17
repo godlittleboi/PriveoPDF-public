@@ -10,7 +10,7 @@ verified.
 
 ## How to use it
 
-Open **Redact PDF** from the home screen, **SECURE PDF** family, or from an
+Open **Redact PDF** from **Home → Secure** or from an
 open PDF with **Tools**. Drop a single PDF.
 
 The pages are shown on the left. Draw a rectangle with the mouse over each

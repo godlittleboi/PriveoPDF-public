@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import ctypes
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
 from priveopdf.domain.errors import PdfModError
 from priveopdf.domain.jobs import OCR_TESSDATA
-from priveopdf.domain.ocr_languages import is_ocr_language_code
+from priveopdf.domain.ocr_languages import (
+    OCR_MAX_SELECTED_LANGUAGES,
+    OCR_SUGGESTION_GROUPS,
+    is_ocr_language_code,
+)
 
 SYSTEM_TESSDATA = OCR_TESSDATA
 # Orientation model shipped by tesseract-ocr-osd, a dependency of tesseract-ocr.
@@ -93,7 +100,7 @@ def detect_turn(
     """Counter-clockwise quarter turn that puts the text upright, with Tesseract's confidence.
 
     (0, 0.0) when the orientation model is absent or the page has too little
-    text to decide: the page is then recognized as displayed.
+    text to decide. The caller can then check for an isolated line.
     """
     _check_image(pixels, size)
     if not (tessdata / f"{OSD_MODEL}.traineddata").is_file():
@@ -127,6 +134,115 @@ def detect_turn(
         tess.delete_api(api)
 
 
+@contextmanager
+def _recognition(
+    pixels: bytes,
+    size: tuple[int, int],
+    languages: tuple[str, ...],
+    tessdata: Path,
+    dpi: int,
+) -> Iterator[tuple[SimpleNamespace, int, bytes, int]]:
+    """Keep the native image and recognized words alive only inside the worker."""
+    if (
+        not languages
+        or len(languages) > OCR_MAX_SELECTED_LANGUAGES
+        or len(set(languages)) != len(languages)
+        or any(not is_ocr_language_code(code) for code in languages)
+    ):
+        raise OcrNativeError()
+    if any(not (tessdata / f"{code}.traineddata").is_file() for code in languages):
+        raise OcrModelMissing()
+    _check_image(pixels, size)
+    tess = _tesseract()
+    api = tess.create()
+    if not api:
+        raise OcrNativeError()
+    try:
+        if tess.init(api, str(tessdata).encode(), "+".join(languages).encode("ascii")) != 0:
+            raise OcrModelMissing()
+        tess.set_variable(api, b"thresholding_method", _SAUVOLA)
+        buffer = ctypes.create_string_buffer(pixels)
+        width, height = size
+        tess.set_image(api, ctypes.cast(buffer, ctypes.c_void_p), width, height, 3, width * 3)
+        tess.set_dpi(api, dpi)
+        if tess.recognize(api, None) != 0:
+            raise OcrNativeError()
+        raw_text = tess.get_text(api)
+        if not raw_text:
+            raise OcrNativeError()
+        try:
+            words = ctypes.string_at(raw_text).strip()
+        finally:
+            tess.delete_text(raw_text)
+        confidence = min(100, max(0, int(tess.mean_confidence(api))))
+        yield tess, api, words, confidence
+    finally:
+        tess.api_end(api)
+        tess.delete_api(api)
+
+
+# Distinct common words, so a repeated header cannot win on its own.
+_COMMON_WORDS = {
+    "eng": "the and this of that is for to with in you on from are have your it an as by or can be",
+    "fra": "le la les des du de une un et au aux vous est pour dans que sur avec nous ce votre en",
+    "deu": "der die das und von den dem des ein eine mit sie wir zu ist für auf im es sich nicht",
+    "ita": "il gli della nel alla sono che con per dei delle una un questo come da di del non ha",
+    "por": "os uma as do dos das da não que para por com mais de se está foi esta como em ao um",
+    "nld": "de het een en van dat voor zijn op te met aan die is in om door niet ook dit naar",
+    "pol": "jest dla oraz nie tego na się do za od przez jako ale czy tym dnia między lub po już",
+    "ron": "un o în de la cu și pentru este care pe din sunt sau se mai fost către prin acest sa",
+    "spa": "el los las una de del y en que la para por con se es un al su como más sus esta usted",
+    "rus": "в и на с за для что как по из от это мы вы ваш вам до или не о но этом этот если",  # noqa: RUF001
+    "ukr": "в і на з за для що як по із від це ми ви ваш вам до або не про та цей якщо",  # noqa: RUF001
+}
+
+
+def _match_language(text: str, installed: tuple[str, ...]) -> str:
+    words = set(re.findall(r"[^\W\d_]+", text.casefold()))
+    # Kana distinguish Japanese from shared Han characters. Require a dominant
+    # script and several distinct markers, not one repeated heading or a name.
+    letters = "".join(words)
+    if len(letters) >= 12:
+        kana = re.findall(r"[ぁ-ゖァ-ヺ]", letters)
+        han = re.findall(r"[一-鿿]", letters)
+        if (len(han) + len(kana)) * 4 >= len(letters) * 3:
+            if len(set(kana)) >= 4 and "jpn" in installed:
+                return "jpn"
+            particles = set(han).intersection(
+                "的了一是在不有和这就为上个我以要他时来用们到作于出发会可下请"
+            )
+            return "chi_sim" if not kana and len(particles) >= 4 and "chi_sim" in installed else ""
+        arabic = re.findall(r"[ء-غف-ي]", letters)
+        if len(arabic) * 4 >= len(letters) * 3:
+            common = "من في على إلى عن مع أن هو أو هذا هذه لكم لهذا ما كان"
+            markers = words.intersection(common.split())
+            return "ara" if len(markers) >= 2 and "ara" in installed else ""
+    scores = sorted(
+        ((len(words.intersection(common.split())), code) for code, common in _COMMON_WORDS.items()),
+        reverse=True,
+    )
+    best, code = scores[0]
+    return code if best >= 4 and best >= scores[1][0] + 2 and code in installed else ""
+
+
+def suggest_language(
+    pixels: bytes, size: tuple[int, int], installed: tuple[str, ...], dpi: int
+) -> str:
+    """Probe one rendered sample by script, without exporting words or a PDF layer."""
+    for group in OCR_SUGGESTION_GROUPS:
+        available = tuple(code for code in group if code in installed)
+        if not available:
+            continue
+        with _recognition(
+            pixels, size, available[:OCR_MAX_SELECTED_LANGUAGES], SYSTEM_TESSDATA, dpi
+        ) as (_, _, words, confidence):
+            if confidence >= 60:
+                code = _match_language(words[:16384].decode("utf-8", errors="ignore"), available)
+                if code:
+                    return code
+    return ""
+
+
 def text_layer(
     pixels: bytes,
     size: tuple[int, int],
@@ -141,58 +257,31 @@ def text_layer(
     operation supplies the fixed system model path. No extracted text is logged
     or returned.
     """
-    if (
-        not languages
-        or len(languages) > 3
-        or len(set(languages)) != len(languages)
-        or any(not is_ocr_language_code(code) for code in languages)
-    ):
-        raise OcrNativeError()
-    if any(not (tessdata / f"{code}.traineddata").is_file() for code in languages):
-        raise OcrModelMissing()
-    _check_image(pixels, size)
     layer_path = base.with_suffix(".pdf")
     if layer_path.exists() or layer_path.is_symlink():
         raise OcrNativeError()
-    tess = _tesseract()
-    api = tess.create()
-    if not api:
-        raise OcrNativeError()
     complete = False
     try:
-        if tess.init(api, str(tessdata).encode(), "+".join(languages).encode("ascii")) != 0:
-            raise OcrModelMissing()
-        tess.set_variable(api, b"thresholding_method", _SAUVOLA)
-        buffer = ctypes.create_string_buffer(pixels)
-        width, height = size
-        tess.set_image(api, ctypes.cast(buffer, ctypes.c_void_p), width, height, 3, width * 3)
-        tess.set_dpi(api, _DPI)
-        if tess.recognize(api, None) != 0:
-            raise OcrNativeError()
-        raw_text = tess.get_text(api)
-        if not raw_text:
-            raise OcrNativeError()
-        try:
-            recognized = bool(ctypes.string_at(raw_text).strip())
-        finally:
-            tess.delete_text(raw_text)
-        confidence = max(0, int(tess.mean_confidence(api)))
-        renderer = tess.renderer_create(str(base).encode(), str(tessdata).encode(), 1)
-        if not renderer:
-            raise OcrNativeError()
-        try:
-            if not tess.begin(renderer, b"PriveoPDF OCR"):
+        with _recognition(pixels, size, languages, tessdata, _DPI) as (
+            tess,
+            api,
+            words,
+            confidence,
+        ):
+            renderer = tess.renderer_create(str(base).encode(), str(tessdata).encode(), 1)
+            if not renderer:
                 raise OcrNativeError()
-            added = bool(tess.add(renderer, api))
-            finished = bool(tess.end(renderer))
-            if not (added and finished):
-                raise OcrNativeError()
-        finally:
-            tess.delete_renderer(renderer)
+            try:
+                if not tess.begin(renderer, b"PriveoPDF OCR"):
+                    raise OcrNativeError()
+                added = bool(tess.add(renderer, api))
+                finished = bool(tess.end(renderer))
+                if not (added and finished):
+                    raise OcrNativeError()
+            finally:
+                tess.delete_renderer(renderer)
         complete = True
     finally:
-        tess.api_end(api)
-        tess.delete_api(api)
         if not complete:
             layer_path.unlink(missing_ok=True)
-    return layer_path, recognized, confidence
+    return layer_path, bool(words), confidence

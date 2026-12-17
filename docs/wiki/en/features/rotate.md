@@ -2,24 +2,39 @@
 
 ## What it does
 
-Correct the orientation of selected pages or an entire PDF.
+Correct the orientation of a document or hide margins in a copy.
+The tool opens in **Rotate** mode.
 
 ## How to use it
 
-Pages are on the left; settings, destination, and the button are in the right
-column. Turn with **ROTATE LEFT** or **ROTATE RIGHT**: each click adds a
-quarter turn and the resulting angle is shown. The target is **All pages** by
-default; choose **Selected pages** or **Active page** to narrow it. Check the
-preview. A destination is proposed in the PDF’s folder; **CHANGE…** lets you
-choose another one. Click **ROTATE PAGES**.
+Open the PDF. The default target is **All pages**. Choose **Selected pages**
+to work on checked thumbnails or **Active page** for the displayed page only.
+
+- In **Rotate** mode, click **ROTATE LEFT** or **ROTATE RIGHT**. Each click
+  adds a quarter turn and shows the resulting angle. Check the preview,
+  then click **ROTATE PAGES**.
+- In **Crop** mode, set the left, right, top and bottom margins from 0 to 45%
+  each. A left margin of 10% hides a tenth of the visible width of each
+  targeted page, even on previously rotated pages. Check the preview,
+  then click **CROP PAGES**.
+
+Check the proposed destination before you run the operation. Use **CHANGE…**
+to choose another location.
 
 ## Result
 
-A new PDF contains the selected rotations. The result appears below the button, with **OPEN PDF**, **OPEN FOLDER** and **CONTINUE WITH…**. The source file
-remains unchanged.
+A new PDF contains the modified pages. The source file stays unchanged.
+When cropping, the tool checks the dimensions and visible box of every page
+before publishing the copy. The result appears below the button with
+**OPEN PDF**, **OPEN FOLDER** and **CONTINUE WITH…**.
 
 ## Limits
 
-Only 90, 180, and 270 degrees produce a file: at 0°, the button stays disabled
-and explains why, since the PDF would be unchanged. The preview shows orientation but
-does not edit page content.
+**Cropping does not remove content.** It changes the visible area
+(`CropBox`) of the PDF. Hidden text and images remain recoverable.
+To remove confidential information, use **Redact PDF** on the original.
+Cropping refuses digitally signed PDFs.
+
+The action stays disabled for a rotation of 0° or when all crop margins
+are zero. To apply both operations, use **CONTINUE WITH…** on the first
+copy and select the other mode.

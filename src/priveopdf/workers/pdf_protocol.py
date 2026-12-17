@@ -8,23 +8,43 @@ from pathlib import Path
 from typing import Literal, cast
 
 from priveopdf.domain.document_inspection import DocumentInspection
+from priveopdf.domain.edits import ART_INLINE_BYTES, ART_MAX_BYTES, ART_THUMBNAIL_SIDE, Artwork
+from priveopdf.domain.forms import MAX_FIELDS, MAX_OPTIONS, FormField, FormReport
 from priveopdf.domain.jobs import (
-    PASSWORD_OPERATIONS,
+    COMPRESSION_PROFILES,
+    CONVERSION_FORMATS,
+    CREATE_ORIENTATIONS,
+    CREATE_PAPER_SIZES,
+    JPEG_QUALITY_MAX,
+    JPEG_QUALITY_MIN,
+    MAX_CROP_MARGIN,
+    MAX_FIRST_NUMBER,
+    SECRET_OPERATIONS,
     CompressionMetrics,
     JobRequest,
     JobResult,
     OperationOptions,
     OperationType,
+    SignatureCheck,
     allowed_option_keys,
 )
-from priveopdf.domain.ocr_languages import validate_ocr_languages
+from priveopdf.domain.ocr_languages import OCR_SUGGESTION_LANGUAGES, validate_ocr_languages
 from priveopdf.domain.page_ranges import PageRange
 from priveopdf.domain.paper_sizes import (
     MAX_PDF_PAGE_MM,
     MIN_PDF_PAGE_MM,
     validate_page_dimension_mm,
 )
-from priveopdf.domain.share_inspection import CATEGORIES, STATES, MetadataProperty, ShareInspection
+from priveopdf.domain.share_inspection import (
+    CATEGORIES,
+    EDITABLE_INFO,
+    MAX_SCAN_PAGES,
+    PAGE_SIGNALS,
+    STATES,
+    MetadataProperty,
+    ShareInspection,
+    validate_metadata_edits,
+)
 
 PROTOCOL_NAME = "priveopdf.pdf-worker"
 PROTOCOL_VERSION = 1
@@ -39,13 +59,25 @@ MAX_WARNING_CHARS = 128
 MAX_USER_MESSAGE_CHARS = 512
 MAX_TECHNICAL_CODE_CHARS = 128
 
-WorkerAction = Literal["structural_job", "page_count", "inspect_document", "inspect_share"]
+WorkerAction = Literal[
+    "structural_job",
+    "page_count",
+    "inspect_document",
+    "inspect_share",
+    "verify_signature",
+    "inspect_forms",
+    "read_artwork",
+    "read_thumbnail",
+    "detect_ocr_language",
+]
 
 _REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}")
 _SAFE_CODE_RE = re.compile(r"[a-z0-9_.:-]+")
 _UNIX_ABSOLUTE_PATH_RE = re.compile(r"(?<![\w.-])/(?:[^\s:/]+/)*[^\s:/]+")
 _WINDOWS_ABSOLUTE_PATH_RE = re.compile(r"(?<![\w.-])[A-Za-z]:\\[^\s]+")
-_SECRET_RE = re.compile(r"(?i)\b(password|passphrase|pwd|mot de passe)\s*[:=]\s*[^\s;]+")
+_SECRET_RE = re.compile(
+    r"(?i)\b(owner_password|password|passphrase|pwd|mot de passe)\s*[:=]\s*[^\s;]+"
+)
 
 
 class ProtocolError(ValueError):
@@ -73,33 +105,69 @@ class InspectionResponse:
     inspection: DocumentInspection
 
 
-type WorkerResponse = JobResult | PageCountResponse | InspectionResponse | ShareInspection
+type WorkerResponse = (
+    JobResult
+    | PageCountResponse
+    | InspectionResponse
+    | ShareInspection
+    | FormReport
+    | SignatureCheck
+    | Artwork
+    | str
+)
 
 
 def encode_job_request(request_id: str, job: JobRequest) -> bytes:
     _validate_request_id(request_id)
+    images: list[bytes] = []
     payload: dict[str, object] = {
         "operation": job.operation.value,
         "input_files": [_path_text(path) for path in job.input_files],
         "output_dir": _path_text(job.output_dir),
-        "options": _encode_options(job.operation, job.options),
+        "options": _encode_options(job.operation, job.options, images),
         "naming_strategy": job.naming_strategy,
         "job_id": request_id,
     }
-    if job.operation in PASSWORD_OPERATIONS:
+    if job.operation in SECRET_OPERATIONS:
         payload["password"] = job.password
-    return _encode_request(request_id, "structural_job", payload)
+    if job.owner_password is not None:
+        payload["owner_password"] = job.owner_password
+    header = _encode_request(request_id, "structural_job", payload)
+    return b"".join((header, b"\0", *images)) if images else header
 
 
 def encode_path_request(request_id: str, action: WorkerAction, path: Path) -> bytes:
-    if action not in {"page_count", "inspect_document", "inspect_share"}:
+    if action not in {
+        "page_count",
+        "inspect_document",
+        "inspect_share",
+        "verify_signature",
+        "inspect_forms",
+        "read_artwork",
+        "read_thumbnail",
+        "detect_ocr_language",
+    }:
         raise ProtocolError("path requests support only document actions")
     _validate_request_id(request_id)
     return _encode_request(request_id, action, {"path": _path_text(path)})
 
 
+def _split_pixels(frame: bytes, limit: int) -> tuple[bytes, bytes]:
+    # A raw NUL cannot occur inside JSON. Keep the existing JSON budget and
+    # bound the optional uncompressed RGBA part separately, before parsing.
+    if not isinstance(frame, bytes) or len(frame) > limit + 1 + ART_MAX_BYTES:
+        raise ProtocolError("invalid worker frame")
+    offset = frame.find(b"\0", 0, limit + 1)
+    if offset < 0:
+        return frame, b""
+    if not 0 < len(frame) - offset - 1 <= ART_MAX_BYTES:
+        raise ProtocolError("invalid image size")
+    return frame[:offset], frame[offset + 1 :]
+
+
 def decode_request(frame: bytes) -> WorkerRequest:
-    envelope = _decode_object(frame, MAX_REQUEST_BYTES)
+    header, pixels = _split_pixels(frame, MAX_REQUEST_BYTES)
+    envelope = _decode_object(header, MAX_REQUEST_BYTES)
     _require_exact_keys(
         envelope,
         {"protocol", "version", "type", "request_id", "action", "payload"},
@@ -111,7 +179,9 @@ def decode_request(frame: bytes) -> WorkerRequest:
     payload = _required_object(envelope, "payload")
 
     if action == "structural_job":
-        return WorkerRequest(request_id, action, _decode_job(payload, request_id))
+        return WorkerRequest(request_id, action, _decode_job(payload, request_id, pixels))
+    if pixels:
+        raise ProtocolError("unexpected image data")
 
     _require_exact_keys(payload, {"path"})
     path = Path(_required_path(payload, "path"))
@@ -130,10 +200,7 @@ def encode_job_response(request_id: str, result: JobResult) -> bytes:
         "duration_ms": result.duration_ms,
     }
     if result.compression is not None:
-        response["compression"] = {
-            "source_bytes": result.compression.source_bytes,
-            "candidate_bytes": result.compression.candidate_bytes,
-        }
+        response["compression"] = asdict(result.compression)
     return _encode_response(request_id, "structural_job", response)
 
 
@@ -168,6 +235,26 @@ def encode_page_count_response(
     return _encode_response(request_id, "page_count", response)
 
 
+def encode_artwork_response(
+    request_id: str, pixels: Artwork | str, *, thumbnail: bool = False
+) -> bytes:
+    if isinstance(pixels, Artwork):
+        if not thumbnail and len(pixels.rgba) > ART_INLINE_BYTES:
+            header = _encode_response(
+                request_id, "read_artwork", {"pixels": [pixels.width, pixels.height]}
+            )
+            return header + b"\0" + pixels.rgba
+        pixels = pixels.encoded()
+    action: WorkerAction = "read_thumbnail" if thumbnail else "read_artwork"
+    return _encode_response(request_id, action, {"pixels": pixels})
+
+
+def encode_language_response(request_id: str, language: str) -> bytes:
+    if language not in ("", *OCR_SUGGESTION_LANGUAGES):
+        raise ProtocolError("invalid OCR suggestion")
+    return _encode_response(request_id, "detect_ocr_language", {"language": language})
+
+
 def encode_inspection_response(request_id: str, inspection: DocumentInspection) -> bytes:
     response = {
         "page_count": inspection.page_count,
@@ -189,6 +276,9 @@ def decode_response(
     expected_request_id: str,
     expected_action: WorkerAction,
 ) -> WorkerResponse:
+    pixels = b""
+    if expected_action == "read_artwork":
+        frame, pixels = _split_pixels(frame, MAX_RESPONSE_BYTES)
     envelope = _decode_object(frame, MAX_RESPONSE_BYTES)
     _require_exact_keys(
         envelope,
@@ -207,6 +297,54 @@ def decode_response(
         return _decode_job_response(result)
     if action == "page_count":
         return _decode_page_count_response(result)
+    if action == "detect_ocr_language":
+        _require_exact_keys(result, {"language"})
+        language = _required_string(
+            result, "language", max(map(len, OCR_SUGGESTION_LANGUAGES)), allow_empty=True
+        )
+        if language not in ("", *OCR_SUGGESTION_LANGUAGES):
+            raise ProtocolError("invalid OCR suggestion")
+        return language
+    if action in ("read_artwork", "read_thumbnail"):
+        _require_exact_keys(result, {"pixels"})
+        data = result["pixels"]
+        try:
+            if pixels:
+                if not isinstance(data, list) or len(data) != 2:
+                    raise ProtocolError("missing image size")
+                return Artwork(data[0], data[1], pixels)
+            if data == "":
+                return ""
+            art = Artwork.decode(data)
+            if action == "read_thumbnail" and max(art.width, art.height) > ART_THUMBNAIL_SIDE:
+                raise ProtocolError("invalid thumbnail")
+            return art.encoded()
+        except ValueError as exc:
+            raise ProtocolError("invalid image response") from exc
+    if action == "verify_signature":
+        _require_exact_keys(
+            result, {"status", "fingerprint", "profile", "algorithm", "valid_from", "valid_until"}
+        )
+        try:
+            return SignatureCheck(
+                _required_string(result, "status", 20),
+                _required_string(result, "fingerprint", 64, allow_empty=True),
+                _required_string(result, "profile", 5, allow_empty=True),
+                _required_string(result, "algorithm", 24, allow_empty=True),
+                _required_string(result, "valid_from", 19, allow_empty=True),
+                _required_string(result, "valid_until", 19, allow_empty=True),
+            )
+        except ValueError:
+            raise ProtocolError("invalid verification response") from None
+    if action == "inspect_forms":
+        _require_exact_keys(result, {"fields", "error"})
+        try:
+            return FormReport(
+                _decode_form_fields(result["fields"]),
+                _required_string(result, "error", 20, allow_empty=True),
+            )
+        except ValueError:
+            raise ProtocolError("invalid form inspection") from None
     if action == "inspect_share":
         return _decode_share_response(result)
     return _decode_inspection_response(result)
@@ -312,14 +450,24 @@ def _worker_action(value: object) -> WorkerAction:
         return "structural_job"
     if value == "page_count":
         return "page_count"
+    if value == "read_artwork":
+        return "read_artwork"
+    if value == "read_thumbnail":
+        return "read_thumbnail"
+    if value == "verify_signature":
+        return "verify_signature"
+    if value == "inspect_forms":
+        return "inspect_forms"
     if value == "inspect_share":
         return "inspect_share"
+    if value == "detect_ocr_language":
+        return "detect_ocr_language"
     if value == "inspect_document":
         return "inspect_document"
     raise ProtocolError("unsupported worker action")
 
 
-def _decode_job(payload: dict[str, object], request_id: str) -> JobRequest:
+def _decode_job(payload: dict[str, object], request_id: str, pixels: bytes) -> JobRequest:
     operation_text = _required_string(payload, "operation", 64)
     try:
         operation = OperationType(operation_text)
@@ -329,14 +477,20 @@ def _decode_job(payload: dict[str, object], request_id: str) -> JobRequest:
     _require_exact_keys(
         payload,
         {"operation", "input_files", "output_dir", "options", "naming_strategy", "job_id"}
-        | ({"password"} if operation in PASSWORD_OPERATIONS else set()),
+        | ({"password"} if operation in SECRET_OPERATIONS else set())
+        | (
+            {"owner_password"}
+            if operation is OperationType.PROTECT_PDF
+            and isinstance(payload.get("owner_password"), str)
+            else set()
+        ),
     )
     input_values = _required_list(payload, "input_files", MAX_INPUT_FILES)
     if not input_values:
         raise ProtocolError("at least one input path is required")
     input_files = tuple(Path(_path_value(value)) for value in input_values)
     output_dir = Path(_required_path(payload, "output_dir"))
-    options = _decode_options(operation, _required_object(payload, "options"))
+    options = _decode_options(operation, _required_object(payload, "options"), pixels)
     naming_strategy = _required_string(payload, "naming_strategy", 32)
     if naming_strategy != "explicit":
         raise ProtocolError("unsupported naming strategy")
@@ -351,6 +505,7 @@ def _decode_job(payload: dict[str, object], request_id: str) -> JobRequest:
             naming_strategy="explicit",
             job_id=request_id,
             password=cast(str | None, payload.get("password")),
+            owner_password=cast(str | None, payload.get("owner_password")),
         )
     except (TypeError, ValueError) as exc:
         raise ProtocolError("invalid job request") from exc
@@ -359,6 +514,7 @@ def _decode_job(payload: dict[str, object], request_id: str) -> JobRequest:
 def _encode_options(
     operation: OperationType,
     options: OperationOptions,
+    images: list[bytes],
 ) -> dict[str, object]:
     allowed = allowed_option_keys(operation)
     if not all(isinstance(key, str) and key in allowed for key in options):
@@ -370,15 +526,48 @@ def _encode_options(
             if not isinstance(value, Path):
                 raise ProtocolError("output_path must be a Path")
             encoded[key] = _path_text(value)
-        elif key in {"page_numbers", "page_order"}:
+        elif key in {"page_numbers", "page_order", "bookmark_pages"}:
             encoded[key] = _encode_int_sequence(value)
+        elif key == "fields":
+            if not isinstance(value, tuple) or not all(
+                isinstance(item, FormField) for item in value
+            ):
+                raise ProtocolError("invalid fields")
+            encoded[key] = [asdict(item) for item in value]
+        elif key == "metadata_edits":
+            encoded[key] = validate_metadata_edits(value)
         elif key == "languages":
             encoded[key] = _language_codes(value)
+        elif key == "text_change":
+            from priveopdf.domain.edits import TextChange
+
+            if not isinstance(value, TextChange):
+                raise ProtocolError("invalid text change")
+            encoded[key] = asdict(value)
+        elif key == "marks":
+            from priveopdf.domain.edits import check_marks
+
+            marks = check_marks(value)
+            # Keep small messages compatible with the original JSON codec.
+            inline = sum(len(m.artwork.rgba) for m in marks if m.artwork) <= 24 * 1024
+            rows = []
+            for mark in marks:
+                row = vars(mark).copy()
+                art = mark.artwork
+                if art and not inline:
+                    row["artwork"] = [art.width, art.height]
+                    images.append(art.rgba)
+                elif art:
+                    row["artwork"] = art.encoded()
+                rows.append(row)
+            encoded[key] = rows
         elif key == "areas":
             encoded[key] = _encode_areas(value)
-        elif key in {"text", "layout", "strength"}:
+        elif key == "first_number":
+            encoded[key] = _bounded_int(value, minimum=1, maximum=MAX_FIRST_NUMBER)
+        elif key in {"text", "layout", "strength", "position"}:
             encoded[key] = _watermark_option(key, value)
-        elif key == "source_identity":
+        elif key in {"source_identity", "certificate_identity"}:
             if not isinstance(value, tuple) or len(value) not in {0, 5}:
                 raise ProtocolError("invalid preview identity")
             encoded[key] = [_bounded_int(v, minimum=0, maximum=2**64 - 1) for v in value]
@@ -386,9 +575,23 @@ def _encode_options(
             encoded[key] = _encode_page_groups(value)
         elif key == "ranges":
             encoded[key] = _encode_page_ranges(value)
+        elif key == "crop_margins":
+            if not isinstance(value, tuple) or len(value) != 4:
+                raise ProtocolError("invalid crop margins")
+            encoded[key] = [_bounded_int(v, minimum=0, maximum=MAX_CROP_MARGIN) for v in value]
         elif key == "angle":
             encoded[key] = _bounded_int(value, minimum=0, maximum=360)
-        elif key == "insert_after_page":
+        elif key in {"paper_size", "orientation", "margin_mm"}:
+            encoded[key] = _page_layout_option(key, value)
+        elif key == "continuation_pages":
+            encoded[key] = _bounded_int(value, minimum=1, maximum=1000)
+        elif key == "dpi":
+            encoded[key] = _bounded_int(value, minimum=72, maximum=300)
+        elif key == "output_format":
+            if not isinstance(value, str) or value not in CONVERSION_FORMATS:
+                raise ProtocolError("unsupported conversion format")
+            encoded[key] = value
+        elif key in {"insert_after_page", "visible_page"}:
             encoded[key] = _bounded_int(value, minimum=0, maximum=10_000_000)
         elif key in {"width_mm", "height_mm"}:
             encoded[key] = _bounded_real(value)
@@ -396,12 +599,29 @@ def _encode_options(
             if not isinstance(value, str) or not value or len(value) > 255:
                 raise ProtocolError("base_name must be a bounded string")
             encoded[key] = value
-        elif key in {"replace_input", "allow_unsigned_copy"}:
+        elif key == "jpeg_quality":
+            encoded[key] = _bounded_int(value, minimum=JPEG_QUALITY_MIN, maximum=JPEG_QUALITY_MAX)
+        elif key in {
+            "flatten",
+            "replace_input",
+            "deep_clean",
+            "remove_attachments",
+            "allow_print",
+            "allow_copy",
+            "allow_modify",
+            "allow_unsigned_copy",
+            "report_quality",
+            "linearize",
+            "keep_text",
+            "pades",
+            "large_images_only",
+            "show_total",
+        }:
             if type(value) is not bool:
                 raise ProtocolError(f"{key} must be a boolean")
             encoded[key] = value
         elif key == "profile":
-            if not isinstance(value, str) or value not in {"lossless", "strong"}:
+            if not isinstance(value, str) or value not in COMPRESSION_PROFILES:
                 raise ProtocolError("unsupported compression profile")
             encoded[key] = value
         else:
@@ -420,8 +640,18 @@ def _encode_areas(value: object) -> list[list[float]]:
         raise ProtocolError("invalid redaction area") from exc
 
 
+def _page_layout_option(key: str, value: object) -> str | int:
+    if key == "margin_mm":
+        return _bounded_int(value, minimum=0, maximum=50)
+    choices = CREATE_PAPER_SIZES if key == "paper_size" else CREATE_ORIENTATIONS
+    if not isinstance(value, str) or value not in choices:
+        raise ProtocolError("invalid page layout")
+    return value
+
+
 def _watermark_option(key: str, value: object) -> str:
     from priveopdf.domain.jobs import (
+        NUMBER_POSITIONS,
         WATERMARK_LAYOUTS,
         WATERMARK_STRENGTHS,
         validate_watermark_text,
@@ -429,10 +659,14 @@ def _watermark_option(key: str, value: object) -> str:
 
     if key == "text":
         try:
-            return validate_watermark_text(value)
+            return "" if value == "" else validate_watermark_text(value)
         except ValueError as exc:
             raise ProtocolError("invalid watermark text") from exc
-    choices = WATERMARK_LAYOUTS if key == "layout" else WATERMARK_STRENGTHS
+    choices = {
+        "layout": WATERMARK_LAYOUTS,
+        "strength": WATERMARK_STRENGTHS,
+        "position": NUMBER_POSITIONS,
+    }[key]
     if not isinstance(value, str) or value not in choices:
         raise ProtocolError(f"unsupported watermark {key}")
     return value
@@ -461,7 +695,10 @@ def _decode_areas(value: object) -> tuple[tuple[int, float, float, float, float]
 def _decode_options(
     operation: OperationType,
     options: dict[str, object],
+    pixels: bytes,
 ) -> dict[str, object]:
+    if pixels and (operation is not OperationType.EDIT_PDF or "marks" not in options):
+        raise ProtocolError("unexpected image data")
     allowed = allowed_option_keys(operation)
     if not all(key in allowed for key in options):
         raise ProtocolError("job contains unsupported options")
@@ -469,15 +706,36 @@ def _decode_options(
     for key, value in options.items():
         if key == "output_path":
             decoded[key] = Path(_path_value(value))
-        elif key in {"page_numbers", "page_order"}:
+        elif key in {"page_numbers", "page_order", "bookmark_pages"}:
             decoded[key] = tuple(_decode_int_list(value))
+        elif key == "fields":
+            decoded[key] = _decode_form_fields(value)
+        elif key == "metadata_edits":
+            # The domain checks every entry before the worker receives the job.
+            decoded[key] = tuple(_list_value(value, len(EDITABLE_INFO)))
         elif key == "languages":
             decoded[key] = _language_codes(value)
+        elif key == "text_change":
+            from priveopdf.domain.edits import read_change
+
+            try:
+                decoded[key] = read_change(value)
+            except (ValueError, TypeError):
+                raise ProtocolError("invalid text change") from None
+        elif key == "marks":
+            from priveopdf.domain.edits import read_marks
+
+            try:
+                decoded[key] = read_marks(value, pixels=pixels)
+            except (ValueError, TypeError, OverflowError) as exc:
+                raise ProtocolError("invalid marks") from exc
         elif key == "areas":
             decoded[key] = _decode_areas(value)
-        elif key in {"text", "layout", "strength"}:
+        elif key == "first_number":
+            decoded[key] = _bounded_int(value, minimum=1, maximum=MAX_FIRST_NUMBER)
+        elif key in {"text", "layout", "strength", "position"}:
             decoded[key] = _watermark_option(key, value)
-        elif key == "source_identity":
+        elif key in {"source_identity", "certificate_identity"}:
             items = _list_value(value, 5)
             if len(items) not in {0, 5}:
                 raise ProtocolError("invalid preview identity")
@@ -487,9 +745,24 @@ def _decode_options(
             decoded[key] = tuple(tuple(_decode_int_list(group)) for group in groups)
         elif key == "ranges":
             decoded[key] = tuple(_decode_page_range(item) for item in _list_value(value))
+        elif key == "crop_margins":
+            items = _list_value(value, 4)
+            if len(items) != 4:
+                raise ProtocolError("invalid crop margins")
+            decoded[key] = tuple(_bounded_int(v, minimum=0, maximum=MAX_CROP_MARGIN) for v in items)
         elif key == "angle":
             decoded[key] = _bounded_int(value, minimum=0, maximum=360)
-        elif key == "insert_after_page":
+        elif key in {"paper_size", "orientation", "margin_mm"}:
+            decoded[key] = _page_layout_option(key, value)
+        elif key == "continuation_pages":
+            decoded[key] = _bounded_int(value, minimum=1, maximum=1000)
+        elif key == "dpi":
+            decoded[key] = _bounded_int(value, minimum=72, maximum=300)
+        elif key == "output_format":
+            if not isinstance(value, str) or value not in CONVERSION_FORMATS:
+                raise ProtocolError("unsupported conversion format")
+            decoded[key] = value
+        elif key in {"insert_after_page", "visible_page"}:
             decoded[key] = _bounded_int(value, minimum=0, maximum=10_000_000)
         elif key in {"width_mm", "height_mm"}:
             decoded[key] = _bounded_real(value)
@@ -497,12 +770,29 @@ def _decode_options(
             if not isinstance(value, str) or not value or len(value) > 255:
                 raise ProtocolError("base_name must be a bounded string")
             decoded[key] = value
-        elif key in {"replace_input", "allow_unsigned_copy"}:
+        elif key == "jpeg_quality":
+            decoded[key] = _bounded_int(value, minimum=JPEG_QUALITY_MIN, maximum=JPEG_QUALITY_MAX)
+        elif key in {
+            "flatten",
+            "replace_input",
+            "deep_clean",
+            "remove_attachments",
+            "allow_print",
+            "allow_copy",
+            "allow_modify",
+            "allow_unsigned_copy",
+            "report_quality",
+            "linearize",
+            "keep_text",
+            "pades",
+            "large_images_only",
+            "show_total",
+        }:
             if type(value) is not bool:
                 raise ProtocolError(f"{key} must be a boolean")
             decoded[key] = value
         elif key == "profile":
-            if not isinstance(value, str) or value not in {"lossless", "strong"}:
+            if not isinstance(value, str) or value not in COMPRESSION_PROFILES:
                 raise ProtocolError("unsupported compression profile")
             decoded[key] = value
         else:
@@ -593,13 +883,20 @@ def _decode_job_response(result: dict[str, object]) -> JobResult:
     metrics = None
     if "compression" in result:
         sizes = _required_object(result, "compression")
-        _require_exact_keys(sizes, {"source_bytes", "candidate_bytes"})
-        metrics = CompressionMetrics(
-            source_bytes=_bounded_int(sizes.get("source_bytes"), minimum=1, maximum=64 * 1024**3),
-            candidate_bytes=_bounded_int(
-                sizes.get("candidate_bytes"), minimum=1, maximum=64 * 1024**3
-            ),
-        )
+        _require_exact_keys(sizes, {"source_bytes", "candidate_bytes", "linearized", "repaired"})
+        try:
+            metrics = CompressionMetrics(
+                linearized=_required_bool(sizes, "linearized"),
+                repaired=_required_bool(sizes, "repaired"),
+                source_bytes=_bounded_int(
+                    sizes.get("source_bytes"), minimum=1, maximum=64 * 1024**3
+                ),
+                candidate_bytes=_bounded_int(
+                    sizes.get("candidate_bytes"), minimum=1, maximum=64 * 1024**3
+                ),
+            )
+        except (TypeError, ValueError) as exc:
+            raise ProtocolError("incoherent compression result") from exc
     _require_exact_keys(
         result,
         {
@@ -832,6 +1129,60 @@ def _safe_response_code(value: object) -> str:
     return value
 
 
+def encode_signature_response(request_id: str, report: SignatureCheck) -> bytes:
+    return _encode_response(request_id, "verify_signature", asdict(report))
+
+
+def encode_forms_response(request_id: str, report: FormReport) -> bytes:
+    return _encode_response(request_id, "inspect_forms", asdict(report))
+
+
+def _decode_form_fields(value: object) -> tuple[FormField, ...]:
+    fields = []
+    for item in _list_value(value, MAX_FIELDS):
+        if not isinstance(item, dict):
+            raise ProtocolError("invalid form field")
+        _require_exact_keys(
+            item,
+            {
+                "name",
+                "kind",
+                "area",
+                "value",
+                "choices",
+                "limit",
+                "locked",
+                "required",
+                "calculation",
+                "required_when",
+            },
+        )
+        try:
+            fields.append(
+                FormField(
+                    name=item["name"],
+                    kind=item["kind"],
+                    value=item["value"],
+                    area=cast(
+                        tuple[int, float, float, float, float], tuple(_list_value(item["area"], 5))
+                    ),
+                    choices=cast(tuple[str, ...], tuple(_list_value(item["choices"], MAX_OPTIONS))),
+                    limit=item["limit"],
+                    locked=item["locked"],
+                    required=item["required"],
+                    required_when=cast(
+                        tuple[str, ...], tuple(_list_value(item["required_when"], 2))
+                    ),
+                    calculation=cast(
+                        tuple[str, ...], tuple(_list_value(item["calculation"], MAX_OPTIONS + 1))
+                    ),
+                )
+            )
+        except (ValueError, TypeError):
+            raise ProtocolError("invalid form field") from None
+    return tuple(fields)
+
+
 def encode_share_response(request_id: str, report: ShareInspection) -> bytes:
     return _encode_response(request_id, "inspect_share", asdict(report))
 
@@ -845,6 +1196,7 @@ def _decode_share_response(result: dict[str, object]) -> ShareInspection:
             "encrypted",
             "info_state",
             "xmp_state",
+            "page_signals",
             "properties",
             "counts",
             "complete",
@@ -887,6 +1239,25 @@ def _decode_share_response(result: dict[str, object]) -> ShareInspection:
     warnings = tuple(
         _safe_response_code(v) for v in _required_list(result, "warnings", MAX_WARNINGS)
     )
+    signals: dict[str, tuple[int, ...]] = {}
+    for pair in _required_list(result, "page_signals", len(PAGE_SIGNALS)):
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise ProtocolError("invalid page finding")
+        key, pages = pair
+        if (
+            not isinstance(key, str)
+            or key not in PAGE_SIGNALS
+            or key in signals
+            or not isinstance(pages, list)
+            or not 0 < len(pages) <= MAX_SCAN_PAGES
+            or type(page_count) is not int
+            or any(
+                type(n) is not int or not 1 <= n <= min(page_count, MAX_SCAN_PAGES) for n in pages
+            )
+            or pages != sorted(set(pages))
+        ):
+            raise ProtocolError("invalid pages to review")
+        signals[key] = tuple(pages)
     return ShareInspection(
         cast(int | None, page_count),
         size,
@@ -897,6 +1268,7 @@ def _decode_share_response(result: dict[str, object]) -> ShareInspection:
         cast(tuple[int, ...], tuple(counts)),
         cast(bool, result["complete"]),
         warnings,
+        tuple(signals.items()),
     )
 
 

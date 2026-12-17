@@ -45,6 +45,7 @@ from priveopdf.ui.components.buttons import GhostButton, PrimaryButton, Secondar
 from priveopdf.ui.components.cards import SurfacePanel
 from priveopdf.ui.i18n import SUPPORTED_LANGUAGE_OPTIONS, Locale, tr
 from priveopdf.ui.theme.tokens import SELECTABLE_THEME_PRESETS
+from priveopdf.workers.update_runner import package_download_available
 
 OPTIONS_DIALOG_WIDTH = 760
 OPTIONS_DIALOG_HEIGHT = 700
@@ -135,6 +136,13 @@ class OptionsDialog(QDialog):
         self._update_checks_checkbox = QCheckBox(tr("options.update_checks", self._locale))
         self._update_checks_checkbox.setChecked(self._settings.automatic_update_checks())
         layout.addWidget(self._update_checks_checkbox)
+        self._package_download_checkbox = QCheckBox(tr("extra.package_download", self._locale))
+        self._package_download_checkbox.setChecked(self._settings.automatic_package_downloads())
+        layout.addWidget(self._package_download_checkbox)
+        self._package_download_help = QLabel()
+        self._package_download_help.setObjectName("HelpText")
+        self._package_download_help.setWordWrap(True)
+        layout.addWidget(self._package_download_help)
         self._update_status_label = QLabel(_update_status_text(self._settings, self._locale))
         self._update_status_label.setObjectName("HelpText")
         self._update_status_label.setWordWrap(True)
@@ -144,8 +152,12 @@ class OptionsDialog(QDialog):
         )
         self._manual_update_check_button.clicked.connect(self.manual_update_check_requested.emit)
         layout.addWidget(self._manual_update_check_button)
+        self._update_checks_checkbox.toggled.connect(self._refresh_package_option)
+        self._refresh_package_option()
         if is_beta_runtime():
             self._update_checks_checkbox.setVisible(False)
+            self._package_download_checkbox.setVisible(False)
+            self._package_download_help.setVisible(False)
             self._update_status_label.setVisible(False)
             self._manual_update_check_button.setVisible(False)
 
@@ -225,6 +237,10 @@ class OptionsDialog(QDialog):
         self._open_last_pdf_checkbox.setChecked(self._settings.open_last_pdf_on_startup())
         self._open_last_pdf_checkbox.setEnabled(self._settings.remember_open_documents())
         layout.addWidget(self._open_last_pdf_checkbox)
+        if is_dev_runtime():
+            from priveopdf.ui.default_reader import DefaultReader
+
+            layout.addWidget(DefaultReader(self, self._locale))
 
         return panel
 
@@ -250,6 +266,27 @@ class OptionsDialog(QDialog):
         explanation.setWordWrap(True)
         explanation.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(explanation)
+
+        self._recent_checkbox = QCheckBox(tr("options.history.recent", self._locale))
+        self._recent_checkbox.setChecked(self._settings.history_enabled("recent"))
+        layout.addWidget(self._recent_checkbox)
+        self._operations_checkbox = QCheckBox(tr("options.history.operations", self._locale))
+        self._operations_checkbox.setChecked(self._settings.history_enabled("operations"))
+        layout.addWidget(self._operations_checkbox)
+        history_help = QLabel(tr("options.history.help", self._locale))
+        history_help.setObjectName("HelpText")
+        history_help.setWordWrap(True)
+        history_help.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(history_help)
+
+        self._neutral_names_checkbox = QCheckBox(tr("options.neutral_names", self._locale))
+        self._neutral_names_checkbox.setChecked(self._settings.neutral_output_names())
+        layout.addWidget(self._neutral_names_checkbox)
+        names_help = QLabel(tr("options.neutral_names.help", self._locale))
+        names_help.setObjectName("HelpText")
+        names_help.setWordWrap(True)
+        names_help.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(names_help)
 
         clear_button = SecondaryButton(tr("options.clear_local_data", self._locale))
         clear_button.clicked.connect(self._clear_local_data)
@@ -522,6 +559,26 @@ class OptionsDialog(QDialog):
         if isinstance(application, QApplication):
             application.closeAllWindows()
 
+    def _refresh_package_option(self) -> None:
+        ready = package_download_available(self._settings.update_manifest_url())
+        checks = self._update_checks_checkbox.isChecked()
+        # Do not show the previous saved state beside a pending change.
+        if self._manual_update_check_button.isEnabled():
+            self._update_status_label.setVisible(
+                not is_beta_runtime() and checks == self._settings.automatic_update_checks()
+            )
+        enabled = ready and checks
+        self._package_download_checkbox.setEnabled(enabled)
+        if not enabled:
+            self._package_download_checkbox.setChecked(False)
+        key = "extra.package_dev" if is_dev_runtime() else "extra.package_install"
+        message = tr(key, self._locale)
+        if not enabled:
+            reason = "extra.package_requires_checks" if ready else "extra.package_no_channel"
+            message = tr(reason, self._locale) + "\n" + message
+        self._package_download_help.setText(message)
+        self._package_download_checkbox.setAccessibleDescription(message)
+
     def _apply(self) -> None:
         locale = self._language_combo.currentData()
         theme = self._theme_combo.currentData()
@@ -533,12 +590,20 @@ class OptionsDialog(QDialog):
         self._settings.set_language(locale)
         self._settings.set_theme_preset(theme)
         self._settings.set_reduce_motion(reduce_motion)
-        self._settings.set_automatic_update_checks(update_checks)
+        if not is_beta_runtime():
+            self._settings.set_automatic_update_checks(update_checks)
+            self._refresh_package_option()
+            self._settings.set_automatic_package_downloads(
+                self._package_download_checkbox.isChecked()
+            )
         self._settings.set_default_output_dir(self._default_output_dir)
         self._settings.set_after_job_behavior(self._after_job_combo.currentData())
         self._settings.set_pdf_opening_mode(pdf_opening_mode)
         self._settings.set_remember_open_documents(remember_open_documents)
         self._settings.set_open_last_pdf_on_startup(open_last_pdf_on_startup)
+        self._settings.set_history_enabled("recent", self._recent_checkbox.isChecked())
+        self._settings.set_history_enabled("operations", self._operations_checkbox.isChecked())
+        self._settings.set_neutral_output_names(self._neutral_names_checkbox.isChecked())
         self._settings.sync()
         self.preferences_changed.emit(
             locale,
@@ -551,6 +616,7 @@ class OptionsDialog(QDialog):
         self.accept()
 
     def set_update_status(self, text: str, *, checking: bool = False) -> None:
+        self._update_status_label.setVisible(not is_beta_runtime())
         self._update_status_label.setText(text)
         self._update_status_label.setTextFormat(Qt.TextFormat.PlainText)
         self._manual_update_check_button.setEnabled(not checking)
@@ -575,6 +641,8 @@ class OptionsDialog(QDialog):
         if dialog.clickedButton() is not clear_button:
             return
         self._settings.clear_local_data()
+        self._recent_checkbox.setChecked(False)
+        self._operations_checkbox.setChecked(False)
         self._default_output_dir = None
         self._refresh_output_dir_label()
         self._remember_documents_checkbox.setChecked(False)
@@ -630,7 +698,7 @@ def _theme_preset_options() -> tuple[tuple[str, str], ...]:
 
 def _beta_version_label(version: BetaVersion, locale: Locale) -> str:
     local_date = version.retained_at.astimezone()
-    date_format = "%d/%m/%Y %H:%M" if locale == "fr" else "%Y-%m-%d %H:%M"
+    date_format = "%d/%m/%Y %H:%M" if locale in {"fr", "es"} else "%Y-%m-%d %H:%M"
     return tr(
         "options.beta.integration_item"
         if version.build_kind == "local-integration"

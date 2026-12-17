@@ -10,26 +10,37 @@ droits propres aux composants tiers.
 | --- | --- | --- | --- |
 | Tesseract 5 (paquet système libtesseract5) | Reconnaissance de texte d'OCR PDF | Apache-2.0 | Bibliothèque fournie par la distribution (Ubuntu 24.04 / Linux Mint 22 : 5.3.4), chargée dynamiquement par `ctypes` depuis `libtesseract.so.5` ; aucune copie embarquée, aucun CLI lancé. Dépend de Leptonica (`liblept5`, licence BSD à deux clauses de Leptonica), également fournie par la distribution. Sources : https://github.com/tesseract-ocr/tesseract |
 | Modèles Tesseract (paquets système tesseract-ocr-osd, -eng, -fra, -spa) | Orientation et langues d'OCR PDF | Apache-2.0 | Fichiers de données lus en lecture seule dans `/usr/share/tesseract-ocr/5/tessdata` ; jamais téléchargés ni empaquetés par PriveoPDF. Le `.deb` les recommande (osd, eng, fra) ou les suggère (spa). |
+| Modèles OCR facultatifs de la DEV Linux | Langues supplémentaires en local | Apache-2.0 | Le lanceur source reconnaît 12 modèles privés `tessdata_fast` (Ubuntu Noble, `tesseract-lang` 1:4.1.0-2) pour ara, chi_sim, deu, ita, jpn, nld, pol, por, ron, rus, spa et ukr. Les données vérifiées et leurs notices sont conservées séparément dans `.venv/opt/tessdata`. Pas de remplacement d’un modèle système. Source https://github.com/tesseract-ocr/tessdata_fast |
 | libseccomp (paquet système libseccomp2) | Filtre des appels système des workers Linux | LGPL-2.1-only | Bibliothèque fournie et maintenue par la distribution, chargée dynamiquement depuis son chemin système ; aucune copie embarquée. Sources et licence : https://github.com/seccomp/libseccomp |
-| cryptography 50.0.2 | Verification Ed25519 des manifestes de mise a jour | Apache-2.0 ou BSD-3-Clause | Version verrouillee apres CVE-2026-69247. Utilise uniquement des primitives auditees ; aucune cle privee n'est incluse. Embarque des composants natifs Rust/OpenSSL selon la wheel. |
-| packaging 26.3 | Comparaison robuste des versions pour la verification de mises a jour | Apache-2.0 ou BSD-2-Clause | Version verrouillee dans `uv.lock`. Utilisee pour comparer la version locale aux tags GitHub Releases, sans traiter de document. |
+| pyHanko 0.38.2 | Insertion d'une signature PDF et contrôle d'intégrité hors ligne | MIT, éléments dérivés de PyPDF2 sous BSD-3-Clause | Matthias Valvekens. Conserver les deux fichiers `LICENSE` et `LICENSE.PyPDF2` de la distribution. |
+| pyhanko-certvalidator 0.33.1 | Dépendance de pyHanko | MIT | Will Bond et Matthias Valvekens. Aucune validation en ligne de la chaîne de confiance. |
+| asn1crypto 1.5.1, oscrypto 1.3.0 | Structures cryptographiques utilisées par pyHanko et ses dépendances | MIT | Will Bond. Conserver les notices de chaque distribution. |
+| tzlocal 5.4.5, uritools 7.0.3 | Dates et URI des bibliothèques de signature | MIT | Lennart Regebro et Thomas Kemmer respectivement. |
+| aiohttp 3.14.5 | Dépendance du moteur de signature | Apache-2.0 et MIT | Conserver `LICENSE.txt` et la licence MIT de llhttp (Fedor Indutny). Aucune requête réseau n'est effectuée par la fonction de signature ou de vérification. |
+| aiohappyeyeballs 2.7.1 | Dépendance de aiohttp | PSF-2.0 | Conserver le fichier `LICENSE` livré avec la distribution. |
+| aiosignal 1.4.0, frozenlist 1.8.0, multidict 7.3.0, propcache 0.5.4, yarl 1.25.1 | Dépendances de aiohttp et de la pile de signature | Apache-2.0 | Conserver les textes de licence ainsi que les fichiers `NOTICE` de propcache et yarl (© 2016–2021 Andrew Svetlov et l'équipe aio-libs). |
+| cryptography 51.0.1 | Vérification Ed25519 des manifestes de mise à jour, ouverture PKCS#12 et signature CMS détachée | Apache-2.0 ou BSD-3-Clause | Version verrouillee apres CVE-2026-69247. Utilise uniquement des primitives auditees ; aucune cle privee n'est incluse. Embarque des composants natifs Rust/OpenSSL selon la wheel. |
+| packaging 26.4 | Comparaison robuste des versions pour la verification de mises a jour | Apache-2.0 ou BSD-2-Clause | Version verrouillee dans `uv.lock`. Utilisee pour comparer la version locale aux tags GitHub Releases, sans traiter de document. |
 | Pillow 13.0.0 | Images de pikepdf et de PriveoPDF | MIT-CMU | Version verrouillee ; correctifs PYSEC-2026-2253 à 2257 inclus depuis 12.3.0. |
-| PySide6 6.11.3 | Meta-paquet des bindings Qt | Qt for Python Community Edition : LGPLv3/GPLv3 ; licence commerciale possible selon les droits obtenus | Le modele prepare s'appuie sur l'option LGPL pour les composants eligibles. |
-| PySide6-Addons 6.11.3 | Modules additionnels, dont QtPdf et QtPdfWidgets | Licences propres aux modules Qt, dont LGPLv3 pour les modules utilises | Inventaire binaire et notices par module obligatoires avant distribution. |
-| PySide6-Essentials 6.11.3 | QtCore, QtGui, QtWidgets et bindings essentiels | LGPLv3/GPLv3 ou licence commerciale selon le composant | Liaison dynamique et remplacement doivent etre prouves sur le payload reel. |
-| Shiboken6 6.11.3 | Runtime des bindings Qt for Python | LGPLv3/GPLv3 ou licence commerciale | Sources couvertes par l'archive Qt for Python verrouillee. |
-| pikepdf 10.17.0 | Manipulation structurelle PDF | MPL-2.0 | Utilisee via qpdf, sans parseur maison. La version de qpdf effectivement embarquee doit figurer dans le SBOM du payload. |
+| PySide6 6.12.1 | Meta-paquet des bindings Qt | Qt for Python Community Edition : LGPLv3/GPLv3 ; licence commerciale possible selon les droits obtenus | Le modele prepare s'appuie sur l'option LGPL pour les composants eligibles. |
+| PySide6-Addons 6.12.1 | Modules additionnels, aucun importe par l'application | Licences propres aux modules Qt | Installe par le meta-paquet ; seuls les modules importes entrent dans le paquet. |
+| PySide6-Pdf 6.12.1.140 | QtPdf et QtPdfWidgets, construits depuis Qt WebEngine 6.140.0 | Qt PDF : LGPLv3 ou licence commerciale | Paquet separe depuis 6.12 ; inventaire binaire et notices par module obligatoires avant distribution. |
+| PySide6-Essentials 6.12.1 | QtCore, QtGui, QtWidgets et bindings essentiels | LGPLv3/GPLv3 ou licence commerciale selon le composant | Liaison dynamique et remplacement doivent etre prouves sur le payload reel. |
+| Shiboken6 6.12.1 | Runtime des bindings Qt for Python | LGPLv3/GPLv3 ou licence commerciale | Sources couvertes par l'archive Qt for Python verrouillee. |
+| pikepdf 10.18.3 | Manipulation structurelle PDF | MPL-2.0 | Utilisee via qpdf, sans parseur maison. La version de qpdf effectivement embarquee doit figurer dans le SBOM du payload. |
 
-## Dossier Qt / LGPL 6.11.3
+## Dossier Qt / LGPL 6.12.1
 
 Le code applicatif importe QtCore, QtGui, QtWidgets et QtPdf.
-QtTest reste une dependance de test uniquement. Aucun module GPL-only n'a ete
+QtTest reste une dependance de test uniquement. PySide6-WebEngine, tire par le
+meta-paquet depuis 6.12, n'est ni importe ni livre (contrat reseau). Aucun module GPL-only n'a ete
 identifie dans cet inventaire source ; la distribution finale doit encore
 inventorier toutes les bibliotheques et tous les plugins effectivement livres.
 
 Les textes `licenses/LGPL-3.0.txt`, `licenses/GPL-3.0.txt` et
 `licenses/QT-NOTICE.txt` accompagnent la preparation. Les sources officielles
-Qt 6.11.3 et Qt for Python 6.11.3 sont verrouillees par nom, taille, URL et
+Qt 6.12.1, Qt WebEngine 6.140.0 (sources de Qt PDF) et Qt for Python
+6.12.1 sont verrouillees par nom, taille, URL et
 SHA-256 dans `compliance/third_party_sources.lock.json`. Elles doivent etre
 assemblees dans le bundle correspondant, verifiees octet par octet et rendues
 disponibles avec tout executable qui embarque ces composants.
@@ -104,3 +115,13 @@ Ces dependances ne sont pas ajoutees au projet dans le MVP actuel. Toute adoptio
 | LibreOffice headless | Conversion documents bureautiques | MPL/LGPL selon composants | Tres lourd | Multiplateforme a verifier | Lancement lent, packaging, surface de securite | A analyser | Plus tard, hors MVP PDF organizer. |
 
 Toute nouvelle dependance doit etre ajoutee ici avant d'elargir le perimetre.
+
+### Optional external PDF/A verifier in local development
+
+The local DEV can run the separate veraPDF Greenfield CLI 1.30.4 with OpenJDK 21.
+It only reads a temporary image archive through standard input in a restricted process.
+The source tree and the DEV package do not bundle these programs. For this workstation
+the standalone CLI is used under its MPL-2.0 option. The Java runtime is an independent
+Ubuntu OpenJDK distribution (GPL-2.0 with Classpath Exception where applicable).
+There is no linking, embedding or redistribution in this change. Keep their respective
+notices and check distribution conditions before bundling any runtime.

@@ -9,6 +9,7 @@ dependencies = [
   "cryptography>=50.0.0",
   "packaging>=26.3",
   "pikepdf>=10.9.0",
+  "pyHanko>=0.38.2,<0.39",
   "Pillow>=12.3.0",
   "PySide6>=6.7",
 ]
@@ -33,7 +34,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling==1.32.4"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

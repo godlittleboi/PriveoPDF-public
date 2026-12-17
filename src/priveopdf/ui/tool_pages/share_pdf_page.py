@@ -1,9 +1,9 @@
-"""One read-only inspection and two explicit sharing transformations."""
+"""One read-only inspection and four explicit sharing transformations."""
 
 from __future__ import annotations
 
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt, Signal
@@ -11,9 +11,11 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPlainTextEdit,
     QScrollArea,
@@ -33,7 +35,14 @@ from priveopdf.domain.jobs import (
     PhotocopyOptions,
     RemoveMetadataOptions,
 )
-from priveopdf.domain.share_inspection import CATEGORIES, COMMON_INFO, ShareInspection
+from priveopdf.domain.share_inspection import (
+    CATEGORIES,
+    COMMON_INFO,
+    EDITABLE_INFO,
+    PAGE_SIGNALS,
+    ShareInspection,
+    validate_metadata_edits,
+)
 from priveopdf.ui.components import (
     ElidedLabel,
     GhostButton,
@@ -50,7 +59,8 @@ from priveopdf.ui.components import (
     proposed_output_directory,
 )
 from priveopdf.ui.components.isolated_pdf_view import IsolatedPdfView as QPdfView
-from priveopdf.ui.components.tool_flow import error_detail, format_bytes
+from priveopdf.ui.components.page_thumbnails import pages_to_range_expression
+from priveopdf.ui.components.tool_flow import ToolNavigation, error_detail, format_bytes
 from priveopdf.ui.i18n import TRANSLATIONS, Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.tool_pages.view_pdf_page import ReaderPdfView
@@ -86,6 +96,7 @@ class SharePdfPage(QWidget):
         self._input_path = None
         self._launch_context = None
         self._report = None
+        self._before_clean: ShareInspection | None = None
         self._result = None
         self._inspection_path = None
         self._inspection_identity = None
@@ -145,8 +156,31 @@ class SharePdfPage(QWidget):
         self._details.setReadOnly(True)
         self._details_toggle.toggled.connect(self._details.setVisible)
         self._mode = QComboBox()
-        self._mode.addItems(["", ""])
+        self._mode.addItems(["", "", "", ""])
+        self._clean_consent = QCheckBox()
+        self._attachment_consent = QCheckBox()
+        self._clean_consent.toggled.connect(self._update_state)
+        self._attachment_consent.toggled.connect(self._update_state)
         self._mode.currentIndexChanged.connect(self._mode_changed)
+        self._editor = QWidget()
+        fields = QGridLayout(self._editor)
+        fields.setContentsMargins(0, 0, 0, 0)
+        fields.setSpacing(SPACING["sm"])
+        self._fields = {}
+        for row, name in enumerate(EDITABLE_INFO):
+            label = QLabel()
+            entry = QLineEdit()
+            entry.setInputMethodHints(
+                Qt.InputMethodHint.ImhSensitiveData | Qt.InputMethodHint.ImhNoPredictiveText
+            )
+            label.setBuddy(entry)
+            remove = QCheckBox()
+            remove.toggled.connect(entry.setDisabled)
+            remove.toggled.connect(self._destination_changed)
+            entry.textChanged.connect(self._destination_changed)
+            self._fields[name] = (label, entry, remove)
+            for column, widget in enumerate((label, entry, remove)):
+                fields.addWidget(widget, row, column)
         self._warning = QLabel()
         self._warning.setWordWrap(True)
         self._warning.setTextFormat(Qt.TextFormat.PlainText)
@@ -175,7 +209,9 @@ class SharePdfPage(QWidget):
         self._cancel = SecondaryButton()
         self._cancel.clicked.connect(self._cancel_running)
         self._progress = ProgressOverlay()
-        self._output = OutputTargetField("file", locale, allow_replace=True)
+        self._output = OutputTargetField(
+            "file", locale, allow_replace=True, neutral_names=self._settings.neutral_output_names()
+        )
         self._output.changed.connect(self._destination_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.action_requested.connect(self._start)
@@ -193,6 +229,9 @@ class SharePdfPage(QWidget):
             self._refresh,
             self._mode,
             self._warning,
+            self._clean_consent,
+            self._attachment_consent,
+            self._editor,
             self._preview_button,
             self._progress,
         ):
@@ -214,10 +253,6 @@ class SharePdfPage(QWidget):
         layout = QVBoxLayout(content)
         layout.setContentsMargins(*(SPACING["xxl"],) * 4)
         layout.setSpacing(SPACING["md"])
-        navigation_row = QHBoxLayout()
-        navigation_row.addWidget(self._back)
-        navigation_row.addStretch()
-        layout.addLayout(navigation_row)
         for widget in (self._description, self._input, self._document, self._source_check, panel):
             layout.addWidget(widget)
         scroll = QScrollArea()
@@ -227,6 +262,7 @@ class SharePdfPage(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.addWidget(scroll)
+        root.insertWidget(0, ToolNavigation(self, self._back))
         self.set_locale(locale)
 
     def _busy(self):
@@ -256,6 +292,8 @@ class SharePdfPage(QWidget):
         ):
             return
         self._discard_results = False
+        self._reset_cleanup()
+        self._clear_edits()
         self._input_path = path
         self._report = self._result = None
         self._status_key = ""
@@ -277,15 +315,44 @@ class SharePdfPage(QWidget):
     def _propose_output(self):
         source = self._input_path
         if source is not None:
-            suffix = output_suffix("share_photo" if self._photo() else "share_check", self._locale)
+            key = ("share_check", "share_photo", "share_edit", "share_clean")[
+                self._mode.currentIndex()
+            ]
+            suffix = output_suffix(key, self._locale)
             directory = proposed_output_directory(source, self._settings)
             self._output.propose(directory, source.stem, suffix, source=source)
 
     def _photo(self):
         return self._mode.currentIndex() == 1
 
+    def _editing(self):
+        return self._mode.currentIndex() == 2
+
+    def _cleaning(self):
+        return self._mode.currentIndex() == 3
+
+    def _reset_cleanup(self):
+        self._before_clean = None
+        self._clean_consent.setChecked(False)
+        self._attachment_consent.setChecked(False)
+
+    def _clear_edits(self):
+        for _, entry, remove in self._fields.values():
+            entry.setText("")
+            remove.setChecked(False)
+
+    def _metadata_edits(self):
+        return tuple(
+            "" if remove.isChecked() else entry.text().strip() or None
+            for _, entry, remove in self._fields.values()
+        )
+
     def _inspect_source(self):
         if self._input_path and not self._busy():
+            self._reset_cleanup()
+            self._result = None
+            self._status_key = ""
+            self._action_bar.clear_result()
             self._inspect(self._input_path)
 
     def _inspect(self, path):
@@ -325,10 +392,39 @@ class SharePdfPage(QWidget):
 
     def _render_report(self):
         report = self._report
+        columns = ("item", "before", "after") if self._cleaning() else ("item", "value", "todo")
+        self._report_table.setHorizontalHeaderLabels(
+            [tr(f"share.column.{name}", self._locale) for name in columns]
+        )
         if report is None:
             self._synthesis.setText(tr("share.no_report", self._locale))
             self._set_report_rows(())
             self._details.clear()
+            return
+        if self._cleaning():
+            original = self._inspection_path == self._input_path
+            before = report if original else self._before_clean
+            if before is None:
+                self._synthesis.setText(tr("share.clean_recheck", self._locale))
+                self._set_report_rows(())
+                self._details.clear()
+                return
+            after = None if original else report
+            self._set_report_rows(cleanup_report_rows(before, after, self._locale))
+            if not report.complete:
+                summary = tr("share.synthesis.incomplete", self._locale)
+            elif original:
+                summary = tr("share.clean_before", self._locale)
+            elif (
+                any(report.counts) or report.info_state != "absent" or report.xmp_state != "absent"
+            ):
+                summary = tr("share.clean_residue", self._locale)
+            elif report.page_signals:
+                summary = tr("extra.review_remaining", self._locale)
+            else:
+                summary = tr("share.clean_after", self._locale)
+            self._synthesis.setText(summary)
+            self._details.setPlainText(_technical_details(report, self._locale))
             return
         rows = share_report_rows(report, self._locale)
         lines = []
@@ -385,6 +481,9 @@ class SharePdfPage(QWidget):
         return "\n".join([self._synthesis.text(), *cells, self._details.toPlainText()])
 
     def _mode_changed(self):
+        self._reset_cleanup()
+        self._output.set_replacement_allowed(not (self._editing() or self._cleaning()))
+        self._clear_edits()
         self._result = None
         self._status_key = ""
         self._action_bar.clear_result()
@@ -408,7 +507,14 @@ class SharePdfPage(QWidget):
                 target, replace_input=replacing, source_identity=self._preview_identity or ()
             )
             if photo
-            else RemoveMetadataOptions(target, replace_input=replacing)
+            else RemoveMetadataOptions(
+                target,
+                replace_input=replacing,
+                metadata_edits=self._metadata_edits() if self._editing() else None,
+                deep_clean=self._cleaning(),
+                remove_attachments=self._cleaning() and self._attachment_consent.isChecked(),
+                source_identity=self._inspection_identity if self._cleaning() else (),
+            )
         )
         return JobRequest(
             OperationType.PHOTOCOPY_PDF if photo else OperationType.REMOVE_METADATA,
@@ -458,11 +564,15 @@ class SharePdfPage(QWidget):
             self._update_state()
             return
         self._input_size = identity[2]
+        if self._cleaning():
+            self._before_clean = replace(self._report, properties=())
         self._result = None
         self._replaced_input = self._output.replacing()
         self._final_running = True
         self._action_bar.set_running(tr("share.processing", self._locale))
         self._launch(self._build_job())
+        self._clean_consent.setChecked(False)
+        self._attachment_consent.setChecked(False)
 
     def _launch(self, job):
         self._status_key = ""
@@ -500,7 +610,9 @@ class SharePdfPage(QWidget):
                 # Next free name first: a destination change clears the displayed result.
                 self._output.refresh()
             self._result = result
-            self._action_bar.finish(result, self._result_message(result))
+            self._action_bar.finish(
+                result, self._result_message(result), show_size=not self._editing()
+            )
             if result.success:
                 open_output_folder_if_requested(self._settings, result)
                 self._clear_preview()
@@ -514,7 +626,12 @@ class SharePdfPage(QWidget):
             if result.technical_detail == "dangerous_output" and self._replaced_input:
                 return tr("password.error.replacement_refused", self._locale)
             return job_result_message(result, self._locale, "share")
-        done = tr("share.photo_done" if self._photo() else "share.metadata_done", self._locale)
+        done = tr(
+            ("share.metadata_done", "share.photo_done", "share.edit_done", "share.clean_done")[
+                self._mode.currentIndex()
+            ],
+            self._locale,
+        )
         size_after = (_identity(result.output_files[0]) or (0, 0, 0))[2]
         sizes = tr(
             "share.sizes",
@@ -576,6 +693,35 @@ class SharePdfPage(QWidget):
             return tr("share.inspecting", self._locale)
         if self._photo() and not self._preview_ready:
             return tr("share.required.preview", self._locale)
+        if self._cleaning():
+            report = self._report
+            if (
+                report is None
+                or self._inspection_path != self._input_path
+                or not self._inspection_identity
+                or _identity(self._input_path) != self._inspection_identity
+            ):
+                return tr("share.clean_recheck", self._locale)
+            if not report.complete or not report.page_count:
+                return tr("share.error.cleanup_refused", self._locale)
+            if report.count("signatures"):
+                return tr("share.error.share_signed", self._locale)
+            if "pending_redaction" in dict(report.page_signals):
+                return tr("share.error.cleanup_redaction", self._locale)
+            if not self._clean_consent.isChecked():
+                return tr("share.clean_required", self._locale)
+            if report.count("attachments") and not self._attachment_consent.isChecked():
+                return tr("share.error.cleanup_attachments", self._locale)
+        if self._editing():
+            if self._report and self._report.count("signatures"):
+                return tr("share.error.share_signed", self._locale)
+            edits = self._metadata_edits()
+            if all(value is None for value in edits):
+                return tr("share.required.edit", self._locale)
+            try:
+                validate_metadata_edits(edits)
+            except ValueError:
+                return tr("share.invalid_edit", self._locale)
         if self._output.path() is None:
             return tr("tool.required.output", self._locale)
         return ""
@@ -611,17 +757,41 @@ class SharePdfPage(QWidget):
     def _update_state(self):
         busy = self._busy()
         photo = self._photo()
-        for widget in (self._input, self._refresh, self._mode, self._output):
+        self._editor.setVisible(self._editing())
+        source_report = (
+            self._cleaning() and self._inspection_path == self._input_path and self._report
+        )
+        can_confirm = bool(
+            source_report
+            and source_report.complete
+            and not source_report.count("signatures")
+            and "pending_redaction" not in dict(source_report.page_signals)
+        )
+        self._clean_consent.setVisible(can_confirm)
+        count = source_report.count("attachments") if source_report else 0
+        self._attachment_consent.setVisible(can_confirm and count > 0)
+        self._attachment_consent.setText(tr("share.clean_remove_files", self._locale, count=count))
+        self._clean_consent.setEnabled(not busy)
+        self._attachment_consent.setEnabled(not busy)
+        for widget in (self._input, self._refresh, self._mode, self._editor, self._output):
             widget.setEnabled(not busy)
         self._refresh.setEnabled(not busy and self._input_path is not None)
         self._details.setVisible(self._details_toggle.isChecked())
-        self._warning.setText(tr("share.warning" if photo else "share.standard_help", self._locale))
+        help_key = ("share.standard_help", "share.warning", "share.edit_help", "share.clean_help")[
+            self._mode.currentIndex()
+        ]
+        self._warning.setText(tr(help_key, self._locale))
         self._preview_button.setVisible(photo)
         self._preview_button.setEnabled(not busy and self._input_path is not None)
         for widget in (self._preview, self._page, self._zoom):
             widget.setVisible(photo and self._preview_ready)
         self._action_bar.set_action_text_key(
-            "share.photo_action" if photo else "share.metadata_action"
+            (
+                "share.metadata_action",
+                "share.photo_action",
+                "share.edit_action",
+                "share.clean_action",
+            )[self._mode.currentIndex()]
         )
         self._action_bar.set_blocker(self._blocker())
         self._cancel.setVisible(busy and not self._final_running)
@@ -650,6 +820,16 @@ class SharePdfPage(QWidget):
             widget.setText(tr(key, locale))
         self._mode.setItemText(0, tr("share.metadata_action", locale))
         self._mode.setItemText(1, tr("share.photo_mode", locale))
+        self._mode.setItemText(2, tr("share.edit_action", locale))
+        self._mode.setItemText(3, tr("share.clean_action", locale))
+        self._clean_consent.setText(tr("share.clean_consent", locale))
+        for name, (label, entry, remove) in self._fields.items():
+            title = tr(f"share.property.{name}", locale)
+            label.setText(title)
+            entry.setAccessibleName(title)
+            entry.setPlaceholderText(tr("share.edit_keep", locale))
+            remove.setText(tr("share.edit_remove", locale))
+            remove.setAccessibleName(f"{remove.text()} {title}")
         self._zoom.setItemText(0, tr("share.fit", locale))
         for index, value in enumerate((100, 200, 400), start=1):
             self._zoom.setItemText(index, tr("share.zoom_value", locale, value=value))
@@ -661,9 +841,6 @@ class SharePdfPage(QWidget):
             (self._details, "share.details"),
         ):
             widget.setAccessibleName(tr(key, locale))
-        self._report_table.setHorizontalHeaderLabels(
-            [tr(f"share.column.{name}", locale) for name in ("item", "value", "todo")]
-        )
         self._input.set_locale(locale)
         self._source_check.set_locale(locale)
         self._output.set_locale(locale)
@@ -671,7 +848,9 @@ class SharePdfPage(QWidget):
         self._propose_output()
         self._render_report()
         if self._result is not None:
-            self._action_bar.finish(self._result, self._result_message(self._result))
+            self._action_bar.finish(
+                self._result, self._result_message(self._result), show_size=not self._editing()
+            )
         self._update_state()
 
     def set_workspace_document(self, document: WorkspaceDocument | None):
@@ -695,6 +874,7 @@ class SharePdfPage(QWidget):
         return (self._input_path,) if self._busy() and self._input_path else ()
 
     def hideEvent(self, event):
+        self._clear_edits()
         if self._final_running:
             # Like every other tool, the copy being written keeps running and its
             # result waits on the page; only what shows the document stops.
@@ -703,6 +883,7 @@ class SharePdfPage(QWidget):
             self._clear_preview()
             super().hideEvent(event)
             return
+        self._reset_cleanup()
         self._discard_results = True
         self._cancel_running()
         self._clear_preview()
@@ -719,6 +900,51 @@ class ShareReportRow:
     value: str
     todo: str
     attention: bool
+
+
+def cleanup_report_rows(
+    before: ShareInspection, after: ShareInspection | None, locale: Locale
+) -> tuple[ShareReportRow, ...]:
+    """Keep the original values private. A missing inspection is never a zero."""
+
+    review = dict(before.page_signals)
+    if after is not None:
+        review.update(after.page_signals)
+    keys = [key for key in PAGE_SIGNALS if key in review]
+
+    def values(report: ShareInspection) -> list[str]:
+        pages = dict(report.page_signals)
+        return [
+            str(report.page_count) if report.page_count else "—",
+            tr("share.state." + report.info_state, locale),
+            tr("share.state." + report.xmp_state, locale),
+            *(
+                str(v) if report.complete else tr("share.at_least", locale, count=v)
+                for v in report.counts
+            ),
+            *(
+                _page_list(pages[key], locale) if key in pages else "0" if report.complete else "—"
+                for key in keys
+            ),
+        ]
+
+    labels = (
+        tr("share.clean_pages", locale),
+        "Info",
+        "XMP",
+        *(tr(f"share.category.{key}", locale) for key in CATEGORIES),
+        *(tr(f"extra.{key}", locale) for key in keys),
+    )
+    current = values(after) if after is not None else ["—"] * len(labels)
+    return tuple(
+        ShareReportRow(label, old, new, False)
+        for label, old, new in zip(labels, values(before), current, strict=True)
+    )
+
+
+def _page_list(numbers: tuple[int, ...], locale: Locale) -> str:
+    pages = pages_to_range_expression(numbers).replace(",", ", ")
+    return tr("extra.count", locale, number=pages)
 
 
 def share_report_rows(report: ShareInspection, locale: Locale) -> tuple[ShareReportRow, ...]:
@@ -764,12 +990,28 @@ def share_report_rows(report: ShareInspection, locale: Locale) -> tuple[ShareRep
             value = tr("share.at_least", locale, count=value)
         if signed:
             todo = tr("share.todo.signed", locale)
+        elif category == "jpeg_metadata":
+            todo = tr("extra.clean_photos", locale)
         elif category in {"forms", "widgets"}:
             # A form the photocopy cannot render faithfully makes it refuse.
             todo = tr("share.todo.form", locale)
         else:
             todo = tr("share.todo.kept", locale)
         rows.append(ShareReportRow(tr(f"share.category.{category}", locale), value, todo, True))
+    for key, numbers in report.page_signals:
+        if signed:
+            todo = tr("share.todo.signed", locale)
+        elif key == "covered":
+            todo = tr("extra.review_cover", locale)
+        elif key == "pending_redaction":
+            todo = tr("share.error.cleanup_redaction", locale)
+        elif key in ("hidden_note", "thumbnail"):
+            todo = tr("extra.clean_note", locale)
+        else:
+            todo = tr("extra.review_content", locale)
+        rows.append(
+            ShareReportRow(tr("extra." + key, locale), _page_list(numbers, locale), todo, True)
+        )
     return tuple(rows)
 
 

@@ -9,10 +9,11 @@ Non. La lecture et les outils PDF fonctionnent localement.
 Non par défaut. Un outil crée un nouveau fichier et refuse de remplacer
 silencieusement la source.
 
-## Où sont les fonctions prévues ?
+## Comment trouver un outil si je ne connais pas son nom ?
 
-L’accueil propose **Voir les fonctions prévues**. Cette liste est informative et
-ses éléments ne lancent aucun traitement.
+Sur l’accueil, appuyez sur **Ctrl+F** et tapez par exemple **Word**.
+Vous verrez les outils de conversion dans les deux sens. Cliquez sur **Tous**
+pour retrouver les 28 outils.
 
 ## L’aide fonctionne-t-elle hors ligne ?
 
@@ -20,8 +21,7 @@ Oui. Les pages essentielles sont livrées avec l’application.
 
 ## Puis-je installer des extensions ?
 
-Pas encore. [La page Extensions](addons/index.md) distingue clairement ce qui
-est prévu de ce qui est disponible.
+Pas encore. La rubrique [À venir](addons/index.md) décrit les types d’extensions envisagés et les contrôles prévus avant leur installation.
 
 ## Quelle est la licence de PriveoPDF ?
 

@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from priveopdf.domain.errors import EncryptedPdfError, InvalidPdfError
@@ -30,7 +30,7 @@ SourceProblem = Literal["", "protected", "invalid", "not_protected"]
 # A missing or inaccessible file (`input_path_error`) is not a damaged PDF: the
 # job reports it with its own message.
 _INVALID_CODES = frozenset({InvalidPdfError.technical_code})
-_Signature = tuple[int, int] | None
+_Signature = tuple[int, int, int, int, int] | None
 
 
 def source_problem(result: PageCountResult, *, unlock_tool: bool = False) -> SourceProblem:
@@ -68,7 +68,7 @@ def _signature(path: Path) -> _Signature:
         status = path.stat()
     except OSError:
         return None
-    return (status.st_mtime_ns, status.st_size)
+    return (status.st_dev, status.st_ino, status.st_mtime_ns, status.st_ctime_ns, status.st_size)
 
 
 class SourceCheck(QWidget):
@@ -108,6 +108,7 @@ class SourceCheck(QWidget):
         self._closing = False
         self._message = QLabel()
         self._message.setObjectName("ErrorText")
+        self._message.setTextFormat(Qt.TextFormat.PlainText)  # May include a source file name.
         self._message.setWordWrap(True)
         self._unlock = SecondaryButton()
         self._unlock.clicked.connect(self._request_unlock)
@@ -134,6 +135,16 @@ class SourceCheck(QWidget):
         layout.addWidget(self._unsigned_help)
         self.set_locale(locale)
 
+    def _select_sources(self, sources: Sequence[Path]) -> None:
+        selected = tuple(Path(path) for path in sources)
+        changed = selected != self._sources
+        self._sources = selected
+        self._queue = [path for path in self._queue if path in self._sources]
+        if self._unsigned_choice.isChecked() and (
+            changed or any(self.is_stale(path) for path in selected)
+        ):
+            self._unsigned_choice.setChecked(False)
+
     def check(self, sources: Sequence[Path]) -> None:
         """Show the problems of `sources` and count those not known yet.
 
@@ -141,8 +152,7 @@ class SourceCheck(QWidget):
         unlocked in place keeps its path).
         """
 
-        self._sources = tuple(Path(path) for path in sources)
-        self._queue = [path for path in self._queue if path in self._sources]
+        self._select_sources(sources)
         for path in self._sources:
             if path in self._problems and not self.is_stale(path):
                 continue
@@ -166,6 +176,8 @@ class SourceCheck(QWidget):
             return problem
         if self.is_checking():
             return tr("source.checking", self._locale)
+        if self.signed() and any(self.is_stale(path) for path in self._sources):
+            return tr("source.reopen", self._locale)
         if self.signed() and not self._unsigned_choice.isChecked():
             return tr("source.signed_blocker", self._locale)
         return ""
@@ -174,18 +186,26 @@ class SourceCheck(QWidget):
         """True when a current source carries a digital signature (tools with
         `unsigned_copy` only; the others let the job report it)."""
 
-        return self._unsigned_copy and any(self._signed.get(path, False) for path in self._sources)
+        return self._unsigned_copy and self.has_signature()
+
+    def has_signature(self) -> bool:
+        """Source status, including tools which always refuse signed input."""
+
+        return any(self._signed.get(path, False) for path in self._sources)
 
     def unsigned_copy_allowed(self) -> bool:
         """The user's choice to produce the copy without its signatures."""
 
-        return self.signed() and self._unsigned_choice.isChecked()
+        return (
+            self.signed()
+            and self._unsigned_choice.isChecked()
+            and not any(self.is_stale(path) for path in self._sources)
+        )
 
     def set_sources(self, sources: Sequence[Path]) -> None:
         """Sources currently used by the tool; results for others are ignored."""
 
-        self._sources = tuple(Path(path) for path in sources)
-        self._queue = [path for path in self._queue if path in self._sources]
+        self._select_sources(sources)
         self._render()
 
     def record(self, result: PageCountResult) -> None:
@@ -283,13 +303,17 @@ class SourceCheck(QWidget):
         # Every answer is kept for this file version, a sandbox or timeout failure
         # included (no problem shown, the job reports it): forgetting it made
         # each workspace refresh count the file again, endlessly.
+        prior = self._problems.get(result.pdf_path)
         self._problems[result.pdf_path] = (
             signature,
             source_problem(result, unlock_tool=self._unlock_tool),
         )
         previous = self._signed.get(result.pdf_path, False)
         self._signed[result.pdf_path] = result.success and result.signed
-        if previous != self._signed[result.pdf_path]:
+        if result.pdf_path in self._sources and (
+            previous != self._signed[result.pdf_path]
+            or (prior is not None and prior[0] != signature)
+        ):
             # Rule 5 spirit: the choice is never carried over to another file.
             self._unsigned_choice.setChecked(False)
 

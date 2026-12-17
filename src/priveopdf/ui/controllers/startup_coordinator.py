@@ -123,7 +123,8 @@ class StartupCoordinator(QObject):
             if self._is_closing() or value.cancelled:
                 return
             if not value.valid_paths:
-                self._show_dashboard()
+                # We already showed Home before starting classification.
+                # Leave any tool the user opened in the meantime intact.
                 self._show_invalid_message()
                 return
             self._open_initial_documents(value.valid_paths, value.valid_paths[0])

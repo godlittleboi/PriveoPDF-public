@@ -10,7 +10,7 @@ photocopie de chaque page avec les zones noircies, puis il est vérifié.
 
 ## Comment faire
 
-Ouvrez **Caviarder un PDF** depuis l'accueil, famille **SÉCURISER PDF**, ou
+Ouvrez **Caviarder un PDF** depuis **Accueil → Sécuriser** ou
 depuis un PDF ouvert avec **Outils**. Déposez un seul PDF.
 
 Les pages s'affichent à gauche. Tracez un rectangle avec la souris sur chaque

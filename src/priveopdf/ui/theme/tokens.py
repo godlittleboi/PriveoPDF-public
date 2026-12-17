@@ -509,6 +509,13 @@ SPACING = {
     "xxxl": 48,
 }
 
+# Home actions retain a readable foreground in light and dark themes.
+CATALOG_ACTION = "#CF3236"
+CATALOG_HOVER = "#B52730"
+CATALOG_ON_ACTION = "#FFFFFF"
+CATALOG_LIGHT_INK = "#B02732"
+CATALOG_DARK_INK = "#FF8C89"
+
 RADIUS = {
     "none": 0,
     "pixel": 2,
@@ -516,6 +523,7 @@ RADIUS = {
     "card": 4,
     "dialog": 4,
     "dropzone": 4,
+    "catalog": 12,
 }
 
 SIZES = {
@@ -525,9 +533,28 @@ SIZES = {
     "sidebar": 288,
     "sidebar_collapsed": 112,
     "dropzone_min": 204,
-    "dropzone_compact_min": 148,
-    "tool_card_compact_min": 64,
+    "dropzone_compact_min": 72,
+    "tool_card_compact_min": 52,
+    "catalog_tile": 204,
+    "catalog_wide": 1080,
+    "catalog_details": 98,
+    "catalog_min_icon": 36,
+    "catalog_max_icon": 48,
+    "catalog_max_height": 146,
+    "catalog_header": 76,
+    "catalog_search": 280,
+    "catalog_filter": 34,
+    "catalog_lens": 18,
+    "catalog_compact": 820,
+    "catalog_select": 50,
     "tool_side_column": 340,
+    "annotation_button": 34,
+    "annotation_compact": 30,
+    "annotation_icon": 20,
+    "annotation_zoom": 98,
+    "annotation_family": 104,
+    "annotation_size": 82,
+    "annotation_ink": 96,
 }
 
 
@@ -586,4 +613,15 @@ PIXEL_LAYER_OFFSETS = {
     "yellow": (-1, 1),
     "green": (1, 1),
     "blue": (2, -1),
+}
+
+# Saturated paper and white markings remain distinct on both light and dark cards.
+CATALOG_INKS = {
+    "blue": "#3272DA",
+    "red": "#DF3D52",
+    "orange": "#D96625",
+    "turquoise": "#078C93",
+    "green": "#138655",
+    "violet": "#7855D6",
+    "pink": "#BC3D84",
 }

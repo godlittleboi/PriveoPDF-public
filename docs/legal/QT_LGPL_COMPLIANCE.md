@@ -5,21 +5,25 @@ Aucun exécutable public qualifié n'est revendiqué par cette préparation.
 
 ## Baseline effectivement verrouillée
 
-`uv.lock` fixe les paquets suivants à la version 6.11.3 :
+`uv.lock` fixe les paquets suivants :
 
 | Paquet | Version | Rôle |
 | --- | --- | --- |
-| PySide6 | 6.11.3 | méta-paquet des bindings Qt for Python |
-| PySide6-Addons | 6.11.3 | modules Qt additionnels, dont QtPdf |
-| PySide6-Essentials | 6.11.3 | QtCore, QtGui, QtWidgets et dépendances essentielles |
-| Shiboken6 | 6.11.3 | runtime des bindings |
+| PySide6 | 6.12.1 | méta-paquet des bindings Qt for Python |
+| PySide6-Addons | 6.12.1 | modules Qt additionnels, aucun importé |
+| PySide6-Essentials | 6.12.1 | QtCore, QtGui, QtWidgets et dépendances essentielles |
+| PySide6-Pdf | 6.12.1.140 | QtPdf et QtPdfWidgets, séparés d'Addons depuis 6.12 |
+| Shiboken6 | 6.12.1 | runtime des bindings |
+
+Le méta-paquet tire aussi PySide6-WebEngine depuis 6.12 : il n'est ni importé
+(`tools/check_network_contract.py`) ni livré dans le paquet.
 
 L'analyse AST du code applicatif trouve exactement : `PySide6.QtCore`,
 `PySide6.QtGui`, `PySide6.QtPdf` et `PySide6.QtWidgets`. `PySide6.QtTest` n'est
 utilisé que par les tests de développement. Aucun import d'un module Qt identifié comme GPL-only n'a été
 trouvé. Le gate compare à nouveau cette liste au lock à chaque changement.
 
-Qt PDF 6.11.3 est proposé par Qt sous licence commerciale ou, notamment, sous
+Qt PDF, publié avec Qt WebEngine 6.140.0 depuis Qt 6.12, est proposé par Qt sous licence commerciale ou, notamment, sous
 GNU LGPL v3 ; PriveoPDF prévoit de s'appuyer sur l'option LGPL pour les
 composants éligibles. Les licences des archives amont et des composants tiers
 qu'elles contiennent restent seules contractuelles.
@@ -50,7 +54,7 @@ preuve de remplacement sont absents ou incompatibles avec le lock.
 | Séparation des licences | Apache-2.0 pour le code propre et les binaires officiels, licences amont pour les tiers | inspecter l'archive finale et son SBOM |
 | Liaison/remplacement | inventaire exige `dynamic` et `replacement_supported=true` ; instructions de remplacement fournies | tester sur chaque OS et architecture |
 | Ingénierie inverse utile | Apache 2.0 ne restreint pas les droits LGPL des composants tiers | revue juridique de la version finale |
-| Sources correspondantes | bundle complet Qt + Qt for Python 6.11.3, verrouillé par taille et SHA-256 | construire les archives réelles de 1 038 144 400 octets au total et les publier avec le binaire |
+| Sources correspondantes | bundle complet Qt 6.12.1, Qt WebEngine 6.140.0 (Qt PDF) et Qt for Python 6.12.1, verrouillé par taille et SHA-256 | construire les archives réelles de 1 044 767 160 octets au total et les publier avec le binaire |
 | Modifications amont | le gate n'accepte actuellement que `upstream_modifications=[]` | si un patch existe, l'ajouter aux sources et étendre le gate |
 | Installation information | instructions génériques suivies d'un inventaire propre à la release | prouver qu'une version Qt reconstruite peut être chargée |
 | Code tiers dans Qt | archives amont intégrales conservées | inventorier les plugins/bibliothèques réellement distribués et leurs notices |
@@ -61,12 +65,15 @@ PriveoPDF.
 
 ## Sources correspondantes verrouillées
 
-`compliance/third_party_sources.lock.json` fixe deux téléchargements officiels :
+`compliance/third_party_sources.lock.json` fixe trois téléchargements officiels :
 
-1. `qt-everywhere-src-6.11.3.tar.xz`, 1 020 081 224 octets,
-   SHA-256 `ad0112f2aef1b94b42a7ab653cebda2f7fc9ba88ef509ec456b17be80b0bfdab` ;
-2. `pyside-setup-everywhere-src-6.11.3.tar.xz`, 18 063 176 octets,
-   SHA-256 `050819cb05e14d6689f42b56e4fa9c8ff63be2bb339e0c094c45b990b7cabde1`.
+1. `qt-everywhere-src-6.12.1.tar.xz`, 444 372 928 octets,
+   SHA-256 `cedb7a6dd4aec5d1c9d03df46028a523c9a274869528a6f3041667f47d14966f` ;
+2. `qtwebengine-everywhere-src-6.140.0.tar.xz`, 582 133 608 octets,
+   SHA-256 `82352854a1d01dfe6abeefaf023554e4722c1d7df48ba3ce0078f6c0a9c7e1a3`,
+   seule archive officielle qui contient les sources de Qt PDF depuis Qt 6.12 ;
+3. `pyside-setup-everywhere-src-6.12.1.tar.xz`, 18 260 624 octets,
+   SHA-256 `0aa1cc6fccad1a3d326c01a793597d2c7cc9c81a9da2c2dd37e5d0bab04f2300`.
 
 Le constructeur est volontairement hors ligne : il ne télécharge rien, exige
 les fichiers dans un cache fourni, vérifie type, taille et hash, puis produit un
@@ -80,7 +87,7 @@ uv run python tools/build_third_party_sources_bundle.py \
   --output-dir /sortie/hors-depot
 
 uv run python tools/build_third_party_sources_bundle.py \
-  --verify-bundle /sortie/hors-depot/PriveoPDF-third-party-sources-qt-6.11.3.zip
+  --verify-bundle /sortie/hors-depot/PriveoPDF-third-party-sources-qt-6.12.1.zip
 ```
 
 La taille des sources officielles interdit de prétendre que le bundle réel a
@@ -136,7 +143,8 @@ la provenance et les checksums.
 - <https://doc.qt.io/qt-6/licensing.html>
 - <https://doc.qt.io/qt-6/qtpdf-index.html>
 - <https://doc.qt.io/qtforpython-6/index.html>
-- <https://download.qt.io/official_releases/qt/6.11/6.11.3/single/>
-- <https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.11.3-src/>
+- <https://download.qt.io/official_releases/qt/6.12/6.12.1/single/>
+- <https://download.qt.io/official_releases/qtwebengine/6.140/6.140.0/src/>
+- <https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/>
 - <https://www.gnu.org/licenses/lgpl-3.0.html>
 - <https://www.gnu.org/licenses/gpl-3.0.html>

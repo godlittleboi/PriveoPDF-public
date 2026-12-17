@@ -7,21 +7,7 @@ from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
-
-from priveopdf.app.app_info import (
-    APP_DISPLAY_NAME,
-    PROJECT_ROOT,
-    get_app_version,
-    get_runtime_app_id,
-    get_runtime_display_name,
-)
-from priveopdf.app.beta_diagnostics import is_diagnostic_session, record_diagnostic_event
-from priveopdf.app.instance_lock import SourceApplicationLock
-from priveopdf.app.source_update import remove_legacy_update_launcher
-from priveopdf.ui.branding import build_app_icon
-from priveopdf.ui.main_window import MainWindow
-from priveopdf.utils import keep_c_numeric_locale
+from priveopdf.workers.network_isolation import unsandboxed_development_allowed
 
 
 def run_app(argv: Sequence[str]) -> int:
@@ -31,6 +17,23 @@ def run_app(argv: Sequence[str]) -> int:
             file=sys.stderr,
         )
         return 78
+    # Check CA6 before Qt, any document engine or the POSIX source lock.
+    from PySide6.QtWidgets import QApplication
+
+    from priveopdf.app.app_info import (
+        APP_DISPLAY_NAME,
+        PROJECT_ROOT,
+        get_app_version,
+        get_runtime_app_id,
+        get_runtime_display_name,
+    )
+    from priveopdf.app.beta_diagnostics import is_diagnostic_session, record_diagnostic_event
+    from priveopdf.app.instance_lock import SourceApplicationLock
+    from priveopdf.app.source_update import remove_legacy_update_launcher
+    from priveopdf.ui.branding import build_app_icon
+    from priveopdf.ui.main_window import MainWindow
+    from priveopdf.utils import keep_c_numeric_locale
+
     application_lock = SourceApplicationLock(PROJECT_ROOT)
     if application_lock.path is not None:
         if not application_lock.try_acquire_shared():
@@ -75,13 +78,11 @@ def document_network_isolation_verified(
     platform_name: str | None = None,
 ) -> bool:
     platform = sys.platform if platform_name is None else platform_name
-    if not platform.startswith("linux"):
-        return True
     values = os.environ if environment is None else environment
     # F03: a frozen (installed) build never honours the development switch.
-    if values.get("PRIVEOPDF_ALLOW_UNSANDBOXED_DEV") == "1" and not getattr(sys, "frozen", False):
+    if unsandboxed_development_allowed(values):
         return True
-    if values.get("PRIVEOPDF_DOCUMENT_SANDBOX") != "1":
+    if not platform.startswith("linux") or values.get("PRIVEOPDF_DOCUMENT_SANDBOX") != "1":
         return False
     try:
         lines = network_devices_path.read_text(encoding="ascii").splitlines()

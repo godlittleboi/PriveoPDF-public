@@ -1,12 +1,20 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 
 from priveopdf.app.beta_diagnostics import record_diagnostic_event
-from priveopdf.domain.jobs import JobRequest, JobResult
+from priveopdf.domain.jobs import (
+    ConversionOptions,
+    ExtractOptions,
+    JobRequest,
+    JobResult,
+    ReorderOptions,
+    SplitOptions,
+)
+from priveopdf.utils.secure_paths import preview_stamp
 from priveopdf.workers.document_metadata_cache import (
     SHARED_DOCUMENT_METADATA_CACHE,
     DocumentMetadataCache,
@@ -32,6 +40,23 @@ class PageCountResult:
     signed: bool = False
 
 
+def _preview_pages(job: JobRequest) -> tuple[tuple[int, ...], ...]:
+    """One group per output, with original page numbers in output order."""
+    options = job.options
+    if isinstance(options, ConversionOptions):
+        if options.output_format in {"jpg", "png"}:
+            return tuple((page,) for page in options.page_numbers)
+        if options.output_format == "pdfa":
+            return (options.page_numbers,)
+    if isinstance(options, SplitOptions):
+        return options.page_groups or tuple(group.pages for group in options.ranges or ())
+    if isinstance(options, ExtractOptions):
+        return (options.page_numbers,)
+    if isinstance(options, ReorderOptions):
+        return (options.page_order,)
+    return ()
+
+
 class JobWorker(QObject):
     finished = Signal(object)
 
@@ -54,6 +79,14 @@ class JobWorker(QObject):
                 result = run_structural_job(job)
             else:
                 result = self._supervisor.run_job(job)
+            if result.success and result.output_files:
+                # Record even the last file before notifying the GUI. No UI-thread
+                # walk of the output directory and no trust on first selection.
+                result = replace(
+                    result,
+                    output_stamps=tuple(preview_stamp(path) for path in result.output_files),
+                    source_pages=_preview_pages(job),
+                )
         except Exception as exc:  # noqa: BLE001 - last boundary of the worker thread
             # Without this, `finished` is never emitted and the tool stays "in progress".
             # Only the exception type is recorded: its text may contain paths or a password.

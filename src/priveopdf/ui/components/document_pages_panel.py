@@ -173,7 +173,7 @@ class DocumentPagesPanel(QWidget):
             button.setIcon(icon)
 
     def _schedule_visible_thumbnail_requests(self) -> None:
-        QTimer.singleShot(0, self._request_visible_thumbnails)
+        QTimer.singleShot(0, self, self._request_visible_thumbnails)
 
     def _request_visible_thumbnails(self) -> None:
         if not self._buttons:

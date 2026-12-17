@@ -9,10 +9,11 @@ No. Reading and PDF tools work locally.
 Not by default. A tool creates a new file and refuses to silently replace the
 source.
 
-## Where are planned features?
+## How can I find a tool if I don’t know its name?
 
-The home screen provides **View planned features**. This list is informational,
-and its entries do not start any processing.
+On the home screen, press **Ctrl+F** and type **Word**, for example.
+You’ll see tools for converting in both directions. Click **All** to see
+all 28 tools again.
 
 ## Does Help work offline?
 
@@ -20,8 +21,7 @@ Yes. Essential pages are bundled with the application.
 
 ## Can I install extensions?
 
-Not yet. [The Extensions page](addons/index.md) clearly separates planned work
-from available features.
+Not yet. [What’s next](addons/index.md) describes the types of extensions under consideration and the checks planned before installation.
 
 ## What is PriveoPDF's license?
 

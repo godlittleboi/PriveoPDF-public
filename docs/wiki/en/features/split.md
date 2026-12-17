@@ -17,7 +17,8 @@ Add the PDF, then choose how to **SPLIT** in the right column:
 
 The PDF’s folder is proposed; **CHANGE…** lets you choose another one. The names
 of the files to create appear before the action, for example
-`Report_part-1.pdf`. Until the split is possible, the button stays greyed out
+`Report_part-1.pdf`. With [neutral output names](../privacy.md), suggested
+names include `document_part-1.pdf` or `document_pages-1-3.pdf`. Until the split is possible, the button stays greyed out
 with the reason below it.
 
 ## Result

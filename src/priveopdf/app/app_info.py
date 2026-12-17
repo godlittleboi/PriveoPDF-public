@@ -77,9 +77,12 @@ def get_app_channel() -> ProductChannel:
 
 
 def get_display_version(locale: Locale) -> str:
+    if is_dev_runtime():
+        return f"v{get_app_version()} DEV"
     channel_labels = {
         "fr": {"alpha": "alpha", "beta": "beta", "stable": "stable"},
         "en": {"alpha": "alpha", "beta": "beta", "stable": "stable"},
+        "es": {"alpha": "alfa", "beta": "beta", "stable": "estable"},
     }
     channel = get_app_channel()
     return f"v{get_app_version()} {channel_labels[locale][channel]}"

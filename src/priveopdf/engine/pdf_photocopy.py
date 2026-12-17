@@ -119,6 +119,8 @@ def source_geometry(
     renderer: QPdfDocument,
     *,
     max_total_bytes: int | None = MAX_TOTAL_BYTES,
+    dpi: int = DPI,
+    page_numbers: tuple[int, ...] = (),
 ) -> tuple[tuple[float, float], ...]:
     """Physical geometry of every page; `max_total_bytes=None` leaves the budget to the caller.
 
@@ -133,7 +135,9 @@ def source_geometry(
         raise PhotocopyUnsupportedError()
     result = []
     total = 0
-    for index, page in enumerate(pdf.pages):
+    indices = tuple(page - 1 for page in page_numbers) if page_numbers else range(len(pdf.pages))
+    for index in indices:
+        page = pdf.pages[index]
         # PDFium renders the intersection of CropBox and MediaBox. No masked outer pixels.
         media, crop = tuple(map(float, page.mediabox)), tuple(map(float, page.cropbox))
         unit = float(page.obj.get("/UserUnit", 1))
@@ -153,7 +157,7 @@ def source_geometry(
             and math.isclose(qt_size.height() * unit, height, abs_tol=0.02)
         ):
             raise PhotocopyUnsupportedError()
-        pixels = math.ceil(width * DPI / 72) * math.ceil(height * DPI / 72)
+        pixels = math.ceil(width * dpi / 72) * math.ceil(height * dpi / 72)
         if pixels > MAX_PAGE_PIXELS:
             raise PhotocopyLimitError()
         total += pixels * 3

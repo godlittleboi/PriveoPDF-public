@@ -1,6 +1,6 @@
 {
-  "archive_timestamp_utc": "2026-10-26T13:22:18Z",
-  "bundle_name": "PriveoPDF-third-party-sources-qt-6.11.3",
+  "archive_timestamp_utc": "2026-12-01T08:47:08Z",
+  "bundle_name": "PriveoPDF-third-party-sources-qt-6.12.1",
   "license_files": [
     {
       "path": "licenses/GPL-3.0.txt",
@@ -24,51 +24,69 @@
   "runtime_packages": [
     {
       "name": "PySide6",
-      "version": "6.11.3"
+      "version": "6.12.1"
     },
     {
       "name": "PySide6-Addons",
-      "version": "6.11.3"
+      "version": "6.12.1"
     },
     {
       "name": "PySide6-Essentials",
-      "version": "6.11.3"
+      "version": "6.12.1"
+    },
+    {
+      "name": "PySide6-Pdf",
+      "version": "6.12.1.140"
     },
     {
       "name": "Shiboken6",
-      "version": "6.11.3"
+      "version": "6.12.1"
     }
   ],
   "schema_version": 1,
   "sources": [
     {
       "component": "Qt",
-      "filename": "qt-everywhere-src-6.11.3.tar.xz",
-      "last_modified_utc": "2026-10-26T12:44:49Z",
+      "filename": "qt-everywhere-src-6.12.1.tar.xz",
+      "last_modified_utc": "2026-11-23T11:42:15Z",
       "license_context": [
         "LGPL-3.0-only",
         "GPL and other terms by module and embedded component"
       ],
-      "official_metadata_url": "https://download.qt.io/official_releases/qt/6.11/6.11.3/single/qt-everywhere-src-6.11.3.tar.xz.mirrorlist",
-      "official_source_url": "https://download.qt.io/official_releases/qt/6.11/6.11.3/single/qt-everywhere-src-6.11.3.tar.xz",
-      "sha256": "ad0112f2aef1b94b42a7ab653cebda2f7fc9ba88ef509ec456b17be80b0bfdab",
-      "size_bytes": 1020081224,
-      "version": "6.11.3"
+      "official_metadata_url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz.mirrorlist",
+      "official_source_url": "https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz",
+      "sha256": "cedb7a6dd4aec5d1c9d03df46028a523c9a274869528a6f3041667f47d14966f",
+      "size_bytes": 444372928,
+      "version": "6.12.1"
+    },
+    {
+      "component": "Qt WebEngine, source de Qt PDF (PySide6-Pdf 6.12.1.140)",
+      "filename": "qtwebengine-everywhere-src-6.140.0.tar.xz",
+      "last_modified_utc": "2026-11-13T09:51:46Z",
+      "license_context": [
+        "LGPL-3.0-only",
+        "GPL and other terms by module and embedded component (Chromium, PDFium)"
+      ],
+      "official_metadata_url": "https://download.qt.io/official_releases/qtwebengine/6.140/6.140.0/src/qtwebengine-everywhere-src-6.140.0.tar.xz.mirrorlist",
+      "official_source_url": "https://download.qt.io/official_releases/qtwebengine/6.140/6.140.0/src/qtwebengine-everywhere-src-6.140.0.tar.xz",
+      "sha256": "82352854a1d01dfe6abeefaf023554e4722c1d7df48ba3ce0078f6c0a9c7e1a3",
+      "size_bytes": 582133608,
+      "version": "6.140.0"
     },
     {
       "component": "Qt for Python (PySide6 and Shiboken6)",
-      "filename": "pyside-setup-everywhere-src-6.11.3.tar.xz",
-      "last_modified_utc": "2026-10-26T13:22:18Z",
+      "filename": "pyside-setup-everywhere-src-6.12.1.tar.xz",
+      "last_modified_utc": "2026-12-01T08:47:08Z",
       "license_context": [
         "LGPL-3.0-only",
         "GPL-3.0-only",
         "other terms for embedded components"
       ],
-      "official_metadata_url": "https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.11.3-src/pyside-setup-everywhere-src-6.11.3.tar.xz.mirrorlist",
-      "official_source_url": "https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.11.3-src/pyside-setup-everywhere-src-6.11.3.tar.xz",
-      "sha256": "050819cb05e14d6689f42b56e4fa9c8ff63be2bb339e0c094c45b990b7cabde1",
-      "size_bytes": 18063176,
-      "version": "6.11.3"
+      "official_metadata_url": "https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz.mirrorlist",
+      "official_source_url": "https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz",
+      "sha256": "0aa1cc6fccad1a3d326c01a793597d2c7cc9c81a9da2c2dd37e5d0bab04f2300",
+      "size_bytes": 18260624,
+      "version": "6.12.1"
     }
   ]
 }
