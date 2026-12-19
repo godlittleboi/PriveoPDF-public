@@ -1,0 +1,18 @@
+Package: priveopdf
+Version: 0.2.0
+Architecture: amd64
+Maintainer: godlittleboi <142254942+godlittleboi@users.noreply.github.com>
+Section: utils
+Priority: optional
+Homepage: https://github.com/godlittleboi/PriveoPDF-public
+Installed-Size: 290963
+Depends: bubblewrap, systemd (>= 255), libsystemd0, dbus-user-session, libseccomp2, ca-certificates, xdg-utils, libc6 (>= 2.39), libstdc++6, libgl1, libegl1, libopengl0, libglib2.0-0t64, libdbus-1-3, libfontconfig1, libx11-6, libx11-xcb1, libxcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render0, libxcb-render-util0, libxcb-shape0, libxcb-shm0, libxcb-sync1, libxcb-xfixes0, libxcb-xkb1, libxkbcommon0, libxkbcommon-x11-0
+Recommends: libtesseract5, tesseract-ocr-osd, tesseract-ocr-eng, tesseract-ocr-fra
+Suggests: tesseract-ocr-spa
+Description: Local desktop PDF application
+ View, organize, compress, protect, redact and OCR PDF files on this
+ computer. Python and Qt are included. Documents are processed without
+ network access.
+Filename: pool/main/p/priveopdf/priveopdf_0.2.0_amd64.deb
+Size: 85062944
+SHA256: ef5bdd3c2df066a1b5deea594f364dfce819415ef91fa563ccb55e1292299e39

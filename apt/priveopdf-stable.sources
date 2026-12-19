@@ -1,0 +1,6 @@
+Types: deb
+URIs: https://godlittleboi.github.io/PriveoPDF-public/apt
+Suites: stable
+Components: main
+Architectures: amd64
+Signed-By: /usr/share/keyrings/priveopdf-archive-keyring.gpg

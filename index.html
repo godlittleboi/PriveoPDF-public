@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PriveoPDF APT repository</title>
+<style>body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.8rem;overflow-x:auto}code{font-size:.95em}</style>
+</head>
+<body>
+<h1>PriveoPDF APT repository</h1>
+<p>Optional. Add this signed repository once to install PriveoPDF and receive updates through your package manager or the Software Manager. For Linux Mint 22.x and Ubuntu 24.04 on 64-bit Intel or AMD.</p>
+<p>Prefer a single file? <a href="https://github.com/godlittleboi/PriveoPDF-public/releases/latest">Download the .deb from the latest release</a>.</p>
+<h2>Add the repository</h2>
+<pre><code>sudo curl -fsSLo /usr/share/keyrings/priveopdf-archive-keyring.gpg https://godlittleboi.github.io/PriveoPDF-public/apt/priveopdf-archive-keyring.gpg
+gpg --show-keys /usr/share/keyrings/priveopdf-archive-keyring.gpg
+sudo curl -fsSLo /etc/apt/sources.list.d/priveopdf.sources https://godlittleboi.github.io/PriveoPDF-public/apt/priveopdf-stable.sources
+sudo apt update
+sudo apt install priveopdf</code></pre>
+<p>Check that the key fingerprint is <code>34A3 6EB8 81F3 5C88 DA61 0396 0285 072F 74B3 80F2</code>, as published in the <a href="https://github.com/godlittleboi/PriveoPDF-public/blob/main/SECURITY.md">security policy</a>. The key is used only for this repository through <code>Signed-By</code>.</p>
+<p>After <code>sudo apt update</code>, you can also search for PriveoPDF in the Software Manager.</p>
+<h2>Remove the repository</h2>
+<pre><code>sudo rm /etc/apt/sources.list.d/priveopdf.sources /usr/share/keyrings/priveopdf-archive-keyring.gpg
+sudo apt update</code></pre>
+</body>
+</html>
