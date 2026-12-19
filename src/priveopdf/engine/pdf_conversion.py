@@ -57,7 +57,13 @@ from priveopdf.engine.pdf_photocopy import (
     render_pixels,
     source_geometry,
 )
-from priveopdf.engine.text_layout import RuledTable, TextRows, office_layout, table_rows
+from priveopdf.engine.text_layout import (
+    RuledTable,
+    TextRows,
+    office_layout,
+    page_text,
+    table_rows,
+)
 from priveopdf.utils.secure_paths import (
     PublishedOutput,
     atomic_write_no_replace_tracked,
@@ -93,6 +99,13 @@ class ConversionSignedError(ConversionError):
 class ConversionUnsupportedError(ConversionError):
     user_message = "Un contenu interactif de ce PDF ne peut pas etre converti fidelement."
     technical_code = "conversion_unsupported"
+
+
+class ConversionTextError(ConversionError):
+    user_message = (
+        "Le texte de ce PDF contient des caracteres que ce format ne peut pas enregistrer."
+    )
+    technical_code = "conversion_text_unsupported"
 
 
 def run_conversion_job(
@@ -297,7 +310,7 @@ def _export_text(
         count = len(options.page_numbers)
         stride = (count + 999) // 1000
         for index, page in enumerate(options.page_numbers):
-            text = renderer.getAllText(page - 1).text()
+            text = page_text(renderer.getAllText(page - 1).text())
             if len(text) > MAX_PAGE_TEXT_CHARS:
                 raise ConversionLimitError()
             data = ((TEXT_PAGE_SEPARATOR if index else "") + text).encode("utf-8")
@@ -381,7 +394,7 @@ _SLIDE_LAYOUT = (
 def _odf_line(line: str) -> str:
     # All document text remains literal, including formula-looking spreadsheet cells.
     if re.search(r"[\x00-\x08\x0b-\x1f\ufffe\uffff]", line):
-        raise ConversionUnsupportedError()
+        raise ConversionTextError()
     return re.sub(
         r" {2,}|^ | $", lambda match: f'<text:s text:c="{len(match[0])}"/>', escape(line)
     ).replace("\t", "<text:tab/>")
@@ -396,7 +409,7 @@ def _lines(text: str, *, sheet: bool) -> list[str]:
         raise ConversionLimitError()
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", text):
-        raise ConversionUnsupportedError()
+        raise ConversionTextError()
     if sheet:
         for line in lines:
             if line.count("\t") > 1023 or any(
@@ -442,7 +455,7 @@ def _office_layout(
     renderer: QPdfDocument, page: int, fmt: str
 ) -> tuple[bool, list[str], TextRows, tuple[RuledTable, ...]]:
     text = renderer.getAllText(page).text()
-    lines = _lines(text, sheet=fmt == "xlsx")
+    lines = _lines(page_text(text), sheet=fmt == "xlsx")
     rows, tables = office_layout(renderer, page, text) if "\t" not in text else ([], [])
     if rows:
         reconstructed = "\n".join("\t".join(fields) for fields in table_rows(rows, tables))
@@ -546,7 +559,7 @@ def _export_office(
         has_text = False
         for index, page in enumerate(pages):
             if fmt in TEXT_FORMATS:
-                text = renderer.getAllText(page - 1).text()
+                text = page_text(renderer.getAllText(page - 1).text())
                 has_text = has_text or bool(text.strip())
                 fragment = _office_text(text, page, sheet=fmt == "ods", first=index == 0)
             else:

@@ -7,10 +7,12 @@ import math
 import sys
 import tempfile
 import threading
-from contextlib import suppress
+import time
+import weakref
 from enum import IntEnum
 from pathlib import Path
 
+import shiboken6
 from PySide6.QtCore import QObject, QRunnable, QSize, QSizeF, QThreadPool, Signal, Slot
 from PySide6.QtGui import QImage
 
@@ -260,7 +262,7 @@ class RenderSupervisor(ProcessSupervisor):
                             exhausted.set()
                             self.cancel()
                     except (OSError, ValueError):
-                        if self.active_pid() is None:
+                        if _worker_ended(self.active_pid):
                             continue
                         # Some test containers expose a host procfs with different
                         # PIDs. Only explicit nonqualifying development may proceed.
@@ -289,14 +291,41 @@ class RenderSupervisor(ProcessSupervisor):
                 done.set()
 
 
-class _TaskSignals(QObject):
-    completed = Signal(int, int, str, object)
+class _Completions(QObject):
+    """Bring results from the pool to their document in the GUI thread (#501).
+
+    A QObject per task died in the pool thread with its task: shiboken then
+    deferred its deletion, which later ran on a freed Python wrapper. This one
+    is created once in the GUI thread and never deleted.
+    """
+
+    completed = Signal(object, int, int, str, object)
+
+    def __init__(self):
+        super().__init__()
+        self.completed.connect(self._deliver)
+
+    @Slot(object, int, int, str, object)
+    def _deliver(self, document, generation, request_id, action, result):
+        document = document()
+        if document is not None and shiboken6.isValid(document):
+            document._completed(generation, request_id, action, result)
+
+
+_COMPLETIONS = None
+
+
+def _completions():
+    global _COMPLETIONS
+    if _COMPLETIONS is None:
+        _COMPLETIONS = _Completions()
+    return _COMPLETIONS
 
 
 class _Task(QRunnable):
-    def __init__(self, generation, request_id, path, action, params):
+    def __init__(self, document, generation, request_id, path, action, params):
         super().__init__()
-        self.signals = _TaskSignals()
+        self.document = weakref.ref(document)
         self.generation, self.request_id, self.path, self.action, self.params = (
             generation,
             request_id,
@@ -319,9 +348,12 @@ class _Task(QRunnable):
         except Exception:
             result = {"error": "load"}
         if not self.cancelled:
-            # Qt teardown can delete signal objects before thread completion.
-            with suppress(RuntimeError):
-                self.signals.completed.emit(self.generation, self.request_id, self.action, result)
+            self.publish(result)
+
+    def publish(self, result):
+        _completions().completed.emit(
+            self.document, self.generation, self.request_id, self.action, result
+        )
 
     def cancel(self):
         self.cancelled = True
@@ -395,8 +427,8 @@ class RemotePdfDocument(QObject):
 
     def request(self, action, **params):
         self._serial += 1
-        task = _Task(self._generation, self._serial, self._path, action, params)
-        task.signals.completed.connect(self._completed)
+        _completions()  # Created here, in the GUI thread, before any task can publish.
+        task = _Task(self, self._generation, self._serial, self._path, action, params)
         self._tasks[self._serial] = task
         _pool().start(task)
         return self._serial
@@ -515,6 +547,20 @@ def bounded_render_size(size: QSize) -> QSize:
     width, height = max(1, size.width()), max(1, size.height())
     scale = min(1.0, 8192 / max(width, height), math.sqrt(MAX_PIXELS / (width * height)))
     return QSize(max(1, int(width * scale)), max(1, int(height * scale)))
+
+
+def _worker_ended(active_pid, timeout: float = 0.2) -> bool:
+    """Tell a reaped worker from a live one whose memory cannot be read.
+
+    Popen.poll() reports a running process while another thread holds its wait
+    lock, so a worker that has just been reaped can still look active (#500).
+    """
+    deadline = time.monotonic() + timeout
+    while active_pid() is not None:
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.01)
+    return True
 
 
 def _resident_tree_bytes(pid: int, proc_root: Path = Path("/proc")) -> int:

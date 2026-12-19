@@ -50,7 +50,12 @@ SPANISH: dict[str, str] = {
         "Este PDF lleva una firma digital y no se puede convertir. Elija un PDF sin firma."
     ),
     "convert.error.conversion_unsupported": (
-        "Se detuvo la conversión porque algunos elementos interactivos perderían su aspecto."
+        "Conversión detenida: no se puede reproducir un formulario, un contenido multimedia "
+        "o el formato de una página."
+    ),
+    "convert.error.conversion_text_unsupported": (
+        "El texto de este PDF contiene caracteres que este formato no puede guardar. "
+        "Pruebe el formato TXT."
     ),
     "convert.format.odt": "ODT — texto editable",
     "convert.format.docx": "DOCX — texto editable",

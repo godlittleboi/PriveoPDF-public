@@ -26,7 +26,7 @@ from priveopdf.workers.process_supervisor import (
     ResourceLimits,
     run_structural_job,
 )
-from priveopdf.workers.thread_shutdown import shutdown_runner_thread
+from priveopdf.workers.thread_shutdown import shutdown_runner_thread, start_worker_thread
 
 
 @dataclass(frozen=True)
@@ -207,19 +207,12 @@ class QtJobRunner(QObject):
         self._running = True
         record_diagnostic_event("job_started", operation=job.operation.value)
         self._pending_result = None
-        self._thread = QThread(self)
         self._supervisor = ProcessSupervisor(
             timeout_seconds=self._timeout_seconds, limits=self._limits, progress=self.progress.emit
         )
         self._worker = JobWorker(job, self._supervisor)
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
         self._worker.finished.connect(self._handle_finished)
-        self._worker.finished.connect(self._thread.quit)
-        self._thread.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.destroyed.connect(self._cleanup)
-        self._thread.start()
+        self._thread = start_worker_thread(self._worker, self._cleanup)
 
     def cancel(self) -> bool:
         if not self._running or self._supervisor is None:
@@ -246,6 +239,8 @@ class QtJobRunner(QObject):
 
     @Slot()
     def _cleanup(self) -> None:
+        if self._thread is not None:
+            self._thread.wait()  # finished is emitted just before the thread ends.
         result = self._pending_result
         self._thread = None
         self._worker = None
@@ -286,21 +281,14 @@ class QtPageCountRunner(QObject):
 
         self._running = True
         self._pending_result = None
-        self._thread = QThread(self)
         self._supervisor = ProcessSupervisor(timeout_seconds=self._timeout_seconds)
         self._worker = PageCountWorker(
             pdf_path,
             self._supervisor,
             self._metadata_cache,
         )
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
         self._worker.finished.connect(self._handle_finished)
-        self._worker.finished.connect(self._thread.quit)
-        self._thread.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.destroyed.connect(self._cleanup)
-        self._thread.start()
+        self._thread = start_worker_thread(self._worker, self._cleanup)
 
     def cancel(self) -> bool:
         if not self._running or self._supervisor is None:
@@ -318,6 +306,8 @@ class QtPageCountRunner(QObject):
 
     @Slot()
     def _cleanup(self) -> None:
+        if self._thread is not None:
+            self._thread.wait()  # finished is emitted just before the thread ends.
         result = self._pending_result
         self._thread = None
         self._worker = None

@@ -85,7 +85,13 @@ OCR_DOCUMENTED_REFUSALS = frozenset({"ocr_limit", "ocr_unsupported", "ocr_signed
 # silently. The versioned gate decides on which corpus origins each one is expected.
 DOCUMENTED_TOOL_REFUSALS = {
     "convert_pdf": frozenset(
-        {"invalid_pdf", "conversion_limit", "conversion_signed_pdf", "conversion_unsupported"}
+        {
+            "invalid_pdf",
+            "conversion_limit",
+            "conversion_signed_pdf",
+            "conversion_unsupported",
+            "conversion_text_unsupported",
+        }
     ),
     "compress": frozenset({"invalid_pdf", "compression_integrity"}),
     "protect": frozenset({"invalid_pdf", "password_integrity"}),

@@ -8,7 +8,7 @@ from priveopdf.app import update_checker
 from priveopdf.app.network_broker import request_update_check
 from priveopdf.app.source_update import check_source_update, source_checkout_available
 from priveopdf.app.update_checker import check_for_updates
-from priveopdf.workers.thread_shutdown import shutdown_runner_thread
+from priveopdf.workers.thread_shutdown import shutdown_runner_thread, start_worker_thread
 
 
 def package_download_available(manifest_url: str) -> bool:
@@ -87,20 +87,13 @@ class QtUpdateCheckRunner(QObject):
         allow_source_checkout = self._source_checkout_authorized_once
         self._source_checkout_authorized_once = False
         self._running = True
-        self._thread = QThread(self)
         self._worker = UpdateCheckWorker(
             manifest_url,
             allow_source_checkout=allow_source_checkout,
             prepare_package=prepare_package,
         )
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
         self._worker.finished.connect(self._handle_finished)
-        self._worker.finished.connect(self._thread.quit)
-        self._thread.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.destroyed.connect(self._cleanup)
-        self._thread.start()
+        self._thread = start_worker_thread(self._worker, self._cleanup)
 
     @Slot(object)
     def _handle_finished(self, result) -> None:  # noqa: ANN001
@@ -108,6 +101,8 @@ class QtUpdateCheckRunner(QObject):
 
     @Slot()
     def _cleanup(self) -> None:
+        if self._thread is not None:
+            self._thread.wait()  # finished is emitted just before the thread ends.
         self._thread = None
         self._worker = None
         self._running = False

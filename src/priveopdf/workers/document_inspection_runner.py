@@ -22,7 +22,7 @@ from priveopdf.workers.process_supervisor import (
     ProcessSupervisor,
     ProcessSupervisorError,
 )
-from priveopdf.workers.thread_shutdown import shutdown_runner_thread
+from priveopdf.workers.thread_shutdown import shutdown_runner_thread, start_worker_thread
 
 
 @dataclass(frozen=True)
@@ -244,7 +244,6 @@ class QtDocumentInspectionRunner(QObject):
 
         self._running = True
         self._pending_result = None
-        self._thread = QThread(self)
         self._supervisor = ProcessSupervisor(timeout_seconds=self._timeout_seconds)
         self._worker = DocumentInspectionWorker(
             pdf_path,
@@ -256,14 +255,8 @@ class QtDocumentInspectionRunner(QObject):
             deep=self._deep,
             detect_language=self._detect_language,
         )
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
         self._worker.finished.connect(self._handle_finished)
-        self._worker.finished.connect(self._thread.quit)
-        self._thread.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.destroyed.connect(self._cleanup)
-        self._thread.start()
+        self._thread = start_worker_thread(self._worker, self._cleanup)
 
     def cancel(self) -> bool:
         if not self._running or self._supervisor is None:
@@ -286,6 +279,8 @@ class QtDocumentInspectionRunner(QObject):
 
     @Slot()
     def _cleanup(self) -> None:
+        if self._thread is not None:
+            self._thread.wait()  # finished is emitted just before the thread ends.
         result = self._pending_result
         self._thread = None
         self._worker = None
@@ -329,22 +324,15 @@ class QtInitialDocumentClassificationRunner(QObject):
 
         self._running = True
         self._pending_result = None
-        self._thread = QThread(self)
         self._supervisor = ProcessSupervisor(timeout_seconds=self._timeout_seconds)
         self._worker = InitialDocumentClassificationWorker(
             paths,
             self._supervisor,
             self._metadata_cache,
         )
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(self.progress.emit)
         self._worker.finished.connect(self._handle_finished)
-        self._worker.finished.connect(self._thread.quit)
-        self._thread.finished.connect(self._worker.deleteLater)
-        self._thread.finished.connect(self._thread.deleteLater)
-        self._thread.destroyed.connect(self._cleanup)
-        self._thread.start()
+        self._thread = start_worker_thread(self._worker, self._cleanup)
 
     def cancel(self) -> bool:
         if not self._running or self._worker is None or self._supervisor is None:
@@ -364,6 +352,8 @@ class QtInitialDocumentClassificationRunner(QObject):
 
     @Slot()
     def _cleanup(self) -> None:
+        if self._thread is not None:
+            self._thread.wait()  # finished is emitted just before the thread ends.
         result = self._pending_result
         self._thread = None
         self._worker = None

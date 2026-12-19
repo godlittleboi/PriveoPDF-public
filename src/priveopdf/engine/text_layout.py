@@ -28,6 +28,11 @@ class TextBox:
 type TextRows = list[list[TextBox]]
 
 
+def page_text(text: str) -> str:
+    """PDFium marks a word hyphenated at a line end with U+FFFE. Rejoin the word."""
+    return text.replace("\ufffe", "")
+
+
 def _words(renderer: QPdfDocument, page: int, text: str) -> list[TextBox]:
     # Each Qt call performs a native selection. Bound work separately from TXT.
     if len(text) > 100_000 or any(
@@ -38,16 +43,20 @@ def _words(renderer: QPdfDocument, page: int, text: str) -> list[TextBox]:
     for match in re.finditer(r"\S+", text):
         if len(words) >= 5000:
             return []
-        selected = renderer.getSelectionAtIndex(page, match.start(), len(match[0]))
+        # Offsets index Qt's own text. A rejoined word stays where its first part
+        # is drawn: a box spanning both lines would reorder the row.
+        head = match[0].split("\ufffe", 1)[0] or match[0]
+        selected = renderer.getSelectionAtIndex(page, match.start(), len(head))
         rect = selected.boundingRectangle()
         bounds = rect.x(), rect.y(), rect.width(), rect.height()
         if (
-            selected.text() != match[0]
+            selected.text() != head
             or not rect.isValid()
             or not all(math.isfinite(v) and abs(v) <= 14400 for v in bounds)
         ):
             return []
-        words.append(TextBox(match[0], *bounds))
+        if word := page_text(match[0]):
+            words.append(TextBox(word, *bounds))
     return words
 
 

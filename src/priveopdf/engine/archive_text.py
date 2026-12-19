@@ -15,7 +15,7 @@ from PySide6.QtPdf import QPdfDocument
 from priveopdf.domain.errors import PdfModError
 from priveopdf.domain.jobs import CONVERSION_MAX_TEXT_BYTES
 from priveopdf.engine.pdf_photocopy import open_renderer
-from priveopdf.engine.text_layout import TextRows, layout_text
+from priveopdf.engine.text_layout import TextRows, layout_text, page_text
 
 
 class TextLayerError(PdfModError):
@@ -94,7 +94,7 @@ def check_archive_text(path: Path, renderer: QPdfDocument, numbers: tuple[int, .
         if copy.pageCount() != len(numbers):
             raise TextLayerError()
         for index, number in enumerate(numbers):
-            source = normalize("NFC", renderer.getAllText(number - 1).text())
+            source = normalize("NFC", page_text(renderer.getAllText(number - 1).text()))
             exported = normalize("NFC", copy.getAllText(index).text())
             if Counter(source.split()) != Counter(exported.split()):
                 raise TextLayerError()
