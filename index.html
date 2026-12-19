@@ -3,23 +3,119 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PriveoPDF APT repository</title>
-<style>body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.5}pre{background:#f4f4f4;padding:.8rem;overflow-x:auto}code{font-size:.95em}</style>
+<title>PriveoPDF — PDF tools that never upload your files</title>
+<meta name="description" content="Merge, compress, edit, convert and protect PDFs on your own computer. 28 tools, free and open source, works offline, no account. For Linux Mint and Ubuntu.">
+<link rel="alternate" hreflang="fr" href="https://godlittleboi.github.io/PriveoPDF-public/fr/">
+<link rel="alternate" hreflang="en" href="https://godlittleboi.github.io/PriveoPDF-public/">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<meta property="og:title" content="PriveoPDF — PDF tools that never upload your files">
+<meta property="og:description" content="28 PDF tools on your own computer. No upload, no account.">
+<meta property="og:image" content="https://godlittleboi.github.io/PriveoPDF-public/assets/social-preview.png">
+<meta property="og:url" content="https://godlittleboi.github.io/PriveoPDF-public/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
-<h1>PriveoPDF APT repository</h1>
-<p>Optional. Add this signed repository once to install PriveoPDF and receive updates through your package manager or the Software Manager. For Linux Mint 22.x and Ubuntu 24.04 on 64-bit Intel or AMD.</p>
-<p>Prefer a single file? <a href="https://github.com/godlittleboi/PriveoPDF-public/releases/latest">Download the .deb from the latest release</a>.</p>
-<h2>Add the repository</h2>
-<pre><code>sudo curl -fsSLo /usr/share/keyrings/priveopdf-archive-keyring.gpg https://godlittleboi.github.io/PriveoPDF-public/apt/priveopdf-archive-keyring.gpg
-gpg --show-keys /usr/share/keyrings/priveopdf-archive-keyring.gpg
-sudo curl -fsSLo /etc/apt/sources.list.d/priveopdf.sources https://godlittleboi.github.io/PriveoPDF-public/apt/priveopdf-stable.sources
-sudo apt update
-sudo apt install priveopdf</code></pre>
-<p>Check that the key fingerprint is <code>34A3 6EB8 81F3 5C88 DA61 0396 0285 072F 74B3 80F2</code>, as published in the <a href="https://github.com/godlittleboi/PriveoPDF-public/blob/main/SECURITY.md">security policy</a>. The key is used only for this repository through <code>Signed-By</code>.</p>
-<p>After <code>sudo apt update</code>, you can also search for PriveoPDF in the Software Manager.</p>
-<h2>Remove the repository</h2>
-<pre><code>sudo rm /etc/apt/sources.list.d/priveopdf.sources /usr/share/keyrings/priveopdf-archive-keyring.gpg
-sudo apt update</code></pre>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="./"><img src="assets/icon.svg" alt="" width="36" height="36">PriveoPDF</a>
+  <nav class="links" aria-label="Main">
+    <a href="#tools">Tools</a>
+    <a href="#privacy">Privacy</a>
+    <a href="apt/">Install with APT</a>
+    <a href="https://github.com/godlittleboi/PriveoPDF-public">Source code</a>
+    <a class="lang" href="fr/" hreflang="fr" lang="fr">Français</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <h1>PDF tools that never upload your files</h1>
+  <p class="lead">Merge, compress, edit, convert and protect PDFs on your own computer. 28 tools in one free, open-source app that works offline. No account.</p>
+  <div class="cta">
+    <a class="button primary" href="https://github.com/godlittleboi/PriveoPDF-public/releases/latest/download/priveopdf_amd64.deb">Download for Linux (.deb)</a>
+    <a class="button" href="apt/">Install with APT</a>
+  </div>
+  <p class="facts">Version 0.2.0 · Linux Mint 22.x and Ubuntu 24.04 · 64-bit Intel or AMD · English, French and Spanish</p>
+  <picture class="shot">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/home-dark.png">
+    <img src="assets/home.png" width="1686" height="1054" alt="PriveoPDF home screen with a PDF drop area, a search box and one card for each of the 28 tools">
+  </picture>
+</section>
+
+<section id="privacy">
+  <h2>Your documents stay with you</h2>
+  <div class="grid">
+    <div class="card"><h3>Processed on your computer</h3><p>Every PDF operation runs locally, in a Linux sandbox with no network access. Nothing is sent to a server.</p></div>
+    <div class="card"><h3>Your originals stay intact</h3><p>By default, each tool saves a new copy and shows you where it is. Your source file is never changed without your say.</p></div>
+    <div class="card"><h3>Open and verifiable</h3><p>The source code is public under the Apache 2.0 licence. Every package is signed with a published key.</p></div>
+  </div>
+  <p class="note">Update checks are separate and only run after you agree. When you open a web link or create an email draft, PriveoPDF asks first.</p>
+</section>
+
+<section id="tools" class="band">
+<div class="tools">
+  <h2>28 tools, one app</h2>
+  <div class="grid">
+    <div class="card"><h3>Organize</h3><ul><li>Merge, split and extract</li><li>Remove, reorder and rotate pages</li><li>Insert pages or a blank page</li></ul></div>
+    <div class="card"><h3>Edit and sign</h3><ul><li>Write and edit text on the page</li><li>Fill in and create forms</li><li>Draw a signature or sign with a certificate</li><li>Add a watermark</li></ul></div>
+    <div class="card"><h3>Create and convert</h3><ul><li>From images, scans, text, HTML, Word, Excel and PowerPoint</li><li>PDF to images, text, Word, Excel or PowerPoint</li></ul></div>
+    <div class="card"><h3>Read and optimize</h3><ul><li>Compress</li><li>Recognize text in scans (OCR)</li><li>Compare two PDFs</li></ul></div>
+    <div class="card"><h3>Protect and check</h3><ul><li>Protect or unlock with a password</li><li>Black out areas on a checked image copy</li><li>Find hidden information before sharing</li></ul></div>
+  </div>
+  <p class="note"><a href="https://github.com/godlittleboi/PriveoPDF-public/blob/main/docs/wiki/en/features/README.md">Read the guide to all 28 tools</a></p>
+</div>
+</section>
+
+<section>
+  <h2>Three steps, every tool</h2>
+  <div class="split">
+    <ol class="steps">
+      <li><strong>Drop your PDFs</strong> on the window, or choose <em>Select PDF files</em>.</li>
+      <li><strong>Pick a tool.</strong> Press <code>Ctrl+F</code> and type what you need, such as “merge”.</li>
+      <li><strong>Press the action button.</strong> PriveoPDF shows the file it created and where, then lets you open it or continue with another tool.</li>
+    </ol>
+    <picture class="shot">
+      <source media="(prefers-color-scheme: dark)" srcset="assets/merge-dark.png">
+      <img src="assets/merge.png" width="1280" height="800" alt="The Merge PDF tool after combining a cover letter, a project report and a cost estimate, with buttons to open the file or its folder">
+    </picture>
+  </div>
+</section>
+
+<section class="band">
+  <h2>Edit text right on the page</h2>
+  <div class="split">
+    <picture class="shot">
+      <source media="(prefers-color-scheme: dark)" srcset="assets/editor-dark.png">
+      <img src="assets/editor.png" width="1280" height="800" alt="Typing a heading into a travel journal in the PriveoPDF editor, with the font, size and colour toolbar above the page">
+    </picture>
+    <ol class="steps">
+      <li>Click where you want to type, and choose the font, size and colour.</li>
+      <li>Paste an image or spreadsheet cells with <code>Ctrl+V</code>.</li>
+      <li>Double-click existing text to change it, then save a copy with <code>Ctrl+S</code>. Some fonts and layouts prevent direct editing.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="hero">
+  <h2>Get PriveoPDF</h2>
+  <div class="cta">
+    <a class="button primary" href="https://github.com/godlittleboi/PriveoPDF-public/releases/latest/download/priveopdf_amd64.deb">Download for Linux (.deb)</a>
+    <a class="button" href="apt/">Install with APT</a>
+    <a class="button" href="https://github.com/godlittleboi/PriveoPDF-public/releases/latest">Verify the download</a>
+  </div>
+  <p class="facts">Open the downloaded file with your package manager, then launch PriveoPDF from the applications menu. Converting Word, Excel and PowerPoint files needs LibreOffice. Text recognition uses the language models installed on your computer.</p>
+</section>
+</main>
+
+<footer>
+  <a href="https://github.com/godlittleboi/PriveoPDF-public">Source code</a>
+  <a href="https://github.com/godlittleboi/PriveoPDF-public/blob/main/docs/INSTALL_USER.md">Installation help</a>
+  <a href="https://github.com/godlittleboi/PriveoPDF-public/discussions">Questions</a>
+  <a href="https://github.com/godlittleboi/PriveoPDF-public/blob/main/SECURITY.md">Security</a>
+  <a href="fr/" hreflang="fr" lang="fr">Français</a>
+  <p>PriveoPDF is free software under the Apache 2.0 licence. This site uses no cookies, trackers or external resources.</p>
+</footer>
+</div>
 </body>
 </html>
