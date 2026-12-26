@@ -85,11 +85,15 @@ class DocumentPagesPanel(QWidget):
     def set_locale(self, locale: Locale) -> None:
         self._locale = locale
         self._thumbnail_grid.set_locale(locale)
-        for page_number, button in self._buttons.items():
-            label = tr("thumbnails.page_label", locale, page=page_number)
-            button.setText(label)
-            button.setToolTip(tr("thumbnails.page_tooltip", locale, page=page_number))
-            button.setAccessibleName(label)
+        for page_number in self._buttons:
+            self._label_button(page_number)
+
+    def _label_button(self, page_number: int) -> None:
+        button = self._buttons[page_number]
+        label = tr("thumbnails.page_label", self._locale, page=page_number)
+        button.setText(label)
+        button.setToolTip(tr("thumbnails.page_tooltip", self._locale, page=page_number))
+        button.setAccessibleName(label)
 
     def set_document(self, path: Path, page_count: int) -> None:
         self.clear_document(close_document=False)
@@ -114,6 +118,10 @@ class DocumentPagesPanel(QWidget):
         self._active_page = int(page_number)
         for candidate, button in self._buttons.items():
             active = candidate == self._active_page
+            # Restyling every button froze long PDFs at each page change; a click
+            # may have toggled one by itself, so both states are compared.
+            if active == button.isChecked() == bool(button.property("active")):
+                continue
             button.setChecked(active)
             button.setProperty("active", active)
             _refresh_style(button)
@@ -159,7 +167,7 @@ class DocumentPagesPanel(QWidget):
         self._layout.addWidget(row, 0)
         self._rows[page_number] = row
         self._buttons[page_number] = button
-        self.set_locale(self._locale)
+        self._label_button(page_number)
 
     def _thumbnail_ready(self, page_number: int) -> None:
         self._refresh_thumbnail_icon(page_number)

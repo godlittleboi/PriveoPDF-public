@@ -1,13 +1,11 @@
-"""« Ajouter une langue » for Recognize text: pick a language by name, install its
-system model with the desktop installer, see it appear.
+"""« Ajouter une langue » for Recognize text: pick a language by name, copy the
+command that installs its system model, see it appear.
 
 The dialog lists every Tesseract language package known to PriveoPDF
-(`priveopdf.domain.ocr_languages`), greys the installed ones, and hands the
-chosen package to the system installer, which asks the user's password and
-downloads it. PriveoPDF itself connects to nothing. While the dialog is open,
-the model folder is watched: the language is reported as installed as soon as
-its file exists. Without a desktop opener, the terminal command is shown with a
-copy button.
+(`priveopdf.domain.ocr_languages`) and greys the installed ones. PriveoPDF
+connects to nothing and cannot open the system installer: its document sandbox
+has no system bus. Once the command is copied, the model folder is watched: the
+language is reported as installed as soon as its file exists.
 """
 
 from __future__ import annotations
@@ -27,14 +25,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from priveopdf.app.package_install import (
-    install_command,
-    open_system_installer,
-    system_installer_available,
-)
 from priveopdf.domain.jobs import OCR_TESSDATA
-from priveopdf.domain.ocr_languages import OCR_LANGUAGE_NAMES, ocr_language_name
-from priveopdf.ui.components.buttons import GhostButton, PrimaryButton, SecondaryButton
+from priveopdf.domain.ocr_languages import OCR_LANGUAGE_NAMES, install_command, ocr_language_name
+from priveopdf.ui.components.buttons import GhostButton, PrimaryButton
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
 
@@ -52,16 +45,12 @@ class OcrLanguageDialog(QDialog):
         installed_codes: tuple[str, ...],
         *,
         tessdata: Path = OCR_TESSDATA,
-        installer_available: bool | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._locale = locale
         self._tessdata = tessdata
         self._installed = set(installed_codes)
-        self._installer = (
-            system_installer_available() if installer_available is None else installer_available
-        )
         self._pending: str | None = None
         self.setWindowTitle(tr("ocr.add.title", locale))
         self.setModal(True)
@@ -74,7 +63,7 @@ class OcrLanguageDialog(QDialog):
         self._list = QListWidget()
         self._list.setObjectName("OcrLanguageList")
         self._list.currentItemChanged.connect(lambda *_: self._update_state())
-        self._list.itemDoubleClicked.connect(lambda _item: self._install())
+        self._list.itemDoubleClicked.connect(lambda _item: self._copy_command())
         for code in sorted(OCR_LANGUAGE_NAMES, key=lambda c: ocr_language_name(c, locale)):
             item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, code)
@@ -84,10 +73,7 @@ class OcrLanguageDialog(QDialog):
         self._status.setWordWrap(True)
         self._status.setTextFormat(Qt.TextFormat.PlainText)
         self._status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self._install_button = PrimaryButton(tr("ocr.add.install", locale))
-        self._install_button.setObjectName("OcrLanguageInstall")
-        self._install_button.clicked.connect(self._install)
-        self._copy_button = SecondaryButton(tr("ocr.add.copy", locale))
+        self._copy_button = PrimaryButton(tr("ocr.add.copy", locale))
         self._copy_button.setObjectName("OcrLanguageCopy")
         self._copy_button.clicked.connect(self._copy_command)
         close_button = GhostButton(tr("options.close", locale))
@@ -104,7 +90,6 @@ class OcrLanguageDialog(QDialog):
         layout.addWidget(self._list, 1)
         layout.addWidget(self._status)
         buttons = QHBoxLayout()
-        buttons.addWidget(self._install_button)
         buttons.addWidget(self._copy_button)
         buttons.addStretch(1)
         buttons.addWidget(close_button)
@@ -145,10 +130,7 @@ class OcrLanguageDialog(QDialog):
 
     def _update_state(self) -> None:
         code = self.selected_code()
-        chosen = code is not None and code not in self._installed
-        self._install_button.setEnabled(chosen and self._installer)
-        self._install_button.setVisible(self._installer)
-        self._copy_button.setEnabled(chosen)
+        self._copy_button.setEnabled(code is not None and code not in self._installed)
         if code is None:
             self._status.setText(tr("ocr.add.choose", self._locale))
         elif code in self._installed:
@@ -156,31 +138,20 @@ class OcrLanguageDialog(QDialog):
                 tr("ocr.add.already", self._locale, name=ocr_language_name(code, self._locale))
             )
         elif self._pending == code:
-            self._status.setText(tr("ocr.add.waiting", self._locale, command=install_command(code)))
-        elif self._installer:
-            self._status.setText(tr("ocr.add.ready", self._locale, command=install_command(code)))
+            self._status.setText(tr("ocr.add.copied", self._locale, command=install_command(code)))
         else:
             self._status.setText(tr("ocr.add.manual", self._locale, command=install_command(code)))
 
     # Install ---------------------------------------------------------------
 
-    def _install(self) -> None:
+    def _copy_command(self) -> None:
         code = self.selected_code()
-        if code is None or code in self._installed or not self._installer:
+        if code is None or code in self._installed:
             return
-        if not open_system_installer(code):
-            self._installer = False
-            self._update_state()
-            return
+        QApplication.clipboard().setText(install_command(code))
         self._pending = code
         self._watch.start()
         self._update_state()
-
-    def _copy_command(self) -> None:
-        code = self.selected_code()
-        if code is not None:
-            QApplication.clipboard().setText(install_command(code))
-            self._status.setText(tr("ocr.add.copied", self._locale, command=install_command(code)))
 
     def _check_pending(self) -> None:
         code = self._pending
@@ -195,5 +166,5 @@ class OcrLanguageDialog(QDialog):
             self._status.setText(
                 tr("ocr.add.done", self._locale, name=ocr_language_name(code, self._locale))
             )
-            self._install_button.setEnabled(False)
+            self._copy_button.setEnabled(False)
             self.installed.emit(code)

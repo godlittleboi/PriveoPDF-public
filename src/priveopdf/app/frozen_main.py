@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Sequence
 from functools import partial
@@ -9,6 +10,12 @@ from functools import partial
 
 def main(arguments: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if arguments is None else arguments)
+    # PyInstaller exports its private libraries to every child process. System
+    # programs, such as the file manager, crash with them.
+    original = os.environ.pop("LD_LIBRARY_PATH_ORIG", "")
+    os.environ.pop("LD_LIBRARY_PATH", None)
+    if original:
+        os.environ["LD_LIBRARY_PATH"] = original
     if args and args[0] == "--render-memory-broker":
         from priveopdf.workers.render_memory_broker import main as memory_broker_main
 
@@ -49,6 +56,14 @@ def main(arguments: Sequence[str] | None = None) -> int:
         from priveopdf.app.print_service import main as print_main
 
         return print_main()
+    if args == ["--scanner-service"]:
+        from priveopdf.app.scanner_service import main as scanner_main
+
+        return scanner_main()
+    if args == ["--pdf-task"]:
+        from priveopdf.workers.local_pdf_task import main as task_main
+
+        return task_main()
     if args and args[0] == "--pdf-worker":
         from priveopdf.workers.pdf_worker import main as worker_main
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -33,6 +34,8 @@ from priveopdf.domain.edits import (
 from priveopdf.domain.errors import OutputWriteError
 from priveopdf.utils.secure_paths import atomic_write_no_replace
 
+# Drafts folders this process writes in. The lock ends with it, even after a crash.
+_claimed: dict[Path, int] = {}
 # The text budget plus the base64 representation of the editor's image budget.
 _MAX_BYTES = 24 * 1024 * 1024
 
@@ -208,11 +211,53 @@ def input_folder(reference: str) -> Path | None:
         return None
 
 
+def folder_name(reference: str) -> str:
+    """Name of the drafts folder of an entry, even out of reach. Empty once its files are gone."""
+    try:
+        folder = Path(json.loads(reference)[0]).parent
+    except (ValueError, TypeError, LookupError):
+        return ""
+    with suppress(OSError):
+        if folder.parent.is_dir() and not (folder.is_dir() and any(folder.iterdir())):
+            return ""
+    return folder.name
+
+
 def discard_input(reference: str) -> None:
     if reference:
         with suppress(OSError, ValueError, TypeError, RuntimeError, OverflowError, RecursionError):
             path, _, _ = _locate(reference)
             path.unlink()
+
+
+def claim_folder(folder: Path) -> bool:
+    """Keep a drafts folder for this process. False while another one writes there."""
+    if folder in _claimed:
+        return True
+    try:
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return True  # Reading the entry reports a missing folder.
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return False
+    except OSError:
+        os.close(fd)
+        return True  # This disk has no locks.
+    _claimed[folder] = fd
+    return True
+
+
+def release_folder(folder: Path) -> None:
+    if (fd := _claimed.pop(folder, None)) is not None:
+        os.close(fd)
+
+
+def claim_input(reference: str) -> bool:
+    folder = input_folder(reference)
+    return folder is None or claim_folder(folder)
 
 
 class _Result(QObject):

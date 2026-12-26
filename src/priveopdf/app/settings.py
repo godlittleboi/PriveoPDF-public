@@ -4,12 +4,14 @@ import json
 import os
 import stat
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 from PySide6.QtCore import QByteArray, QCoreApplication, QSettings, QThread, QTimer
 
 from priveopdf.domain.jobs import OperationType
+from priveopdf.domain.links import plain_line
 from priveopdf.domain.presets import CompressionPreset, read_compression_presets
 from priveopdf.ui.i18n import Locale, normalize_locale
 from priveopdf.ui.theme.tokens import (
@@ -32,7 +34,8 @@ PdfOpeningMode = Literal["fit_page", "fit_width"]
 # L7 / E11: an A4 page is readable at opening without zooming (new installations).
 DEFAULT_PDF_OPENING_MODE: PdfOpeningMode = "fit_width"
 _RECOVERY_KEY = "documents/editor_recovery"
-_INPUT_KEY = "documents/editor_input"
+_INPUT_KEY = "documents/editor_input"  # Earlier versions: one place for all sessions.
+_INPUTS_KEY = "documents/editor_inputs"
 _PREVIOUS_KEY = "documents/editor_previous"
 WORKSPACE_SESSION_KEY = "documents/open_session"
 # 4: existing profiles keep `fit_page` as their PDF opening mode (L7).
@@ -58,7 +61,7 @@ def _valid_recent_pdf(path: Path) -> bool:
         path.is_absolute()
         and path.suffix.lower() == ".pdf"
         and len(str(path)) <= 4096
-        and str(path).isprintable()
+        and plain_line(str(path))
     )
 
 
@@ -69,16 +72,36 @@ class AppSettings:
         self._sync_pending = False
         self._migrate_settings()
 
-    def editor_input(self) -> str:
-        raw = self._settings.value(_INPUT_KEY, "")
-        return raw if isinstance(raw, str) and len(raw) <= 32768 else ""
+    def _editor_inputs(self) -> dict[str, str]:
+        """The unfinished entry of each drafts folder, latest first."""
 
-    def set_editor_input(self, reference: str) -> bool:
+        def written(item: tuple[str, str]) -> int:
+            try:
+                return int(json.loads(item[1])[1][3])
+            except (ValueError, TypeError, IndexError, KeyError, RecursionError):
+                return 0
+
+        found = {}
+        for key in self._settings.allKeys():
+            if key == _INPUT_KEY or key.startswith(_INPUTS_KEY + "/"):
+                raw = self._settings.value(key, "")
+                if isinstance(raw, str) and 0 < len(raw) <= 32768:
+                    found[key] = raw
+        return dict(sorted(found.items(), key=written, reverse=True))
+
+    def editor_input(self, accept: Callable[[str], bool] = bool) -> str:
+        """The latest unfinished entry that is accepted, or an empty text."""
+        return next((value for value in self._editor_inputs().values() if accept(value)), "")
+
+    def set_editor_input(self, reference: str, previous: str = "") -> bool:
+        """Remember an entry in place of its previous version, never of another session's."""
         # Only the checkpoint identity and path belong in the application settings.
+        for key, value in self._editor_inputs().items():
+            if value == previous:
+                self._settings.remove(key)
         if reference:
-            self._settings.setValue(_INPUT_KEY, reference)
-        else:
-            self._settings.remove(_INPUT_KEY)
+            folder = Path(json.loads(reference)[0]).parent.name
+            self._settings.setValue(f"{_INPUTS_KEY}/{folder}", reference)
         self.flush()
         return self._settings.status() == QSettings.Status.NoError
 
@@ -505,6 +528,7 @@ class AppSettings:
         self.set_remember_open_documents(False)
         self._settings.remove(_RECOVERY_KEY)
         self._settings.remove(_INPUT_KEY)
+        self._settings.remove(_INPUTS_KEY)
         self._settings.remove(_PREVIOUS_KEY)
         self._settings.remove("history")
         self._settings.remove("privacy/recent")

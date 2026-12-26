@@ -94,7 +94,7 @@ impossible dans ce document » s'affiche alors.
 
 ### Impression locale
 
-Ouvrez **Plus → Imprimer** ou utilisez **Ctrl+P**. Choisissez les pages, le nombre de copies et une file locale déjà configurée dans CUPS. Seules les connexions directes USB, parallèle ou série reconnues sont proposées. Confirmez la destination dans la seconde fenêtre. Le travail est une copie en images à 200 ppp. La taille est limitée à 256 Mio de pixels et les documents signés ou protégés sont refusés. Le service système peut garder des copies. Un travail accepté ne garantit pas la sortie papier. Vérifiez la file avant de réessayer après une interruption.
+Ouvrez **Plus → Imprimer** ou utilisez **Ctrl+P**. Choisissez les pages, le nombre de copies et une file locale déjà configurée dans CUPS. Seules les connexions directes USB, parallèle ou série reconnues sont proposées. Confirmez la destination dans la seconde fenêtre. Le travail est une copie en images à 200 ppp. La taille est limitée à 256 Mio de pixels et les documents signés, protégés ou les formulaires remplis sont refusés. Le service système peut garder des copies. Un travail accepté ne garantit pas la sortie papier. Vérifiez la file avant de réessayer après une interruption.
 
 ### Signets enregistrés
 
@@ -135,12 +135,15 @@ séparée. Seule votre confirmation dans cette fenêtre autorise le bureau à
 recevoir l’adresse. Le navigateur peut alors contacter le site.
 
 Pour joindre le PDF, choisissez **Plus → Préparer un courriel avec ce PDF…**.
-Vérifiez le nom puis confirmez dans la fenêtre séparée. PriveoPDF remet une
-copie exacte du fichier enregistré, nommée **document.pdf**, à la messagerie
-sans destinataire ni envoi automatique. Les métadonnées et autres contenus
-privés restent présents. Votre messagerie peut synchroniser les brouillons.
-Vérifiez le fichier joint avant de quitter PriveoPDF, qui supprime ses copies
-temporaires à la fermeture. Limites de 25 Mio par PDF et 100 Mio par session.
+Vérifiez le nom puis confirmez dans la fenêtre séparée. PriveoPDF propose à
+votre messagerie **document.pdf**, une copie exacte du fichier enregistré avec
+ses données privées, sans destinataire ni envoi automatique. Thunderbird
+installé en paquet .deb, comme sur Linux Mint, la joint au brouillon. Ses
+versions snap et Flatpak et d’autres messageries peuvent l’ignorer. Si elle
+n’apparaît pas dans les pièces jointes, ajoutez le PDF à la main. Votre
+messagerie peut synchroniser les brouillons. Gardez PriveoPDF ouvert jusqu’à
+l’envoi, car il supprime ses copies temporaires à la fermeture. Limites de
+25 Mio par PDF et 100 Mio par session.
 
 Ces deux actions requièrent le lanceur Linux, GTK 3, Python GI,
 xdg-dbus-proxy et un portail de bureau compatible. Avant confirmation,

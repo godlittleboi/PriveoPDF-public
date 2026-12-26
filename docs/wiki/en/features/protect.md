@@ -52,6 +52,8 @@ The password is not saved in preferences or logs. It travels only in memory
 during processing; immediate physical erasure of all memory copies is not guaranteed.
 The limit is 127 UTF-8 bytes (accented characters may use several bytes), with
 no null character or line break. Spaces are not trimmed.
+A password that some readers would change or refuse is not accepted: ², µ, ½, emoji,
+non-breaking space, Hebrew or Arabic mixed with other characters.
 Password protection and signing refuse encrypted or already signed PDFs
 and files whose integrity cannot be checked. Unlock a copy first to change its password.
 

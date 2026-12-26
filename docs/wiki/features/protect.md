@@ -58,6 +58,8 @@ Il circule uniquement en mémoire pendant le traitement ; l'effacement physique
 immédiat de toutes les copies mémoire n'est pas garanti.
 La limite est de 127 octets UTF-8 (les caractères accentués peuvent compter pour
 plusieurs octets), sans caractère nul ni saut de ligne. Aucun espace n'est retiré.
+Un mot de passe que certains lecteurs transformeraient ou refuseraient n'est pas accepté :
+², µ, ½, emoji, espace insécable, hébreu ou arabe mêlé à d'autres caractères.
 La protection et la signature refusent les PDF déjà chiffrés, déjà signés
 ou dont l'intégrité ne peut être vérifiée. Déverrouillez d'abord une copie pour changer de mot
 de passe.

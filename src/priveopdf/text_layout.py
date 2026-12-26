@@ -39,6 +39,7 @@ ALIGN = {
     "justify": Qt.AlignmentFlag.AlignJustify,
 }
 _FAMILY = QTextFormat.Property.UserProperty.value + 1
+_NO_MARKER = QTextListFormat.Style.ListStyleUndefined
 
 
 def page_font(face: str) -> QFont:
@@ -194,6 +195,21 @@ def apply_spans(doc: QTextDocument, spans: tuple[TextSpan, ...], offset: int = 0
         cursor.mergeCharFormat(span_format(span))
 
 
+def shown_families(doc: QTextDocument) -> set[str]:
+    """Families of the visible letters, without a base font that every span overrides."""
+    names = set()
+    block = doc.begin()
+    while block.isValid():
+        it = block.begin()
+        while not it.atEnd():
+            fmt = it.fragment().charFormat()
+            if fmt.hasProperty(_FAMILY):
+                names.add(str(fmt.property(_FAMILY)))
+            it += 1
+        block = block.next()
+    return names
+
+
 def snapshot(doc: QTextDocument, base: Style) -> tuple[str, str]:
     lines: list[str] = []
     runs = []
@@ -211,7 +227,11 @@ def snapshot(doc: QTextDocument, base: Style) -> tuple[str, str]:
             if fmt.lineHeightType() == QTextBlockFormat.LineHeightTypes.ProportionalHeight.value
             else 100
         )
-        bullet = block.textList() is not None
+        items = block.textList()
+        bullet: bool | str = items is not None
+        # An item added after the continued one is a new item, with its marker.
+        if i == 0 and items is not None and items.format().style() == _NO_MARKER:
+            bullet = "continued"
         if align != "left" or spacing != 100 or bullet:
             paras.append([i, align, spacing, bullet])
         if i >= table_end:
@@ -252,6 +272,27 @@ def snapshot(doc: QTextDocument, base: Style) -> tuple[str, str]:
         else ""
     )
     return "\n".join(lines), rich
+
+
+def anchor_caret(doc: QTextDocument, caret: int) -> None:
+    """Undo and redo leave the caret at the last text they changed: make it `caret`."""
+    cursor = QTextCursor(doc)
+    cursor.setPosition(caret)
+    cursor.insertText(" ")
+    cursor.deletePreviousChar()
+
+
+def mark_added_items(doc: QTextDocument, caret: int) -> None:
+    """Show the marker that `snapshot` gives to the items added after a continued one."""
+    items = doc.firstBlock().textList()
+    if items is None or items.format().style() != _NO_MARKER or items.count() < 2:
+        return
+    cursor = QTextCursor(items.item(1))
+    cursor.setPosition(items.item(items.count() - 1).position(), QTextCursor.MoveMode.KeepAnchor)
+    cursor.joinPreviousEditBlock()  # A single undo removes the item and its marker.
+    cursor.createList(QTextListFormat.Style.ListDisc)
+    anchor_caret(doc, caret)
+    cursor.endEditBlock()
 
 
 def table_format() -> QTextTableFormat:
@@ -329,6 +370,11 @@ def restore(doc: QTextDocument, mark: Mark) -> None:
         paragraph(cursor, str(spacing))
         if bullet:
             paragraph(cursor, "bullet")
+        if bullet == "continued":
+            items = cursor.currentList()
+            fmt = items.format()
+            fmt.setStyle(_NO_MARKER)
+            items.setFormat(fmt)
     for i, start, count, face, size, ink, underline in runs:
         cursor = QTextCursor(doc.findBlockByNumber(i))
         begin = cursor.position() + start
@@ -424,6 +470,8 @@ def _fragment(mark: Mark, start: tuple[int, int], stop: tuple[int, int]) -> Mark
             pos += count
         fragments.append([max(first - a, 0) + before, cols, subset])
     para = [[i - a + before, *style] for i, *style in paragraphs if a <= i < last]
+    if offset and para and para[0][0] == before and para[0][3]:
+        para[0][3] = "continued"
     spans = []
     for i, left, count, *style in runs:
         if not a <= i < last:

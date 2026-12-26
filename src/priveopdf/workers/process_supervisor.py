@@ -354,6 +354,7 @@ class ProcessSupervisor:
 
     def detect_ocr_language(self, pdf_path: Path) -> str:
         request_id = uuid.uuid4().hex
+        pdf_path = _real_path(pdf_path)
         _require_encodable_path(pdf_path)
         try:
             response = self._exchange(
@@ -375,6 +376,7 @@ class ProcessSupervisor:
     def inspect_artwork(self, path: Path, *, thumbnail: bool = False) -> Artwork | str:
         action: WorkerAction = "read_thumbnail" if thumbnail else "read_artwork"
         request_id = uuid.uuid4().hex
+        path = _real_path(path)
         _require_encodable_path(path)
         try:
             response = self._exchange(
@@ -389,6 +391,7 @@ class ProcessSupervisor:
 
     def verify_signature(self, pdf_path: Path) -> SignatureCheck:
         request_id = uuid.uuid4().hex
+        pdf_path = _real_path(pdf_path)
         _require_encodable_path(pdf_path)
         try:
             result = self._exchange(
@@ -453,7 +456,8 @@ class ProcessSupervisor:
                 )
             # Landlock opens every input before confinement: without this check a
             # missing file made the worker exit 78, reported as missing isolation (#315).
-            if any(not Path(path).is_file() for path in access.read_paths):
+            # Path.is_file raises on a lost share or a closed folder; os.path does not.
+            if not all(map(os.path.isfile, access.read_paths)):
                 raise ProcessSupervisorError("input_path_error", InputPathError.user_message)
             with tempfile.TemporaryDirectory(prefix="priveopdf-worker-") as temp_name:
                 temp_dir = Path(temp_name)
@@ -1337,6 +1341,16 @@ def _with_real_paths(job: JobRequest) -> JobRequest:
     ):
         return job
     return replace(job, input_files=input_files, output_dir=output_dir, options=options)
+
+
+def _real_path(path: Path) -> Path:
+    """Same as `_with_real_paths` for the requests on one path. A missing file
+    keeps its path: `_exchange` reports it."""
+
+    try:
+        return path.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return path
 
 
 def _require_encodable_path(path: Path) -> None:

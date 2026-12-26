@@ -322,7 +322,8 @@ class FontMap:
                                 and max(100.0, self.word_gap) <= x - edge <= 500
                             ):
                                 glyphs.append(Glyph(b"", " ", edge, 0))
-                        glyphs.append(Glyph(data, label, x, width))
+                        # The reader shows a no-break space as a plain one.
+                        glyphs.append(Glyph(data, label.replace("\xa0", " "), x, width))
                         x += width
             else:
                 break

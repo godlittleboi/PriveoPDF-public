@@ -3,19 +3,29 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from xml.etree.ElementTree import Element, TreeBuilder
 from xml.parsers import expat
 
-from priveopdf.engine.creation_text import _InvalidDocument, office_package, read_member
+from priveopdf.engine.creation_text import (
+    UNREADABLE,
+    _InvalidDocument,
+    _UnreadText,
+    office_package,
+    read_member,
+)
 
 _OD = "urn:oasis:names:tc:opendocument:xmlns:"
 _OFFICE = _OD + "office:1.0|"
 _TABLE = _OD + "table:1.0|"
 _TEXT = _OD + "text:1.0|"
 _STYLE = _OD + "style:1.0|"
+_DRAW = _OD + "drawing:1.0|"
+_OOO_DRAW = "http://openoffice.org/2010/draw|"
+_PRESENTATION = _OD + "presentation:1.0|"
 _SCHEMA = "http://schemas.openxmlformats.org/"
 _REL = _SCHEMA + "officeDocument/2006/relationships"
 _PKG = _SCHEMA + "package/2006/relationships|"
@@ -116,9 +126,22 @@ class Sheet:
         self.rows.extend((n, cells) for n in range(number, number + copies))
 
 
+def _unescaped(text: str) -> str:
+    """Excel and PowerPoint write a carriage return as _x000D_, these letters as _x005F_x000D_."""
+
+    def character(match: re.Match[str]) -> str:
+        value = chr(int(match[1], 16))
+        # Another control character has no shape and would refuse the document.
+        control = unicodedata.category(value) in {"Cc", "Cn"} and value not in "\t\r\n"
+        return " " if control else value
+
+    text = re.sub("_x([0-9A-Fa-f]{4})_", character, text)
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _excel_text(parent: Element) -> str:
     return "".join(
-        (child.text or "") if child.tag == _X + "t" else (_text(child, _X + "t"))
+        _unescaped((child.text or "") if child.tag == _X + "t" else _text(child, _X + "t"))
         for child in parent
         if child.tag in {_X + "r", _X + "t"}
     )
@@ -174,6 +197,8 @@ def _excel_sheet(root: Element, name: str, shared: list[str]) -> Sheet:
                 if not value.isdecimal():
                     raise _InvalidDocument()
                 value = shared[int(value)]
+            elif kind == "str":
+                value = _unescaped(value)
             elif kind == "b" and value in {"1", "0"}:
                 value = "TRUE" if value == "1" else "FALSE"
             if not value and _child(cell, _X + "f") is not None:
@@ -189,6 +214,7 @@ def _excel_sheet(root: Element, name: str, shared: list[str]) -> Sheet:
 def _excel(package: zipfile.ZipFile) -> Iterator[Sheet]:
     book = _xml(package, "xl/workbook.xml")
     links = _relationships(package, "xl/_rels/workbook.xml.rels", "worksheet")
+    charts = _relationships(package, "xl/_rels/workbook.xml.rels", "chartsheet")
     shared = []
     if "xl/sharedStrings.xml" in package.namelist():
         shared = [
@@ -196,7 +222,7 @@ def _excel(package: zipfile.ZipFile) -> Iterator[Sheet]:
         ]
     seen = set()
     for item in book.iter(_X + "sheet"):
-        if item.get("state", "visible") != "visible":
+        if item.get("state", "visible") != "visible" or item.get(_REL + "|id") in charts:
             continue
         target = links[item.attrib[_REL + "|id"]].removeprefix("/xl/")
         if not re.fullmatch(r"worksheets/[A-Za-z0-9_-]+\.xml", target) or target in seen:
@@ -207,12 +233,100 @@ def _excel(package: zipfile.ZipFile) -> Iterator[Sheet]:
         yield _excel_sheet(_xml(package, "xl/" + target), item.attrib["name"], shared)
 
 
+# Inline text that is not displayed at that place, or is announced as left out (notes).
+_ODF_UNSEEN = {
+    _TEXT + name
+    for name in (
+        "note",
+        "ruby-text",
+        "script",
+        "hidden-text",
+        "hidden-paragraph",
+        "tracked-changes",
+        "table-of-content-source",
+    )
+}
+# LibreOffice content controls (loext).
+_CONTROL = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0|content-control"
+
+
+# Displayed text kept elsewhere: a SmartArt, a formula, an inserted document, the choice
+# of a form field.
+_LINKED_TEXT = {
+    _SCHEMA + "drawingml/2006/diagram|relIds",
+    *(
+        _SCHEMA + "wordprocessingml/2006/main|" + name
+        for name in ("altChunk", "object", "ddList", "checkBox")
+    ),
+    _SCHEMA + "presentationml/2006/main|oleObj",
+    _DRAW + "object",
+    _DRAW + "object-ole",
+    _DRAW + "control",
+    "urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0|fieldmark",
+}
+# "<number>", in single angle quotes for PowerPoint: the file keeps no value for this field.
+_FIELD_NAME = re.compile(r"\s*[<\u2039].*[>\u203a]\s*")
+
+
+def _refuse_unread(node: Element, shown: set[str], unseen: set[str]) -> None:
+    """An element this reader skips must not take displayed text away in silence."""
+    if (
+        node.tag in unseen
+        # The same content again, for older programs.
+        or node.tag == _SCHEMA + "markup-compatibility/2006|Fallback"
+        # A drawing made invisible.
+        or any(
+            child.tag.endswith("|docPr") and child.get("hidden") in {"1", "true"} for child in node
+        )
+    ):
+        return
+    if (
+        node.tag in _LINKED_TEXT
+        or (node.tag in shown and "".join(node.itertext()).strip())
+        # WordArt of older Word files.
+        or (node.tag == "urn:schemas-microsoft-com:vml|textpath" and node.get("string"))
+    ):
+        raise _UnreadText()
+    for child in node:
+        _refuse_unread(child, shown, unseen)
+
+
+def _odf_unread(node: Element) -> None:
+    if not _odf_hidden(node):
+        _refuse_unread(
+            node,
+            {_TEXT + "p", _TEXT + "h"},
+            {*_ODF_UNSEEN, _OFFICE + "annotation", _OFFICE + "forms", _PRESENTATION + "notes"},
+        )
+
+
+def _odf_hidden(node: Element) -> bool:
+    # LibreOffice writes the display of a shape in its own namespace: "printer" is a
+    # shape made invisible. A section or a paragraph can be hidden by a condition.
+    return (
+        node.get(_OOO_DRAW + "display") == "printer"
+        or node.get(_TEXT + "is-hidden") == "true"
+        or any(
+            node.get(name) == "none"
+            for name in (_DRAW + "display", _TEXT + "display", _OOO_DRAW + "display")
+        )
+        or _hidden_paragraph(node)
+    )
+
+
+def _hidden_paragraph(node: Element) -> bool:
+    # The field sits in a span when it carries a style.
+    return any(
+        (child.tag == _TEXT + "hidden-paragraph" and child.get(_TEXT + "is-hidden") == "true")
+        or (child.tag in {_TEXT + "span", _TEXT + "a"} and _hidden_paragraph(child))
+        for child in node
+    )
+
+
 def _odf_paragraph(node: Element, *, page_breaks: bool = False) -> str:
     parts = [node.text or ""]
     for child in node:
-        if child.tag in {_TEXT + "span", _TEXT + "a"}:
-            parts.append(_odf_paragraph(child, page_breaks=page_breaks))
-        elif page_breaks and child.tag == _TEXT + "soft-page-break":
+        if page_breaks and child.tag == _TEXT + "soft-page-break":
             parts.append("\f")
         elif child.tag == _TEXT + "s":
             count = _positive(child.get(_TEXT + "c", "1"))
@@ -221,6 +335,17 @@ def _odf_paragraph(node: Element, *, page_breaks: bool = False) -> str:
             parts.append(" " * count)
         elif child.tag in {_TEXT + "tab", _TEXT + "line-break"}:
             parts.append("\n" if child.tag == _TEXT + "line-break" else "\t")
+        elif child.tag == _TEXT + "page-number" and _FIELD_NAME.fullmatch(child.text or ""):
+            pass
+        elif child.tag == _CONTROL or (
+            child.tag.startswith(_TEXT)
+            and child.tag not in _ODF_UNSEEN
+            and child.get(_TEXT + "display") != "none"
+        ):
+            # Spans, links and every field: a date, a page number, a reference…
+            parts.append(_odf_paragraph(child, page_breaks=page_breaks))
+        else:
+            _odf_unread(child)
         parts.append(child.tail or "")
     return "".join(parts)
 
@@ -289,9 +414,8 @@ def sheets(data: bytes, suffix: str) -> Iterator[Sheet]:
 
 
 _P = _SCHEMA + "presentationml/2006/main|"
+_MATH = _SCHEMA + "officeDocument/2006/math|"
 _A = _SCHEMA + "drawingml/2006/main|"
-_DRAW = _OD + "drawing:1.0|"
-_PRESENTATION = _OD + "presentation:1.0|"
 _HREF = "http://www.w3.org/1999/xlink|href"
 _CLIP = _OD + "xsl-fo-compatible:1.0|clip"
 
@@ -334,8 +458,10 @@ def _powerpoint(package: zipfile.ZipFile) -> Iterator[Slide]:
     doc = _xml(package, "ppt/presentation.xml")
     links = _relationships(package, "ppt/_rels/presentation.xml.rels", "slide")
     order = _child(doc, _P + "sldIdLst")
-    if order is None or len(order) > 100:
+    if order is None:
         raise _InvalidDocument()
+    if len(order) > 100:
+        raise OverflowError
     seen = set()
     for entry in order:
         target = links[entry.attrib[_REL + "|id"]].removeprefix("/ppt/")
@@ -346,27 +472,21 @@ def _powerpoint(package: zipfile.ZipFile) -> Iterator[Slide]:
         if root.get("show", "true") in {"false", "0"}:
             continue
         slide = Slide()
+        footers: list[str] = []
         images = None
         tree = next(root.iter(_P + "spTree"), None)
         if tree is None:
             raise _InvalidDocument()
-        for shape in tree:
-            if shape.tag not in {_P + "sp", _P + "pic"}:
-                continue
-            if any(prop.get("hidden") in {"1", "true"} for prop in shape.iter(_P + "cNvPr")):
-                continue
-            text = _child(shape, _P + "txBody")
-            if text is not None:
-                for paragraph in text:
-                    if paragraph.tag != _A + "p":
-                        continue
-                    line = "".join(
-                        "\n" if part.tag == _A + "br" else _text(part, _A + "t")
-                        for part in paragraph
-                        if part.tag in {_A + "r", _A + "br"}
-                    )
-                    if line.strip():
-                        slide.paragraphs.append(line)
+        for shape in _powerpoint_shapes(tree):
+            place = next(shape.iter(_P + "ph"), None)
+            footer = place is not None and place.get("type") in {"sldNum", "dt", "ftr"}
+            lines = footers if footer else slide.paragraphs
+            for text in (item for item in shape.iter() if item.tag in {_P + "txBody", _A + "tr"}):
+                lines += (
+                    _powerpoint_row(text)
+                    if text.tag == _A + "tr"
+                    else [_powerpoint_line(line) for line in text if line.tag == _A + "p"]
+                )
             if shape.tag == _P + "pic":
                 # A cropped picture can contain private pixels outside its visible area.
                 if any(
@@ -385,7 +505,51 @@ def _powerpoint(package: zipfile.ZipFile) -> Iterator[Slide]:
                 if name.startswith("../media/"):
                     name = "ppt/" + name[3:]
                 slide.add_picture(name.removeprefix("/"), "ppt/media")
+        slide.paragraphs = [line for line in slide.paragraphs if line.strip()]
+        if slide.paragraphs or slide.pictures:  # A number alone is not the slide.
+            slide.paragraphs += [line for line in footers if line.strip()]
         yield slide
+
+
+def _powerpoint_shapes(tree: Element) -> Iterator[Element]:
+    """Shapes, pictures and tables in order, groups included."""
+    for shape in tree:
+        own = next((item for item in shape if item.tag.startswith(_P + "nv")), None)
+        if own is not None and any(
+            prop.get("hidden") in {"1", "true"} for prop in own.iter(_P + "cNvPr")
+        ):
+            continue
+        if shape.tag == _P + "grpSp":
+            yield from _powerpoint_shapes(shape)
+        elif shape.tag in {_P + "sp", _P + "pic", _P + "graphicFrame"}:
+            if shape.tag == _P + "graphicFrame":
+                _refuse_unread(shape, set(), set())
+            yield shape
+        else:
+            _refuse_unread(shape, {_A + "t", _MATH + "t"}, set())
+
+
+def _powerpoint_line(paragraph: Element) -> str:
+    parts = []
+    for part in paragraph:
+        if part.tag == _A + "br":
+            parts.append("\n")
+        elif part.tag in {_A + "r", _A + "fld"}:
+            text = _unescaped(_text(part, _A + "t"))
+            if part.tag == _A + "r" or not _FIELD_NAME.fullmatch(text):
+                parts.append(text)
+        else:
+            _refuse_unread(part, {_A + "t", _MATH + "t"}, set())
+    return "".join(parts)
+
+
+def _powerpoint_row(row: Element) -> list[str]:
+    cells = []
+    for cell in row:
+        body = _child(cell, _A + "txBody")
+        if body is not None:
+            cells.append(" ".join(_powerpoint_line(line) for line in body if line.tag == _A + "p"))
+    return ["\t".join(cells)]
 
 
 def slides(package: zipfile.ZipFile, odp: bool) -> Iterator[Slide]:
@@ -398,35 +562,79 @@ def slides(package: zipfile.ZipFile, odp: bool) -> Iterator[Slide]:
     if deck is None:
         raise _InvalidDocument()
     _reject_odf_crop(package, root)
+    # LibreOffice hides a slide through its page style.
+    hidden = {
+        style.get(_STYLE + "name")
+        for style in root.iter(_STYLE + "style")
+        if any(child.get(_PRESENTATION + "visibility") == "hidden" for child in style)
+    }
     for page in deck:
-        if page.tag != _DRAW + "page" or page.get(_PRESENTATION + "visibility") == "hidden":
+        if (
+            page.tag != _DRAW + "page"
+            or page.get(_PRESENTATION + "visibility") == "hidden"
+            or page.get(_DRAW + "style-name", "") in hidden
+        ):
             continue
         slide = Slide()
-        # Never traverse presentation:notes, annotations, or embedded objects.
-        for frame in page:
-            if frame.tag not in {_DRAW + "frame", _DRAW + "custom-shape", _DRAW + "rect"}:
-                continue
-            if (
-                frame.get(_PRESENTATION + "placeholder") == "true"
-                or frame.get(_DRAW + "display") == "none"
-            ):
-                continue
-            for child in frame:
-                if child.tag == _DRAW + "image":
-                    slide.add_picture(child.attrib[_HREF].removeprefix("./"), "Pictures")
-                elif child.tag == _TEXT + "p":
-                    slide.paragraphs.append(_odf_paragraph(child))
-                elif child.tag == _DRAW + "text-box":
-                    _text_box(child, slide.paragraphs)
+        _odp_shapes(page, slide)
         yield slide
 
 
-def _text_box(node: Element, paragraphs: list[str]) -> None:
+def _odp_shapes(parent: Element, slide: Slide) -> None:
+    # Never traverse presentation:notes, annotations, or embedded objects.
+    for frame in parent:
+        if frame.get(_PRESENTATION + "placeholder") == "true" or _odf_hidden(frame):
+            continue
+        if frame.tag in {_DRAW + "g", _DRAW + "a"}:
+            _odp_shapes(frame, slide)
+            continue
+        if not frame.tag.startswith(_DRAW):
+            continue
+        table = _child(frame, _TABLE + "table")
+        if table is not None:
+            # The picture beside it is only a preview of the same table.
+            slide.paragraphs += ["\t".join(row) for row in _table_rows(table, True)]
+            continue
+        # A form control, a chart or an inserted sheet, before its preview picture.
+        _refuse_unread(frame, set(), set())
+        for child in frame:
+            if child.tag == _DRAW + "image":
+                slide.add_picture(child.attrib[_HREF].removeprefix("./"), "Pictures")
+            elif child.tag == _DRAW + "text-box":
+                _text_box(child, slide.paragraphs)
+        _text_box(frame, slide.paragraphs, skipped={_DRAW + "image", _DRAW + "text-box"})
+
+
+# Containers whose content is displayed in place.
+_ODF_BLOCKS = {
+    _TEXT + name
+    for name in (
+        "list",
+        "list-item",
+        "list-header",
+        "section",
+        "index-body",
+        "index-title",
+        "table-of-content",
+        "illustration-index",
+        "table-index",
+        "object-index",
+        "user-index",
+        "alphabetical-index",
+        "bibliography",
+    )
+}
+
+
+def _text_box(node: Element, paragraphs: list[str], *, skipped: set[str] | None = None) -> None:
     for item in node:
-        if item.tag in {_TEXT + "list", _TEXT + "list-item"}:
+        if item.tag in _ODF_BLOCKS and not _odf_hidden(item):
             _text_box(item, paragraphs)
         elif item.tag in {_TEXT + "p", _TEXT + "h"}:
-            paragraphs.append(_odf_paragraph(item))
+            if not _odf_hidden(item):
+                paragraphs.append(_odf_paragraph(item))
+        elif item.tag not in (skipped or ()):
+            _odf_unread(item)
 
 
 _WORD = _SCHEMA + "wordprocessingml/2006/main|"
@@ -440,32 +648,86 @@ class Paragraph:
     new_page: bool = False
 
 
+# Wrappers whose content Word displays in place: accepted text still marked as inserted
+# or moved here, content controls, simple fields, links.
+_WORD_WRAPPERS = {
+    _WORD + name
+    for name in (
+        "hyperlink",
+        "ins",
+        "moveTo",
+        "sdt",
+        "sdtContent",
+        "fldSimple",
+        "smartTag",
+        "customXml",
+    )
+}
+
+
+def _word_children(node: Element) -> Iterator[Element]:
+    for child in node:
+        if child.tag in _WORD_WRAPPERS:
+            yield from _word_children(child)
+        else:
+            yield child
+
+
+def _word_unread(node: Element) -> None:
+    """Deleted and moved-away text stays out; field codes are not `w:t`."""
+    _refuse_unread(node, {_WORD + "t", _A + "t", _MATH + "t"}, {_WORD + "del", _WORD + "moveFrom"})
+
+
 def _word_text(node: Element) -> str:
-    """Keep only direct runs and displayed hyperlink text, never field codes or revisions."""
     parts = []
-    for run in node:
-        if run.tag == _WORD + "hyperlink" and node.tag == _WORD + "p":
-            parts.append(_word_text(run))
+    for run in _word_children(node):
         if run.tag != _WORD + "r":
+            _word_unread(run)
             continue
         for item in run:
             if item.tag == _WORD + "t":
                 parts.append(item.text or "")
-            elif item.tag == _WORD + "tab":
+            elif item.tag in {_WORD + "tab", _WORD + "ptab"}:
                 parts.append("\t")
+            elif item.tag == _WORD + "noBreakHyphen":
+                parts.append("-")
             elif item.tag in {_WORD + "br", _WORD + "cr"}:
                 parts.append("\f" if item.get(_WORD + "type") == "page" else "\n")
+            elif item.tag == _WORD + "sym":
+                # A character of a symbol font, such as a ticked box.
+                raise _UnreadText()
+            else:
+                _word_unread(item)
     return "".join(parts)
 
 
-def _word_paragraph(node: Element) -> Paragraph:
+_WORD_HEADINGS = frozenset({"title", "heading1", "heading2", "heading3"})
+
+
+def _style_key(node: Element, attribute: str) -> str:
+    return node.get(_WORD + attribute, "").lower().replace(" ", "")
+
+
+def _word_headings(package: zipfile.ZipFile) -> set[str]:
+    """Word translates the identifier of a style ("Titre1") and keeps its name ("heading 1")."""
+    found = set(_WORD_HEADINGS)
+    try:
+        for style in _xml(package, "word/styles.xml"):
+            name = _child(style, _WORD + "name")
+            if name is not None and _style_key(name, "val") in _WORD_HEADINGS:
+                found.add(_style_key(style, "styleId"))
+    except (*UNREADABLE, OverflowError, _InvalidDocument):
+        pass  # Only the size of the headings depends on this part.
+    return found
+
+
+def _word_paragraph(node: Element, headings: set[str]) -> Paragraph:
     props = _child(node, _WORD + "pPr")
     heading = before = False
     if props is not None:
         style = _child(props, _WORD + "pStyle")
         if style is not None:
-            name = style.get(_WORD + "val", "").lower().replace(" ", "")
-            heading = name in {"title", "heading1", "heading2", "heading3"}
+            heading = _style_key(style, "val") in headings
         page = _child(props, _WORD + "pageBreakBefore")
         before = page is not None and page.get(_WORD + "val") not in {"0", "false", "off"}
     return Paragraph(_word_text(node), heading, before)
@@ -473,7 +735,7 @@ def _word_paragraph(node: Element) -> Paragraph:
 
 def _table_rows(table: Element, odt: bool) -> Iterator[list[str]]:
     """Keep visible simple rows in order. Refuse ambiguous layouts or repeated data."""
-    for row in table:
+    for row in table if odt else _word_children(table):
         if odt and row.get(_TABLE + "visibility", "visible") != "visible":
             raise _InvalidDocument()
         if odt and row.tag in {_TABLE + "table-header-rows", _TABLE + "table-rows"}:
@@ -489,7 +751,7 @@ def _table_rows(table: Element, odt: bool) -> Iterator[list[str]]:
         ):
             continue
         cells = []
-        for cell in row:
+        for cell in row if odt else _word_children(row):
             if odt:
                 if cell.tag not in {_TABLE + "table-cell", _TABLE + "covered-table-cell"}:
                     continue
@@ -504,7 +766,13 @@ def _table_rows(table: Element, odt: bool) -> Iterator[list[str]]:
                 properties = _child(cell, _WORD + "tcPr")
                 if properties is not None and _child(properties, _WORD + "cellDel") is not None:
                     raise _InvalidDocument()
-                parts = [_word_text(item) for item in cell if item.tag == _WORD + "p"]
+                parts = []
+                for item in _word_children(cell):
+                    if item.tag == _WORD + "p":
+                        parts.append(_word_text(item))
+                    else:
+                        # A nested table, whose text has no place in a single cell.
+                        _word_unread(item)
             cells.append("\n".join(parts).replace("\f", "\n"))
             if len(cells) > 12:
                 raise OverflowError
@@ -574,8 +842,8 @@ def _inline_picture(
 
 def _inline_frames(node: Element, odt: bool) -> Iterator[Element]:
     # Never select pictures from notes, deleted runs or floating text boxes.
-    for child in node:
-        if odt and child.tag in {_TEXT + "span", _TEXT + "a"}:
+    for child in node if odt else _word_children(node):
+        if odt and child.tag in {_TEXT + "span", _TEXT + "a", _DRAW + "a", _CONTROL}:
             yield from _inline_frames(child, odt)
         elif odt and child.tag == _DRAW + "frame":
             if (
@@ -594,14 +862,14 @@ def _inline_frames(node: Element, odt: bool) -> Iterator[Element]:
 
 
 def _body_blocks(
-    body: Element, odt: bool, breaks: set[str]
+    body: Element, odt: bool, breaks: set[str], headings: set[str]
 ) -> Iterator[Paragraph | list[str] | Element]:
-    for item in body:
+    for item in body if odt else _word_children(body):
         if item.tag == (_TABLE + "table" if odt else _WORD + "tbl"):
             yield from _table_rows(item, odt)
-        elif odt and item.tag in {_TEXT + "list", _TEXT + "list-item"}:
-            yield from _body_blocks(item, odt, breaks)
-        elif odt and item.tag in {_TEXT + "p", _TEXT + "h"}:
+        elif odt and item.tag in _ODF_BLOCKS and not _odf_hidden(item):
+            yield from _body_blocks(item, odt, breaks, headings)
+        elif odt and item.tag in {_TEXT + "p", _TEXT + "h"} and not _odf_hidden(item):
             yield Paragraph(
                 _odf_paragraph(item, page_breaks=True),
                 heading=item.tag == _TEXT + "h",
@@ -609,8 +877,12 @@ def _body_blocks(
             )
             yield from _inline_frames(item, odt)
         elif not odt and item.tag == _WORD + "p":
-            yield _word_paragraph(item)
+            yield _word_paragraph(item, headings)
             yield from _inline_frames(item, odt)
+        elif odt:
+            _odf_unread(item)
+        else:
+            _word_unread(item)
 
 
 def word_blocks(data: bytes, odt: bool) -> Iterator[Paragraph | list[str] | InlinePicture]:
@@ -619,8 +891,14 @@ def word_blocks(data: bytes, odt: bool) -> Iterator[Paragraph | list[str] | Inli
         root = _xml(package, "content.xml" if odt else "word/document.xml")
         if root.tag != (_OFFICE + "document-content" if odt else _WORD + "document"):
             raise _InvalidDocument()
+        # `w:webHidden` hides nothing on paper: Word writes it in every table of contents.
         if any(
-            node.tag in {_WORD + "vanish", _WORD + "webHidden", _TEXT + "hidden-text"}
+            node.tag == _TEXT + "hidden-text"
+            or (node.tag == _STYLE + "text-properties" and node.get(_TEXT + "display") == "none")
+            or (
+                node.tag == _WORD + "vanish"
+                and node.get(_WORD + "val") not in {"0", "false", "off"}
+            )
             for node in root.iter()
         ):
             raise _InvalidDocument()
@@ -636,7 +914,8 @@ def word_blocks(data: bytes, odt: bool) -> Iterator[Paragraph | list[str] | Inli
             raise _InvalidDocument()
         links: dict[str, str] = {}
         pictures = 0
-        for block in _body_blocks(body, odt, breaks):
+        headings = set() if odt else _word_headings(package)
+        for block in _body_blocks(body, odt, breaks, headings):
             if isinstance(block, Element):
                 if not pictures:
                     if odt:

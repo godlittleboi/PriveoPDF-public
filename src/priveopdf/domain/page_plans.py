@@ -7,6 +7,9 @@ from priveopdf.domain.page_ranges import validate_complete_page_order, validate_
 from priveopdf.utils.secure_paths import normalize_filename_component
 
 SPLIT_BASE_NAME_MAX_BYTES = 180
+# Each published file keeps a descriptor until the end, for a rollback by identity.
+# A desktop session allows 1,024 of them, the application's own included.
+MAX_SPLIT_FILES = 900
 
 
 def every_n_pages_groups(page_count: int, size: int) -> tuple[tuple[int, ...], ...]:

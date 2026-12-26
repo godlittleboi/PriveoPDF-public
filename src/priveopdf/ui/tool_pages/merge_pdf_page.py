@@ -39,7 +39,7 @@ from priveopdf.ui.components.tool_flow import ToolNavigation
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.tool_specs import TOOL_SPECS_BY_KEY
-from priveopdf.ui.workspace_state import WorkspaceDocument, preloads_open_documents
+from priveopdf.ui.workspace_state import WorkspaceDocument
 from priveopdf.workers.job_runner import PageCountResult, QtJobRunner
 
 
@@ -154,6 +154,7 @@ class MergePdfPage(QWidget):
         self._output_source: Path | None = None
         self._launch_context: ToolLaunchContext | None = None
         self._workspace_documents: tuple[WorkspaceDocument, ...] = ()
+        self._listed_paths: set[str] = set()
         self._removed_paths: set[str] = set()
         self._job_runner = QtJobRunner(self)
         self._job_runner.finished.connect(self._merge_finished)
@@ -413,10 +414,14 @@ class MergePdfPage(QWidget):
         self._workspace_documents = documents
         if self._job_runner.is_running():
             return
+        # Only a document closed since the last refresh leaves the merge: a PDF
+        # that a full session could not take was still chosen here.
         open_paths = {_path_key(document.path) for document in documents}
+        closed = self._listed_paths - open_paths
+        self._listed_paths = open_paths
         removed = False
         for row in reversed(range(self._file_list.count())):
-            if self._file_list.item(row).data(0x0100) not in open_paths:
+            if self._file_list.item(row).data(0x0100) in closed:
                 self._file_list.takeItem(row)
                 removed = True
         if removed:
@@ -438,13 +443,7 @@ class MergePdfPage(QWidget):
         self._output_source = None
         self._output.clear()
         self._action_bar.clear_result()
-        if context is None:
-            # L5 applies from Home too: 2 to 4 readable open documents (or the
-            # only one) start the list; more than 4 do not.
-            documents = self._workspace_documents
-            if len(documents) == 1 or preloads_open_documents(documents):
-                self._add_files([document.path for document in documents])
-        else:
+        if context is not None:
             self._add_files(list(context.input_files))
             # L5: open documents left out on arrival stay out on later refreshes;
             # documents opened afterwards still join the list.

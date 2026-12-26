@@ -1,6 +1,17 @@
-"""One policy for writing PDF web links and showing them in the local reader."""
+"""One policy for PDF web links, and for the names shown verbatim beside them."""
 
 import re
+import unicodedata
+
+
+def plain_line(text: str) -> bool:
+    """One line in any script: `isprintable` also refuses no-break spaces and joiners.
+
+    Reversing characters stay refused, the name is shown and compared by the user.
+    """
+    return not re.search("[\u202a-\u202e\u2066-\u2069]", text) and not any(
+        unicodedata.category(char) in {"Cc", "Cs", "Zl", "Zp"} for char in text
+    )
 
 
 def valid_https(value: object) -> bool:

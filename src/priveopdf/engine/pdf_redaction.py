@@ -23,9 +23,13 @@ that unit before they meet the pixels.
 from __future__ import annotations
 
 import math
+import tempfile
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+
+import pikepdf
 
 from priveopdf.domain.errors import PdfModError
 from priveopdf.engine.pdf_photocopy import (
@@ -35,10 +39,13 @@ from priveopdf.engine.pdf_photocopy import (
     PixelPage,
     build_image_pdf,
     open_renderer,
+    refuse_filled_fields,
     render_pixels,
     source_geometry,
     verify_image_pdf,
 )
+from priveopdf.engine.signature_mark import marked_pages
+from priveopdf.utils import may_hold_signature_mark
 
 MAX_AREAS = 500
 # One pixel of margin all around each area, so an anti-aliased edge of the
@@ -154,6 +161,30 @@ def black_out(page: PixelPage, boxes: list[tuple[int, int, int, int]]) -> PixelP
     return PixelPage(page.width_points, page.height_points, page.width, page.height, bytes(rows))
 
 
+@contextmanager
+def drawn_signatures(path: Path, pdf: pikepdf.Pdf) -> Iterator[Path]:
+    """Path to render, where a signature shown by the reader is a stamp: QtPdf draws those.
+
+    `pdf` is changed too. The copy has no name and goes away with its file object.
+    """
+    with path.open("rb") as source:
+        # The reader's own hint: a mark that it does not show must stay out.
+        pages = marked_pages(pdf) if may_hold_signature_mark(source) else []
+    if not pages:
+        yield path
+        return
+    for page in pages:
+        # Another page may share this widget without showing it: stamp a copy.
+        *others, widget = page.obj.Annots
+        stamp = pikepdf.Dictionary(dict(widget.items()))
+        stamp.Subtype = pikepdf.Name.Stamp
+        page.obj.Annots = pikepdf.Array([*others, pdf.make_indirect(stamp)])
+    with tempfile.TemporaryFile() as copy:
+        pdf.save(copy)
+        copy.flush()
+        yield Path(f"/proc/self/fd/{copy.fileno()}")
+
+
 def redact_to_candidate(
     source_fd_path: Path,
     source_pdf,  # pikepdf.Pdf, already open and checked by the caller
@@ -166,22 +197,25 @@ def redact_to_candidate(
     Returns what the verifier must find: the expected pages and the
     ``/UserUnit`` of every page, which the verifier applies to the areas.
     """
-    renderer = open_renderer(source_fd_path)
-    try:
-        geometry = source_geometry(source_pdf, renderer)
-        units = page_user_units(source_pdf)
-        boxes = pixel_boxes(areas, geometry, units)
-        total = 2 * len(geometry)
+    with drawn_signatures(source_fd_path, source_pdf) as rendered_path:
+        refuse_filled_fields(source_pdf)
+        renderer = open_renderer(rendered_path)
+        try:
+            # One page of pixels at a time: only the written images add up.
+            geometry = source_geometry(source_pdf, renderer, max_total_bytes=None)
+            units = page_user_units(source_pdf)
+            boxes = pixel_boxes(areas, geometry, units)
+            total = 2 * len(geometry)
 
-        def pages() -> Iterator[PixelPage]:
-            for index, dimensions in enumerate(geometry):
-                rendered = render_pixels(renderer, index, dimensions)
-                yield black_out(rendered, boxes.get(index, []))
-                progress(index + 1, total)
+            def pages() -> Iterator[PixelPage]:
+                for index, dimensions in enumerate(geometry):
+                    rendered = render_pixels(renderer, index, dimensions)
+                    yield black_out(rendered, boxes.get(index, []))
+                    progress(index + 1, total)
 
-        expected = build_image_pdf(pages(), candidate)
-    finally:
-        renderer.close()
+            expected = build_image_pdf(pages(), candidate, count_written=True)
+        finally:
+            renderer.close()
     return expected, units
 
 

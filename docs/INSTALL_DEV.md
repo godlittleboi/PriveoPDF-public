@@ -34,8 +34,8 @@ Start with the base app. Install only the components needed for your workflow.
 | --- | --- |
 | [Convert Office files to PDF](wiki/en/features/word_to_pdf.md) | LibreOffice, python3-uno and prlimit from util-linux. Install the fonts used by the source files. |
 | [Scan paper documents](wiki/en/features/scan_to_pdf.md) | A supported USB scanner, a SANE driver, scanimage from sane-utils and Zenity. |
-| [Validate a PDF/A-2b export](wiki/en/features/convert_pdf.md) | A separate OpenJDK 21 runtime and veraPDF CLI. See the tool guide for the expected paths. |
-| Summarize or translate offline | A local llama.cpp runtime and a compatible Qwen model. Model weights are separate from the source archive. |
+| [Export to PDF/A-2b](wiki/en/features/convert_pdf.md) | A separate OpenJDK 21 runtime and veraPDF CLI. The format is listed only when both are at the paths given in the tool guide. |
+| Summarize or translate offline | A local llama.cpp runtime and a compatible Qwen model. The **More** menu shows this entry only when both are installed. Model weights are separate from the source archive. |
 
 ## Install and launch
 

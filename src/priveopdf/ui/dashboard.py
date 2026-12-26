@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from priveopdf.app.settings import AppSettings, HistoryKind
-from priveopdf.domain.jobs import OperationType
+from priveopdf.domain.jobs import OperationType, component_installed
 from priveopdf.ui.components import (
     ElidedLabel,
     PdfDropZone,
@@ -457,8 +457,9 @@ class Dashboard(QWidget):
                 "excel calc word writer powerpoint impress"
             ),
             "convert_pdf": (
-                "jpg jpeg png txt docx xlsx pptx odt ods odp pdfa verapdf "
+                "jpg jpeg png txt docx xlsx pptx odt ods odp "
                 "word excel powerpoint writer calc impress"
+                + (" pdfa verapdf" if component_installed("pdfa") else "")
             ),
             "protect": "pkcs#12 p12 pfx sha256",
             "sign_pdf": "pkcs#12 p12 pfx sha256",

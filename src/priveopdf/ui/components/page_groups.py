@@ -21,6 +21,7 @@ from priveopdf.ui.components.page_thumbnails import (
     target_row_for_insertion,
     thumbnail_placeholder_icon,
 )
+from priveopdf.ui.i18n import Locale, tr
 
 PAGE_GROUP_ROLE = Qt.ItemDataRole.UserRole + 30
 PAGE_MIME_PREFIX = "application/x-priveopdf-pages:"
@@ -39,6 +40,7 @@ class PageGroupListWidget(QListWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._thumbnail_provider: ThumbnailProvider | None = None
+        self._locale: Locale = "en"
         self.setObjectName("PageOutputList")
         self.setAcceptDrops(True)
         self.setDragEnabled(True)
@@ -64,12 +66,16 @@ class PageGroupListWidget(QListWidget):
     def set_pages(self, pages: tuple[int, ...] | list[int]) -> None:
         self.clear()
         for page in pages:
-            self._add_page_item(int(page))
+            self.addItem(_page_item(int(page)))
         self._refresh_item_labels_and_icons()
         self.order_changed.emit()
 
     def set_thumbnail_provider(self, provider: ThumbnailProvider | None) -> None:
         self._thumbnail_provider = provider
+        self._refresh_item_labels_and_icons()
+
+    def set_locale(self, locale: Locale) -> None:
+        self._locale = locale
         self._refresh_item_labels_and_icons()
 
     def refresh_page_thumbnail(self, page: int) -> None:
@@ -134,9 +140,6 @@ class PageGroupListWidget(QListWidget):
         index = self.row(item)
         return index if pos.x() < rect.center().x() else index + 1
 
-    def _add_page_item(self, page: int) -> None:
-        self.addItem(_page_item(page, self.count() + 1, self._icon_for_page(page)))
-
     def _insert_unique_pages(self, pages: tuple[int, ...], insertion_index: int) -> None:
         incoming = _unique_pages(pages)
         if not incoming:
@@ -159,18 +162,19 @@ class PageGroupListWidget(QListWidget):
         )
         self.set_pages(new_pages)
 
-    def _icon_for_page(self, page: int) -> QIcon:
-        if self._thumbnail_provider is None:
-            return thumbnail_placeholder_icon("loading")
-        icon = self._thumbnail_provider(page)
-        return icon if icon is not None else thumbnail_placeholder_icon("loading")
+    def _icon_for_page(self, page: int, placeholder: QIcon | None = None) -> QIcon:
+        icon = self._thumbnail_provider(page) if self._thumbnail_provider is not None else None
+        return icon or placeholder or thumbnail_placeholder_icon("loading")
 
     def _refresh_item_labels_and_icons(self) -> None:
+        # One shared image: drawing one per page cost 90 kB each on a long selection.
+        placeholder = thumbnail_placeholder_icon("loading")
         for index in range(self.count()):
             item = self.item(index)
             page = int(item.data(PAGE_NUMBER_ROLE))
-            item.setText(_page_item_text(page, index + 1))
-            item.setIcon(self._icon_for_page(page))
+            label = tr("thumbnails.page_label", self._locale, page=page)
+            item.setText(f"#{index + 1}\n{label}")
+            item.setIcon(self._icon_for_page(page, placeholder))
 
 
 class PageOutputGroupWidget(SurfacePanel):
@@ -221,8 +225,14 @@ class PageOutputGroupWidget(SurfacePanel):
     def set_title(self, title: str) -> None:
         self._title.setText(title)
 
+    def set_empty_text(self, text: str) -> None:
+        self._empty_label.setText(text)
+
     def set_remove_text(self, text: str) -> None:
         self._remove_text = text
+
+    def set_locale(self, locale: Locale) -> None:
+        self._list.set_locale(locale)
 
     def set_pages(self, pages: tuple[int, ...] | list[int]) -> None:
         self._list.set_pages(pages)
@@ -275,18 +285,14 @@ class PageOutputGroupWidget(SurfacePanel):
         self._empty_label.setVisible(self._list.count() == 0)
 
 
-def _page_item(page: int, order: int, icon: QIcon) -> QListWidgetItem:
-    item = QListWidgetItem(icon, _page_item_text(page, order))
+def _page_item(page: int) -> QListWidgetItem:
+    item = QListWidgetItem()
     item.setData(PAGE_NUMBER_ROLE, page)
     item.setData(PAGE_GROUP_ROLE, page)
     item.setFlags(
         Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsDragEnabled
     )
     return item
-
-
-def _page_item_text(page: int, order: int) -> str:
-    return f"#{order}\nPage {page}"
 
 
 def _unique_pages(pages: tuple[int, ...] | list[int]) -> tuple[int, ...]:

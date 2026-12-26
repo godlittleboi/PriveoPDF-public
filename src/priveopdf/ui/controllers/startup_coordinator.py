@@ -28,7 +28,7 @@ class StartupCoordinator(QObject):
         settings: AppSettings,
         selected_document_path: Callable[[], Path | None],
         show_dashboard: Callable[[], None],
-        open_initial_documents: Callable[[tuple[Path, ...], Path], None],
+        open_initial_documents: Callable[[tuple[Path, ...], Path], bool],
         show_invalid_message: Callable[[], None],
         show_multiple_message: Callable[[], None],
         apply_initial_preferences: InitialPreferencesCallback,
@@ -127,7 +127,8 @@ class StartupCoordinator(QObject):
                 # Leave any tool the user opened in the meantime intact.
                 self._show_invalid_message()
                 return
-            self._open_initial_documents(value.valid_paths, value.valid_paths[0])
+            if not self._open_initial_documents(value.valid_paths, value.valid_paths[0]):
+                return  # The message of the full session stays.
             if value.invalid_count:
                 self._show_invalid_message()
             elif len(value.valid_paths) > 1:

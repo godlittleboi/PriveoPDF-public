@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import math
+import os
 import re
+import stringprep
+import sys
+import unicodedata
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -61,6 +65,9 @@ CONVERSION_MAX_PAGES = 500
 CONVERSION_MAX_TXT_PAGES = 2_000
 CONVERSION_MAX_BYTES = 256 * 1024 * 1024
 CONVERSION_MAX_TEXT_BYTES = 16 * 1024 * 1024
+# 500 pages at 300 dpi take nearly 3 minutes on a fast computer. The Convert
+# page and the batch queue apply this same delay, also as their CPU time.
+CONVERSION_TIMEOUT_SECONDS = 600
 
 
 class _OptionsMapping(Mapping[str, object]):
@@ -644,6 +651,26 @@ class PhotocopyOptions(_OptionsMapping):
 # Debian/Ubuntu system models (tesseract-ocr-<code>); never bundled nor downloaded.
 # Codes: `priveopdf.domain.ocr_languages`.
 OCR_TESSDATA = Path("/usr/share/tesseract-ocr/5/tessdata")
+# Local runtimes that no PriveoPDF package ships: the files each feature needs.
+# The model is a public SHA-256 content address, not a credential.
+OPTIONAL_COMPONENTS: Mapping[str, tuple[Path, ...]] = {
+    "pdfa": (
+        Path(sys.prefix) / "opt/archival/jre/bin/java",
+        Path(sys.prefix) / "opt/archival/vera/bin/cli.jar",
+    ),
+    "ai": (
+        Path(sys.prefix) / "opt/inference/llama-completion",
+        Path("/usr/share/ollama/.ollama/models/blobs")
+        / "sha256-c7ba7615f264a88de19b56663db267ca93af146e89aee704b062e981581015f0",  # pragma: allowlist secret  # noqa: E501
+    ),
+}
+
+
+def component_installed(feature: str) -> bool:
+    """The one rule that offers or hides an optional feature: its files are readable here."""
+    return all(os.access(path, os.R_OK) for path in OPTIONAL_COMPONENTS[feature])
+
+
 # Bounds of one OCR job: the document, then the scanned pages actually recognized
 # (each rendered at 200 dpi, about 3.9 Mpx for A4; one page in memory at a time).
 OCR_MAX_DOCUMENT_PAGES = 500
@@ -717,8 +744,18 @@ class OcrOptions(_OptionsMapping):
 # One redaction job: areas in page units (PDF points of the displayed page,
 # origin top-left), at most this many; the photocopy bounds (pages, pixels) apply.
 REDACTION_MAX_AREAS = 500
+# 500 A4 pages took 85 s, checks included, on a fast computer.
+REDACTION_TIMEOUT_SECONDS = 600
 REDACTION_MAX_COORDINATE = 14_400.0
 type RedactionAreaTuple = tuple[int, float, float, float, float]
+
+# Delay and CPU time of the operations that need more than the default ones: the
+# same for their page, the batch queue and the corpus.
+LONG_JOB_BUDGETS = {
+    OperationType.CONVERT_PDF: (CONVERSION_TIMEOUT_SECONDS, CONVERSION_TIMEOUT_SECONDS),
+    OperationType.OCR_PDF: (int(OCR_TIMEOUT_SECONDS), OCR_CPU_SECONDS),
+    OperationType.REDACT_PDF: (REDACTION_TIMEOUT_SECONDS, REDACTION_TIMEOUT_SECONDS),
+}
 
 
 WATERMARK_MAX_TEXT = 120
@@ -927,6 +964,19 @@ RENDERING_OPERATIONS = frozenset(
 )
 
 
+_SASLPREP_PROHIBITED = (
+    stringprep.in_table_a1,
+    stringprep.in_table_c21_c22,
+    stringprep.in_table_c3,
+    stringprep.in_table_c4,
+    stringprep.in_table_c5,
+    stringprep.in_table_c6,
+    stringprep.in_table_c7,
+    stringprep.in_table_c8,
+    stringprep.in_table_c9,
+)
+
+
 def validate_pdf_password(password: object) -> str:
     """Validate without normalizing or ever echoing the secret in an error."""
     if not isinstance(password, str):
@@ -938,6 +988,37 @@ def validate_pdf_password(password: object) -> str:
     if not 1 <= length <= 127 or any(char in password for char in ("\x00", "\r", "\n")):
         raise ValueError("password must contain 1 to 127 UTF-8 bytes without NUL or newlines")
     return password
+
+
+def normalized_pdf_password(password: str) -> str:
+    """The password as a strict AES-256 reader or writer turns it (SASLprep, RFC 4013).
+
+    Common readers use it as typed: a password that is changed cannot open everywhere.
+    """
+    mapped = "".join(
+        " " if stringprep.in_table_c12(char) else char
+        for char in password
+        if not stringprep.in_table_b1(char)
+    )
+    return unicodedata.ucd_3_2_0.normalize("NFKC", mapped)
+
+
+def portable_pdf_password(password: str) -> bool:
+    """False when a strict AES-256 reader would change or refuse the typed password.
+
+    RFC 4013 refuses controls, private or invisible marks, characters newer than
+    Unicode 3.2 (emoji) and right-to-left text mixed with Latin or not at both ends.
+    """
+    if normalized_pdf_password(password) != password or any(
+        prohibited(char) for char in password for prohibited in _SASLPREP_PROHIBITED
+    ):
+        return False
+    right_to_left = [stringprep.in_table_d1(char) for char in password]
+    return not any(right_to_left) or (
+        right_to_left[0]
+        and right_to_left[-1]
+        and not any(stringprep.in_table_d2(char) for char in password)
+    )
 
 
 @dataclass(frozen=True)

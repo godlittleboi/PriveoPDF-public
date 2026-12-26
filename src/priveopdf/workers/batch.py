@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import threading
 from dataclasses import dataclass, field, replace
@@ -11,7 +12,7 @@ from typing import Literal
 
 from priveopdf.domain.composition import MAX_SOURCES, Step
 from priveopdf.domain.jobs import (
-    CONVERSION_MAX_PAGES,
+    LONG_JOB_BUDGETS,
     MAX_OPTION_SEQUENCE_ITEMS,
     ConversionOptions,
     CopyPdfOptions,
@@ -21,8 +22,9 @@ from priveopdf.domain.jobs import (
     OperationType,
     RotateOptions,
     SplitOptions,
+    conversion_page_limit,
 )
-from priveopdf.domain.page_plans import every_n_pages_groups
+from priveopdf.domain.page_plans import MAX_SPLIT_FILES, every_n_pages_groups
 from priveopdf.utils.secure_paths import portable_filename_stem
 from priveopdf.workers.composition import Composition
 from priveopdf.workers.local_tasks import LocalError, fingerprint
@@ -31,8 +33,9 @@ from priveopdf.workers.office_conversion import (
     OfficeError,
     OfficeRequest,
     SheetInventory,
+    valid_sheet_name,
 )
-from priveopdf.workers.process_supervisor import ProcessSupervisor
+from priveopdf.workers.process_supervisor import ProcessSupervisor, ResourceLimits
 
 LIMIT = 50
 
@@ -72,7 +75,8 @@ class Entry:
             raise ValueError("invalid expected fingerprint")
         if not self.sources or any(not p.is_absolute() for p in self.sources):
             raise ValueError("source")
-        if self.target is not None and (self.target.is_symlink() or self.target.exists()):
+        # Never raises, unlike Path.exists: the job answers for a folder out of reach.
+        if self.target is not None and os.path.lexists(self.target):
             raise LocalError("collision")
         object.__setattr__(self, "stamps", tuple(fingerprint(p) for p in self.sources))
         if isinstance(self.request, Workflow):
@@ -93,9 +97,7 @@ class Entry:
                 or self.all_pages
                 or len(self.sheet_names) > 256
                 or len(set(self.sheet_names)) != len(self.sheet_names)
-                or any(
-                    not name.isprintable() or not 0 < len(name) <= 255 for name in self.sheet_names
-                )
+                or not all(map(valid_sheet_name, self.sheet_names))
             ):
                 raise ValueError("sheet names")
         if isinstance(self.request, JobRequest):
@@ -126,7 +128,7 @@ class Entry:
     def verify(self) -> None:
         if tuple(fingerprint(p) for p in self.sources) != self.stamps:
             raise LocalError("changed")
-        if self.target is not None and (self.target.exists() or self.target.is_symlink()):
+        if self.target is not None and os.path.lexists(self.target):
             raise LocalError("collision")
 
     @property
@@ -297,13 +299,13 @@ class Executor:
                 if str(exc) in {"changed", "cancelled"}:
                     raise LocalError("changed" if str(exc) == "changed" else "cancel") from None
                 raise LocalError("failed") from None
-        if entry.tool == "ocr_pdf":
-            from priveopdf.domain.jobs import OCR_CPU_SECONDS, OCR_TIMEOUT_SECONDS
-            from priveopdf.workers.process_supervisor import ResourceLimits
-
+        operation = job.operation if isinstance(job, JobRequest) else None
+        if job == "text":
+            operation = OperationType.CONVERT_PDF
+        if operation and operation in LONG_JOB_BUDGETS:
+            delay, cpu_seconds = LONG_JOB_BUDGETS[operation]
             engine = ProcessSupervisor(
-                timeout_seconds=OCR_TIMEOUT_SECONDS,
-                limits=ResourceLimits(cpu_seconds=OCR_CPU_SECONDS),
+                timeout_seconds=delay, limits=ResourceLimits(cpu_seconds=cpu_seconds)
             )
         else:
             engine = ProcessSupervisor()
@@ -360,7 +362,7 @@ class Executor:
         elif entry.all_pages and isinstance(job.options, (ConversionOptions, RotateOptions)):
             count = self._count(engine, src)
             limit = (
-                CONVERSION_MAX_PAGES
+                conversion_page_limit(job.options.output_format)
                 if isinstance(job.options, ConversionOptions)
                 else MAX_OPTION_SEQUENCE_ITEMS
             )
@@ -379,6 +381,8 @@ class Executor:
             if count > MAX_OPTION_SEQUENCE_ITEMS:
                 raise LocalError("limit")
             groups = every_n_pages_groups(count, entry.split_size)
+            if len(groups) > MAX_SPLIT_FILES:
+                raise LocalError("limit")
             job = replace(job, options=replace(job.options, page_groups=groups))
         self._check()
         entry.verify()

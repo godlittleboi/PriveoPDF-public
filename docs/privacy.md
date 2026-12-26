@@ -61,17 +61,17 @@ Le bus général de session n’est pas transmis à la fenêtre de document.
 - **Résumé et traduction hors ligne** utilise llama.cpp et le modèle Qwen présent sur ce PC. Le texte extrait, y compris le texte invisible ou OCR, passe par un fichier temporaire local. Le PDF peut contenir 2 000 pages et la sélection jusqu’à 1 000 000 d’octets de texte, vers six langues. Le glossaire est transmis au modèle local pour les passages concernés. Il reste en mémoire dans la fenêtre et s’efface au changement de document. La réutilisation des passages identiques est limitée à la demande en cours. Aucun repli en ligne. Vérifiez les faits et les omissions avant de conserver ou de partager une réponse.
 - Les outils dédiés aux documents bureautiques utilisent LibreOffice isolé, macros et actualisation des liens désactivées. Vérifiez les zones d’impression. La conservation facultative du texte dans un PDF/A peut rendre du texte masqué accessible. Le scanner local USB passe par un service Linux séparé, avec confirmation pour chaque page.
 
-## Liens et brouillons du lecteur en DEV locale
+## Liens et brouillons du lecteur
 
 Un lien interne déplace la vue. Pour une adresse HTTPS admissible ou un
 brouillon, **Demander confirmation** appelle un service distinct, isolé sans
 réseau. Vérifiez l’adresse complète ou le nom du PDF dans sa fenêtre. Un refus
-avant remise au bureau interrompt la demande. Le processus documentaire n’a
-pas accès au bus de session. Seul le service dédié utilise un accès filtré au
-portail Linux pour ces deux actions.
+interrompt la demande. Le processus documentaire n’a pas accès au bus de
+session. Le service dédié utilise un accès filtré au portail Linux. Seul
+Thunderbird installé en paquet .deb est ouvert directement, par le lanceur.
 
 - Le navigateur reçoit l’adresse complète, qui peut inclure des identifiants. Le site et le navigateur peuvent conserver une trace de la visite. Aucune page du PDF n’est jointe à la requête.
-- La messagerie reçoit une copie exacte du PDF enregistré, nommée `document.pdf`, avec ses métadonnées et pièces jointes. PriveoPDF ne saisit aucun destinataire et n’envoie aucun message. Une messagerie peut synchroniser automatiquement le brouillon et sa pièce jointe. Limites de 25 Mio par PDF et 100 Mio par session. Le relais retire ses copies temporaires à la fermeture normale. Vérifiez le brouillon avant de quitter. Les copies prises en charge par le bureau et la messagerie suivent leurs propres règles de conservation.
+- PriveoPDF propose à la messagerie une copie exacte du PDF enregistré, nommée `document.pdf`, avec ses métadonnées et pièces jointes. PriveoPDF ne saisit aucun destinataire et n’envoie aucun message. Une messagerie peut synchroniser automatiquement le brouillon et sa pièce jointe. Limites de 25 Mio par PDF et 100 Mio par session. Le relais retire ses copies temporaires à la fermeture normale. Vérifiez les pièces jointes et gardez PriveoPDF ouvert jusqu’à l’envoi. Les copies prises en charge par le bureau et la messagerie suivent leurs propres règles de conservation.
 
 ## Wiki et communauté
 

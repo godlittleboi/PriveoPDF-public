@@ -5,7 +5,7 @@
 Export PDF pages as **JPG**, **PNG** images, **text (.txt)** or **ODT, ODS, ODP, DOCX, XLSX, PPTX** from one tool.
 Processing stays local and the source PDF remains unchanged.
 
-**PDF/A-2b** creates an image archive with an sRGB color profile. The resolution determines sharpness. Links are inactive. The default copy contains images only. Choose **Keep selectable text** to recover existing text. Changing the PDF clears this choice. Hidden text may become readable. Scanned pages without text stay as images. If no selected page has text, run OCR first. Words and their counts are compared per page after reopening. Any mismatch blocks the copy. Reading order and selection positions may vary. Flatten forms first. Each page is checked, then veraPDF validates the entire copy offline. Failure or a missing validator prevents publication. This check verifies the PDF/A-2b profile without authenticating the content. The DEV build looks for OpenJDK 21 under `.venv/opt/archival/jre` and the veraPDF 1.30.4 CLI file at `.venv/opt/archival/vera/bin/cli.jar`. Prepare these separate components before use.
+**PDF/A-2b** creates an image archive with an sRGB color profile. The resolution determines sharpness. Links are inactive. The default copy contains images only. Choose **Keep selectable text** to recover existing text. Changing the PDF clears this choice. Hidden text may become readable. Scanned pages without text stay as images. If no selected page has text, run OCR first. Words and their counts are compared per page after reopening. Any mismatch blocks the copy. Reading order and selection positions may vary. Flatten forms first. Each page is checked, then veraPDF validates the entire copy offline. A failure prevents publication. This check verifies the PDF/A-2b profile without authenticating the content. The format is listed only when the validator is installed. The `.deb` package does not include it. When running from source, place OpenJDK 21 under `.venv/opt/archival/jre` and the veraPDF 1.30.4 CLI file at `.venv/opt/archival/vera/bin/cli.jar`.
 
 ## How to use it
 
@@ -60,4 +60,6 @@ If no selectable text is found, no file is created: use
 [Recognize text (OCR)](ocr_pdf.md), then convert the resulting copy.
 Unlock PDFs that require a password to open first.
 Documents with a detected digital signature and interactive content whose
-appearance cannot be preserved are refused.
+appearance cannot be preserved are refused. For a filled form, first create a
+flattened copy with [PDF forms](pdf_forms.md) or, if it refuses the form, print it
+to PDF from your usual reader.

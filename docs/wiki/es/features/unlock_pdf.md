@@ -8,7 +8,7 @@ Quite el cifrado de un PDF del que conoce la contraseña.
 
 Abra **Desbloquear PDF** desde Inicio o Herramientas. Si el lector u otra herramienta detecta un PDF protegido, el botón **Desbloquear PDF** lleva a la misma pantalla con el archivo cargado. También puede soltar directamente el documento protegido sin abrir la vista previa.
 
-Introduzca la contraseña. Use **Mostrar** y **Ocultar** para comprobarla. Si es incorrecta, vuelva a intentarlo. Para archivos sin protección no se solicita contraseña.
+Introduzca la contraseña. Use **Mostrar** y **Ocultar** para comprobarla. Si es incorrecta, vuelva a intentarlo. Para archivos sin protección no se solicita contraseña. Si el PDF se abre sin contraseña pero limita su uso (impresión, copia o cambios), introduzca su **contraseña de propietario**.
 
 Compruebe la ubicación de la copia o pulse **Cambiar…**. Pulse **Desbloquear PDF**. Puede cancelar durante el proceso.
 

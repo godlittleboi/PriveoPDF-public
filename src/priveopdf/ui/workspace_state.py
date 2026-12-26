@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -212,14 +213,11 @@ class WorkspaceState:
             if len(documents) >= MAX_DOCUMENTS_PER_WORKSPACE:
                 break
             candidate = Path(path)
-            if (
-                candidate.suffix.lower() != ".pdf"
-                or not candidate.exists()
-                or not candidate.is_file()
-            ):
-                continue
-            resolved_path = candidate.resolve(strict=True)
-            if resolved_path in known:
+            resolved_path = None
+            with suppress(OSError):  # is_file raises too, on a lost share or a closed folder.
+                if candidate.suffix.lower() == ".pdf" and candidate.is_file():
+                    resolved_path = candidate.resolve(strict=True)
+            if resolved_path is None or resolved_path in known:
                 continue
             document = WorkspaceDocument(
                 document_id=new_document_id(),

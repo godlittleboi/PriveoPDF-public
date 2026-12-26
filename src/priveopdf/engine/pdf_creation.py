@@ -10,11 +10,12 @@ import unicodedata
 import warnings
 import zlib
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import BinaryIO
 
 import pikepdf
-from PIL import Image, ImageOps
+from PIL import Image, ImageCms, ImageOps
 
 from priveopdf.domain.errors import InputPathError, OutputWriteError, PdfModError
 from priveopdf.domain.jobs import (
@@ -75,36 +76,76 @@ def _page_size(options: CreatePdfOptions, *, wide: bool = False) -> tuple[float,
     return width * POINTS_PER_MM, height * POINTS_PER_MM
 
 
-def _rgb_pixels(data: bytes, fmt: str, budget: int) -> tuple[int, int, bytes]:
-    """Decode only the selected format. Never embed a source file or its metadata."""
+@contextmanager
+def still_image(data: bytes, formats: tuple[str, ...]) -> Iterator[Image.Image]:
+    """Open one picture of a selected format. Only its pixels have to be sound."""
     try:
         with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            with Image.open(io.BytesIO(data), formats=(fmt,)) as header:
-                count = header.width * header.height
-                if count > MAX_PAGE_PIXELS or count * 3 > budget:
+            # Cameras and editors often leave imperfect metadata: only an excessive size stops.
+            warnings.simplefilter("ignore")
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data), formats=formats) as header:
+                if header.width * header.height > MAX_PAGE_PIXELS:
                     raise _Limit()
-                if header.format != fmt or getattr(header, "n_frames", 1) != 1:
+                # A camera may store previews after the photo: Pillow then names the JPEG "MPO"
+                # and counts them as frames. The photo itself always comes first.
+                if header.format != "MPO" and getattr(header, "n_frames", 1) != 1:
                     raise _InvalidImage()
                 header.verify()
-            with Image.open(io.BytesIO(data), formats=(fmt,)) as image:
-                ImageOps.exif_transpose(image, in_place=True)
-                if image.mode == "I;16":
-                    # A plain conversion would clip every value above 255 to white.
-                    if image.has_transparency_data:
-                        raise _InvalidImage()
-                    rgb = image.point(lambda n: n * (1 / 257)).convert("RGB")
-                elif image.has_transparency_data:
-                    rgba = image.convert("RGBA")
-                    rgb = Image.new("RGB", image.size, "white")
-                    rgb.paste(rgba, mask=rgba.getchannel("A"))
-                else:
-                    rgb = image.convert("RGB")
-                return rgb.width, rgb.height, rgb.tobytes()
+            with Image.open(io.BytesIO(data), formats=formats) as image:
+                yield image
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise _Limit() from None
-    except (OSError, SyntaxError, ValueError, TypeError, Warning):
+    except (OSError, SyntaxError, ValueError, TypeError):
         raise _InvalidImage() from None
+
+
+def turn_upright(image: Image.Image) -> None:
+    """Apply the orientation recorded by the camera, in place."""
+    # Pillow writes the metadata of a turned picture again, which fails on damaged ones.
+    image.getexif()
+    for key in ("exif", "Raw profile type exif"):
+        image.info.pop(key, None)
+    ImageOps.exif_transpose(image, in_place=True)
+
+
+def screen_colors(image: Image.Image) -> Image.Image:
+    """The pixels in sRGB with eight bits per colour, as pages and previews show them."""
+    if image.mode == "I;16":
+        # A plain conversion would clip every value above 255 to white.
+        if image.has_transparency_data:
+            raise _InvalidImage()
+        return image.point(lambda n: n * (1 / 257)).convert("L")
+    profile = image.info.get("icc_profile")
+    if profile and image.mode in ("RGB", "RGBA", "P"):
+        # Phones and cameras often record wider colours. A CMYK or grey picture keeps its own.
+        mode = "RGBA" if image.has_transparency_data else "RGB"
+        image = image if image.mode == mode else image.convert(mode)
+        image.load()
+        with suppress(ImageCms.PyCMSError, OSError):  # An unusable profile changes nothing.
+            ImageCms.profileToProfile(
+                image,
+                ImageCms.ImageCmsProfile(io.BytesIO(profile)),
+                ImageCms.createProfile("sRGB"),
+                inPlace=True,
+            )
+    return image
+
+
+def _rgb_pixels(data: bytes, fmt: str, budget: int) -> tuple[int, int, bytes]:
+    """Decode only the selected format. Never embed a source file or its metadata."""
+    with still_image(data, (fmt,)) as source:
+        if source.width * source.height * 3 > budget:
+            raise _Limit()
+        turn_upright(source)
+        image = screen_colors(source)
+        if image.has_transparency_data:
+            rgba = image.convert("RGBA")
+            rgb = Image.new("RGB", image.size, "white")
+            rgb.paste(rgba, mask=rgba.getchannel("A"))
+        else:
+            rgb = image.convert("RGB")
+        return rgb.width, rgb.height, rgb.tobytes()
 
 
 def _place_image(

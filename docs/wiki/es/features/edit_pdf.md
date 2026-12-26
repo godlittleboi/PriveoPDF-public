@@ -113,6 +113,10 @@ incluidas palabras con tildes o en cirílico. La fuente incrustada debe
 permitir identificar los caracteres y sus anchuras. No se puede modificar
 solo una parte de una ligadura.
 
+Un PDF suele incluir solo las letras que utiliza. Si su corrección necesita
+otra, la palabra se vuelve a dibujar con una fuente parecida de su equipo. Si no
+es posible, la corrección se rechaza.
+
 ### Añadir texto, imágenes y anotaciones
 
 - Haga clic en la página para escribir. Un doble clic permite volver a editar
@@ -256,7 +260,9 @@ Pueden faltar las últimas pulsaciones. No se recupera el historial de deshacer.
 
 Si los cambios en curso no están disponibles, PriveoPDF abre el último borrador
 PDF verificado disponible. Vuelva a activar los borradores en **Archivo** para
-continuar. Si no se abre nada, busque las copias en la carpeta elegida.
+continuar. Si no se abre nada, busque las copias en la carpeta elegida. Tras
+varias interrupciones, vuelve primero el trabajo más reciente y después otro
+en cada inicio.
 
 Al desactivar los borradores, guardar una copia o descartar los cambios, se
 elimina el archivo JSON activo si permanece intacto. Los PDF se conservan

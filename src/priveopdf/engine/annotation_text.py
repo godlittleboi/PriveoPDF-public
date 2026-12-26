@@ -9,6 +9,7 @@ import os
 import pikepdf
 from PySide6.QtCore import QBuffer, QIODevice, QMarginsF, QSizeF
 from PySide6.QtGui import (
+    QFontDatabase,
     QGuiApplication,
     QPageLayout,
     QPageSize,
@@ -17,12 +18,17 @@ from PySide6.QtGui import (
     QTextDocument,
 )
 
-from priveopdf.domain.edits import Mark
-from priveopdf.domain.errors import InvalidPdfError
-from priveopdf.text_layout import flow_pages, layout_document
+from priveopdf.domain.edits import FAMILIES, Mark
+from priveopdf.domain.errors import InvalidPdfError, PdfModError
+from priveopdf.text_layout import flow_pages, layout_document, shown_families
 from priveopdf.utils import keep_c_numeric_locale
 
 _APP: QGuiApplication | None = None
+
+
+class FontUnavailable(PdfModError):
+    user_message = "Police inaccessible."
+    technical_code = "font_unavailable"
 
 
 def render_form(
@@ -36,6 +42,12 @@ def render_form(
     x, y, r, b = mark.bounds
     width, height = r - x, b - y
     doc = document if document is not None else layout_document(mark)
+    # Qt replaces in silence a font that this confined worker cannot read, such
+    # as one installed in the home folder only. It lists the foundry with the name
+    # only when a family has several, but finds the family either way.
+    known = {*FAMILIES, *QFontDatabase.families()}
+    if not all(QFontDatabase.hasFamily(name) for name in shown_families(doc) - known):
+        raise FontUnavailable()
     doc.setTextWidth(width)
     if doc.size().width() > width + 1 or doc.size().height() > height + 1:
         raise InvalidPdfError()

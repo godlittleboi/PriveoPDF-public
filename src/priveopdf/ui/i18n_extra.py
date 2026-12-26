@@ -483,6 +483,22 @@ _ROWS = {
         ("Unreadable or unsupported PDF."),
         ("PDF ilegible o incompatible."),
     ),
+    "too_large": (
+        ("Ce fichier dépasse 128 Mio, le maximum pour cette action."),
+        ("This file is over 128 MiB, the maximum for this action."),
+        ("Este archivo supera los 128 MiB, el máximo para esta acción."),
+    ),
+    "batch_too_large": (
+        "« {name} » dépasse 128 Mio, le maximum du lot. Traitez-le seul, avec l'outil voulu.",
+        "“{name}” is over 128 MiB, the batch maximum. Process it alone, with the tool you need.",
+        "«{name}» supera los 128 MiB, el máximo del lote. Trátelo solo, con la herramienta que "
+        "necesite.",
+    ),
+    "batch_over_limit": (
+        "« {name} » dépasse 128 Mio, le maximum du lot.",
+        "“{name}” is over 128 MiB, the batch maximum.",
+        "«{name}» supera los 128 MiB, el máximo del lote.",
+    ),
     "changed": (
         ("Le fichier a changé. Sélectionnez-le à nouveau."),
         ("File changed. Select it again."),
@@ -492,6 +508,11 @@ _ROWS = {
         ("Échec du traitement. Vérifiez les fichiers, les droits et la destination."),
         ("Processing failed. Check files, permissions and output location."),
         ("Error de procesamiento. Compruebe los archivos, los permisos y el destino."),
+    ),
+    "signed": (
+        "Ce PDF porte une signature numérique que l'opération supprimerait. Aucun fichier créé.",
+        "This PDF has a digital signature that would be lost. No file created.",
+        "Este PDF lleva una firma digital que se perdería. No se creó ningún archivo.",
     ),
     "isolation": (
         ("Relancez la DEV avec son raccourci sécurisé."),

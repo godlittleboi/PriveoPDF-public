@@ -42,7 +42,15 @@ from priveopdf.domain.edits import (
     mark_text,
 )
 from priveopdf.domain.text_metrics import line_width
-from priveopdf.text_layout import Style, paragraph, restore, snapshot, table_format
+from priveopdf.text_layout import (
+    Style,
+    anchor_caret,
+    mark_added_items,
+    paragraph,
+    restore,
+    snapshot,
+    table_format,
+)
 from priveopdf.ui.components.edit_tool import EditTool, page_font
 from priveopdf.ui.components.flow_preview import FlowPreview
 from priveopdf.ui.components.isolated_pdf_view import IsolatedPdfView
@@ -68,6 +76,20 @@ class _PageEdit(QTextEdit):
         # paginated block its pixels come from the PDF layout overlay.
         if not self.flow or not self.flow.parts:
             super().paintEvent(event)
+
+    def keyPressEvent(self, event):
+        # On a selection, Qt first formats it, then replaces it: make Enter one change.
+        cursor = self.textCursor()
+        if not (
+            cursor.hasSelection()
+            and event.matches(QKeySequence.StandardKey.InsertParagraphSeparator)
+        ):
+            super().keyPressEvent(event)
+            return
+        cursor.beginEditBlock()
+        anchor_caret(self.document(), cursor.position())
+        super().keyPressEvent(event)
+        cursor.endEditBlock()
 
     def cursorRect(self, cursor=None):
         if self.flow and self.flow.parts and cursor is None:
@@ -292,12 +314,16 @@ class InlineText(QObject):
         y = max(0.0, min(self._anchor[1], page.height() - size * 1.6))
         return ((x, y), (x + width, min(y + height, page.height())))
 
+    def blank(self) -> bool:
+        return not self.has_table() and not self.editor.toPlainText().strip()
+
     def candidate(self) -> Mark | None:
+        """The text as it stands, or None when nothing is written: it will be removed."""
         if not self.active():
             return None
         doc = self.editor.document()
         old = self._original
-        if doc.isEmpty() and old is None:
+        if self.blank():
             return None
         if doc.characterCount() > 160001:
             raise ValueError("oversized content")
@@ -529,7 +555,11 @@ class InlineText(QObject):
         try:
             mark = self.candidate()
             if mark is None:
+                index = self.index
                 self.cancel()
+                if index >= 0:
+                    self._tool.select(index)
+                    self._tool.erase_selected()
                 return True
             current = self._tool.marks
             index = len(current) if self.index < 0 else self.index
@@ -595,6 +625,7 @@ class InlineText(QObject):
     def _typed(self) -> None:
         if not self.active() or self._laying_out:
             return
+        mark_added_items(self.editor.document(), self.editor.textCursor().position())
         self._layout()
         self._follow()
         self.changed.emit()

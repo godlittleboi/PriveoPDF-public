@@ -26,7 +26,7 @@ En el modo de contraseña, el PDF se cifra con AES-256. PriveoPDF vuelve a abrir
 
 ## Límites
 
-Se admiten hasta 127 bytes en UTF-8, sin caracteres nulos ni saltos de línea. Las letras acentuadas pueden ocupar varios bytes. Se respetan los espacios. Los campos se vacían al iniciar el proceso o salir. La contraseña solo se usa en memoria y no se guarda en preferencias ni registros. No se garantiza el borrado físico inmediato de todas las copias en memoria.
+Se admiten hasta 127 bytes en UTF-8, sin caracteres nulos ni saltos de línea. Las letras acentuadas pueden ocupar varios bytes. Se respetan los espacios. No se admite una contraseña que algunos lectores cambiarían o rechazarían: ², µ, ½, emoji, espacio de no separación, hebreo o árabe mezclado con otros caracteres. Los campos se vacían al iniciar el proceso o salir. La contraseña solo se usa en memoria y no se guarda en preferencias ni registros. No se garantiza el borrado físico inmediato de todas las copias en memoria.
 
 Para proteger o firmar se rechazan los PDF cifrados, firmados digitalmente o cuya integridad no se pueda verificar. Para cambiar una contraseña, desbloquee antes una copia.
 

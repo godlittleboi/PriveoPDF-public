@@ -1,7 +1,27 @@
-# PriveoPDF 0.2.0
+# PriveoPDF 0.2.1
 
-Changes since 0.1.0. See
+Changes since 0.2.0. See
 [the source manifest](PUBLIC_SOURCE_MANIFEST.json) for the exact revision.
+
+- Damaged or incomplete PDF files are reported as soon as they load. Page tools no longer save copies with blank or missing pages.
+- Create PDF keeps tracked insertions, content controls, dates, sections and grouped slide text. It stops with a reason when text cannot be placed.
+- Photocopy, Redact, Convert and Print refuse a filled form instead of losing its answers, and suggest a flattened copy first.
+- Text corrections redraw the word when the PDF font lacks a letter. Flattened answers and recognized text stay in place on unusual pages.
+- Page tools ask you to reload a PDF that another application changed. The advanced field and the thumbnails always show the same selection, and “1 2” is no longer read as page 12.
+- Past 100 open documents, PriveoPDF names the files left aside and keeps the ones you just chose.
+- Word, Excel and PowerPoint to PDF write default dates and amounts for the region of your session.
+- After a crash, the next start clears the temporary files of the previous session.
+- A rare freeze while the pages of a PDF are displayed is fixed.
+- PDF files saved by Acrobat for fast web view are no longer refused as damaged. Redact, and Convert to images or slides, accept up to 500 pages again.
+- Conversions keep table columns on rotated pages and hyphens in references such as “ISO-9001”. Phone photos, 16-bit gray images and wide color profiles are kept intact.
+- The editor keeps the size and color of existing annotations, and recovers an interrupted draft after you open another PDF.
+- Unlock and Protect handle accented passwords. A deep clean also removes the image or video that a phone hides inside a photo.
+- Email drafts include the PDF with Thunderbird installed as a .deb package. With other email apps, PriveoPDF tells you to check the attachment.
+- The Linux package now runs Word, Excel and PowerPoint conversion, scanning, web links, email drafts, **Open folder**, privacy checks, certificate encryption, object editing and signature evidence. PDF/A export and offline summary or translation stay hidden because their components are not in the package.
+
+## 0.2.0
+
+Changes since 0.1.0.
 
 - Search 28 tools by name or format, filter by task and open the first result from the keyboard.
 - Write directly on a page, style selected words, insert tables and paste images. Save editable annotations or merge the additions into a copy.

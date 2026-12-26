@@ -19,7 +19,7 @@ Arrastre un PDF al lector o selecciónelo en el disco. La rueda, el panel tácti
 
 ### Impresión local
 
-Abra **Más → Imprimir** o pulse **Ctrl + P**. Elija las páginas, el número de copias y una cola local configurada en CUPS. Solo se admiten conexiones USB, de puerto paralelo o de puerto serie reconocidas. Confirme el destino en la segunda ventana. El trabajo se prepara como imágenes de 200 ppp, con un máximo de 256 MiB de píxeles. Se rechazan documentos firmados o protegidos. El servicio de impresión del sistema puede conservar copias. La aceptación del trabajo no garantiza que se hayan impreso las páginas. Tras una interrupción, revise la cola antes de repetir la operación.
+Abra **Más → Imprimir** o pulse **Ctrl + P**. Elija las páginas, el número de copias y una cola local configurada en CUPS. Solo se admiten conexiones USB, de puerto paralelo o de puerto serie reconocidas. Confirme el destino en la segunda ventana. El trabajo se prepara como imágenes de 200 ppp, con un máximo de 256 MiB de píxeles. Se rechazan documentos firmados o protegidos y formularios rellenados. El servicio de impresión del sistema puede conservar copias. La aceptación del trabajo no garantiza que se hayan impreso las páginas. Tras una interrupción, revise la cola antes de repetir la operación.
 
 ## Resultado
 
@@ -84,12 +84,14 @@ dirección. El navegador podrá contactar con el sitio.
 
 Para adjuntar el PDF, seleccione **Más → Preparar un correo con este PDF…**.
 Compruebe el nombre y confirme en la ventana independiente. PriveoPDF ofrece
-a su aplicación de correo una copia exacta del archivo guardado, llamada
-**document.pdf**, sin destinatario ni envío automático. Se conservan los
-metadatos y otros datos privados. La aplicación de correo puede sincronizar
-los borradores. Compruebe el archivo adjunto antes de cerrar PriveoPDF, que
-elimina sus copias temporales al salir. Los límites son 25 MiB por PDF y
-100 MiB por sesión.
+a su aplicación de correo **document.pdf**, una copia exacta del archivo
+guardado con sus datos privados, sin destinatario ni envío automático.
+Thunderbird instalado como paquete .deb, como en Linux Mint, la adjunta al
+borrador. Sus versiones snap y Flatpak y otras aplicaciones pueden ignorarla.
+Si no aparece entre los adjuntos, añada el PDF manualmente. La aplicación de
+correo puede sincronizar los borradores. Mantenga PriveoPDF abierto hasta
+enviar el mensaje, porque elimina sus copias temporales al salir. Los límites
+son 25 MiB por PDF y 100 MiB por sesión.
 
 Ambas acciones requieren el lanzador de Linux, GTK 3, Python GI,
 xdg-dbus-proxy y un portal de escritorio compatible. Pulse **Cancelar** antes

@@ -30,6 +30,7 @@ unchanged.
 ## Limits
 
 Empty groups are ignored. A one-page document cannot be split, and a split that
-would copy the whole document into a single file is refused. If a file with a
-planned name already exists in the folder, the button stays greyed out: choose
-another folder.
+would copy the whole document into a single file is refused. The maximum is 900
+files at a time: beyond that, put more pages in each file or choose
+**By ranges** to do it in several runs. If a file with a planned name already
+exists in the folder, the button stays greyed out: choose another folder.

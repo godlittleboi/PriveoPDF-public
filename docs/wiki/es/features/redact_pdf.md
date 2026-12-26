@@ -18,8 +18,8 @@ Cada página es una imagen a 200 ppp, sin texto seleccionable ni buscable. Si ne
 
 ## Límites
 
-La copia puede ocupar más que el PDF de texto. Use varios rectángulos para formas complejas. Se admiten hasta 500 zonas por documento, 500 páginas y unos 20 millones de píxeles por página. Se rechazan documentos protegidos, dañados o con formularios interactivos.
+La copia puede ocupar más que el PDF de texto. Use varios rectángulos para formas complejas. Se admiten hasta 500 zonas por documento, 500 páginas, unos 20 millones de píxeles por página y una copia de 256 MiB, tamaño que puede alcanzar un documento largo con fotos. Se rechazan documentos protegidos, dañados o con formularios rellenados. En ese último caso, cree primero una copia aplanada con [Formularios PDF](pdf_forms.md) o, si lo rechaza, imprímalo como PDF desde su lector habitual: las respuestas pasan a formar parte de la página.
 
-La censura invalidaría una firma digital. Para continuar con un PDF firmado, marque **Crear una copia sin firma**. La copia pierde la firma digital. Las firmas visibles se conservan como imágenes a menos que las cubra. El original se mantiene y la opción se desmarca al cambiar de archivo.
+La censura invalidaría una firma digital. Para continuar con un PDF firmado, marque **Crear una copia sin firma**. La copia pierde la firma digital. Una firma visible creada con PriveoPDF se conserva como imagen a menos que la cubra; la de otro programa no aparece ni en la vista previa ni en la copia. El original se mantiene y la opción se desmarca al cambiar de archivo.
 
 **Revise la copia antes de compartirla.** La verificación confirma que las zonas marcadas están en negro y que no queda texto. Solo usted puede comprobar si se marcaron todas las zonas necesarias.

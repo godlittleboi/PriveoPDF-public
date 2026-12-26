@@ -1061,7 +1061,7 @@ def validate_redaction_output(
     try:
         renderer = open_renderer(source_path)
         with pikepdf.open(source_path) as source:
-            geometries = source_geometry(source, renderer)
+            geometries = source_geometry(source, renderer, max_total_bytes=None)
             typed_areas = tuple(RedactionArea(*item) for item in areas)
             units = page_user_units(source)
             boxes = pixel_boxes(typed_areas, geometries, units)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -58,7 +59,7 @@ from priveopdf.ui.local_dialog import LocalThread
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.tool_pages.viewer_tool_page import VIEW_MIN_HEIGHT
 from priveopdf.workers.job_runner import QtJobRunner
-from priveopdf.workers.local_tasks import LocalError, Task, fingerprint
+from priveopdf.workers.local_tasks import LocalError, Task, fingerprint, refusal
 from priveopdf.workers.object_check import (
     ObjectChange,
     change_order,
@@ -448,8 +449,8 @@ class ObjectDialog(QDialog):
             if self._inspection and self._inspection.identities != task.identities:
                 raise LocalError("changed")
             self._submit(task)
-        except (OSError, LocalError, ValueError):
-            self._error("changed")
+        except (OSError, LocalError, ValueError) as exc:
+            self._error(refusal(exc))
 
     def _submit(self, task: Task) -> None:
         self._busy(True)
@@ -490,7 +491,7 @@ class ObjectDialog(QDialog):
             message = self._label(code)
         elif code == "image":
             message = self._label("invalid_image")
-        elif code in ("cancel", "changed", "isolation"):
+        elif code in ("cancel", "changed", "isolation", "too_large"):
             message = tr("extra." + code, self._locale)
         else:
             message = self._label(
@@ -944,7 +945,8 @@ class ObjectDialog(QDialog):
             return
         try:
             task.verify()
-            if fingerprint(task.output) != self._preview_id or dest.exists() or dest.is_symlink():
+            # Path.exists raises in a folder out of reach: the job itself answers for it.
+            if fingerprint(task.output) != self._preview_id or os.path.lexists(dest):
                 raise LocalError("changed")
             job = JobRequest(
                 OperationType.COPY_PDF,

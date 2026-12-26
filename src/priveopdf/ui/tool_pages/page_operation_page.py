@@ -85,7 +85,7 @@ class PageOperationPage(PageToolMixin, QWidget):
         self._input_panel = PdfInputPanel(multiple=False, locale=locale)
         self._input_panel.paths_selected.connect(self._handle_files)
         # L4: a protected or damaged source is reported under it.
-        self._source_check = SourceCheck(locale)
+        self._source_check = SourceCheck(locale, page_plan=True)
         self._source_check.changed.connect(self._update_action_state)
 
         self._thumbnail_grid = PdfPageThumbnailGrid(
@@ -360,6 +360,14 @@ class PageOperationPage(PageToolMixin, QWidget):
         )
 
     def _plan_changed(self, _text: str) -> None:
+        # The thumbnails show the typed order: both always describe the same file.
+        # A text that is not a complete order yet leaves the last one.
+        if (
+            self._spec.input_mode == "complete_order"
+            and not self._syncing_visual_selection
+            and self._has_valid_ranges()
+        ):
+            self._thumbnail_grid.set_page_order(parse_page_order(self._ranges_input.text()))
         self._action_bar.clear_result()  # rule 8
         self._update_action_state()
 
@@ -478,6 +486,9 @@ class PageOperationPage(PageToolMixin, QWidget):
 
     def _toggle_advanced(self) -> None:
         visible = not self._ranges_input.isVisible()
+        if not visible and not self._has_valid_ranges():
+            # Hidden, an incomplete text could not be corrected: back to the thumbnails.
+            self._thumbnail_order_changed(self._thumbnail_grid.page_order())
         self._ranges_label.setVisible(visible)
         self._ranges_input.setVisible(visible)
         self._help_label.setVisible(visible and bool(self._help_key_text()))

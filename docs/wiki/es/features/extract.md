@@ -6,7 +6,7 @@ Guarde solo las páginas que necesita en un nuevo PDF.
 
 ## Cómo usarlo
 
-Seleccione las miniaturas y ordénelas. Revise el destino en la carpeta del documento o pulse **Cambiar…**. Pulse **Crear el nuevo PDF**.
+Seleccione las miniaturas y ordénelas. El campo avanzado y las miniaturas muestran siempre la misma selección. Revise el destino en la carpeta del documento o pulse **Cambiar…**. Pulse **Crear el nuevo PDF**.
 
 ## Resultado
 

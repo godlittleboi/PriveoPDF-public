@@ -35,7 +35,7 @@ SUPPORTED_LOCALES: tuple[Locale, ...] = tuple(
 TRANSLATIONS: dict[Locale, dict[str, str]] = {
     "fr": {
         "tool.convert_pdf.title": "CONVERTIR UN PDF",
-        "tool.convert_pdf.description": "Exporter les pages en JPG, PNG, TXT, DOCX, XLSX, PPTX, ODT, ODS, ODP ou PDF/A.",
+        "tool.convert_pdf.description": "Exporter les pages en JPG, PNG, TXT, DOCX, XLSX, PPTX, ODT, ODS ou ODP.",
         "convert.action": "Convertir le PDF",
         "convert.format": "Format de sortie",
         "convert.format.jpg": "JPG — images",
@@ -55,7 +55,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "convert.error.conversion_no_text": "Aucun texte sélectionnable trouvé. Utilisez Reconnaître le texte (OCR), puis convertissez la copie obtenue.",
         "convert.error.conversion_failed": "La conversion a échoué. Essayez une résolution inférieure ou un autre PDF.",
         "convert.error.conversion_signed_pdf": "Ce PDF porte une signature numérique. La conversion est refusée ; choisissez un PDF non signé.",
-        "convert.error.conversion_unsupported": "Conversion arrêtée : un formulaire, un média ou le format d'une page ne peut pas être reproduit.",
+        "convert.error.conversion_unsupported": "Conversion arrêtée : un formulaire, un média ou le format d'une page ne peut pas être reproduit. Pour un formulaire, créez d'abord une copie aplatie avec Formulaires PDF. S'il le refuse, imprimez-le en PDF depuis votre lecteur habituel.",
         "convert.error.conversion_text_unsupported": "Le texte de ce PDF contient des caractères que ce format ne peut pas enregistrer. Essayez le format TXT.",
         "convert.format.odt": "ODT — texte modifiable",
         "convert.format.docx": "DOCX — texte modifiable",
@@ -161,10 +161,11 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "share.clean_pages": "Pages",
         "share.clean_help": (
             "La copie perd les métadonnées globales et celles des photos JPEG reconnues, "
+            "la seconde image ou la vidéo qu'un téléphone range dans ces photos, "
             "les annotations, liens, formulaires, actions, "
             "signets et balises d'accessibilité. Enlever une annotation peut révéler ce qu'elle "
-            "couvrait. Le texte, même invisible, et les images restent. Cette opération ne "
-            "caviarde pas le PDF. Vérifiez les pages avant partage."
+            "couvrait. Le texte, même invisible, et les images affichées restent. Cette opération "
+            "ne caviarde pas le PDF. Vérifiez les pages avant partage."
         ),
         "share.clean_before": "Bilan de la source. La colonne Après sera remplie sur la copie.",
         "share.clean_after": (
@@ -229,6 +230,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "share.state.limited": "Analyse limitée",
         "share.state.not_analyzed": "Non analysé",
         "share.category.jpeg_metadata": "Photos JPEG avec données intégrées",
+        "share.category.alternate_texts": "Textes alternatifs (accessibilité)",
         "share.category.comments": "Commentaires",
         "share.category.links": "Liens",
         "share.category.widgets": "Zones interactives de formulaire",
@@ -244,7 +246,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "share.error.share_signed": "Ce PDF porte une signature : inspection autorisée, transformation refusée.",
         "share.error.encrypted_pdf": "Ce PDF est protégé par mot de passe : utilisez Déverrouiller un PDF avant toute transformation.",
         "share.error.photocopy_limit": "Le PDF dépasse le budget de pages, pixels ou volume. Aucune réduction de qualité automatique.",
-        "share.error.photocopy_unsupported": "Un formulaire ou contenu interactif ne peut pas être rendu fidèlement. Aucun résultat créé.",
+        "share.error.photocopy_unsupported": "Un formulaire ou un contenu interactif ne peut pas être reproduit fidèlement. Pour un formulaire, créez d'abord une copie aplatie avec Formulaires PDF. S'il le refuse, imprimez-le en PDF depuis votre lecteur habituel. Aucun résultat créé.",
         "share.error.user_cancelled": "Opération annulée.",
         "share.error.worker_timeout": "Le traitement a dépassé la durée autorisée. Aucun résultat publié.",
         "share.error.generic": "Le traitement ou sa vérification a échoué. Aucun résultat publié ; vérifiez aussi la destination.",
@@ -285,6 +287,11 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "password.new": "Nouveau mot de passe",
         "password.known": "Mot de passe connu",
         "password.help_known": "Saisissez le mot de passe du PDF. Il ne sera pas mémorisé.",
+        "password.help_restricted": (
+            "Ce PDF s'ouvre sans mot de passe, mais il est protégé : son usage peut être limité "
+            "(impression, copie ou modifications). Saisissez le mot de passe propriétaire pour "
+            "retirer cette protection. Il ne sera pas mémorisé."
+        ),
         "password.confirm": "Confirmer le mot de passe",
         "password.no_print": "Interdire l'impression",
         "password.no_copy": "Interdire la copie",
@@ -305,6 +312,11 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "password.invalid": (
             "Mot de passe trop long ou contenant un caractère non accepté (127 octets UTF-8 "
             "maximum)."
+        ),
+        "password.not_portable": (
+            "Certains lecteurs PDF ne reconnaîtraient pas ce mot de passe. Retapez-le sans "
+            "caractère comme ², µ, ½, un emoji ou une espace insécable, et sans mêler l'hébreu ou "
+            "l'arabe à d'autres caractères."
         ),
         "password.mismatch": "Les deux mots de passe ne correspondent pas.",
         "password.required": "Saisissez le mot de passe.",
@@ -370,6 +382,8 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
             "passe pour la vérifier."
         ),
         "password.unlocked": "Copie déverrouillée créée. Elle s'ouvre sans mot de passe.",
+        "password.protected_replaced": "PDF remplacé. Il est maintenant protégé par mot de passe.",
+        "password.unlocked_replaced": "PDF remplacé. Il s'ouvre maintenant sans mot de passe.",
         "password.error.wrong_password": (
             "Mot de passe incorrect. Réessayez avec le mot de passe du PDF."
         ),
@@ -798,6 +812,8 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "pdf_input.add_pdf": "AJOUTER PDF",
         "source.protected": "Ce PDF est protégé par mot de passe.",
         "source.protected_named": "« {name} » est protégé par mot de passe.",
+        "source.unsupported": "Ce PDF est chiffré par certificat ou par un autre système, sans mot de passe. Si vous avez la clé P12 ou PFX, déchiffrez-en une copie : Plus → Chiffrer par certificat.",
+        "source.unsupported_named": "« {name} » est chiffré par certificat ou par un autre système, sans mot de passe. Si vous avez la clé P12 ou PFX, déchiffrez-en une copie : Plus → Chiffrer par certificat.",
         "source.invalid": "Ce PDF est illisible ou endommagé.",
         "source.invalid_named": "« {name} » est illisible ou endommagé.",
         "source.not_protected": "Ce PDF n'est pas protégé : rien à déverrouiller.",
@@ -809,6 +825,9 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "source.reopen": "Ce PDF a changé. Rouvrez-le pour vérifier sa signature avant de continuer.",
         "source.signed_blocker": "Cochez « Produire une copie sans signature » pour continuer.",
         "workspace.document_not_added": "Ce PDF n'a pas pu être ajouté aux documents ouverts.",
+        "workspace.full": (
+            "Session pleine ({limit} documents). PDF non ajoutés aux documents ouverts : {count}."
+        ),
         "nav.dashboard": "ACCUEIL",
         "tool.view.title": "VISUALISER UN PDF",
         "tool.view.description": "Ouvrir et lire un PDF local sans transformation.",
@@ -861,18 +880,19 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "create.text": "Le texte UTF-8 est réparti sur les pages. En mode automatique, les pages sont en portrait.",
         "create.slides": "Une page par diapositive visible. Texte et images JPG ou PNG sont réorganisés, sans notes ni animations. Des éléments masqués peuvent apparaître. Relisez le PDF.",
         "create.sheet": "Grille des valeurs enregistrées. Aucun recalcul. Les dates et les montants peuvent apparaître en chiffres bruts. Vérifiez les données avant partage.",
-        "create.word": "Texte, titres, tableaux simples et images JPG ou PNG dans le texte. La mise en page change et du contenu masqué peut apparaître. Relisez le PDF avant partage.",
+        "create.word": "Texte, titres, tableaux simples et images JPG ou PNG dans le texte, sans en-têtes, notes ni numéros de liste. La mise en page change et du contenu masqué peut apparaître. Relisez le PDF avant partage.",
         "create.document": "HTML local avec styles, tableaux et images PNG ou JPEG intégrées en Base64. Liens en texte seul. Scripts et images externes refusés.",
         "html.drop": "Choisir un fichier HTML",
         "html.formats": "Un fichier .html ou .htm en UTF-8",
         "html.filter": "HTML (*.html *.htm *.HTML *.HTM)",
         "cert.visual": "Dessiner ou importer un paraphe sans certificat",
         "create.error.create_invalid_document": "Document vide ou non pris en charge. Vérifiez le format et les valeurs enregistrées.",
+        "create.error.create_unread_text": "Une partie du texte (zone de texte, SmartArt, graphique ou objet inséré, champ de formulaire, tableau imbriqué, équation ou symbole) ne peut pas être reprise ici. Utilisez Word vers PDF ou PowerPoint vers PDF.",
         "create.action": "CRÉER LE PDF",
         "create.progress": "Création du PDF…",
         "create.invalid": "Choisissez jusqu'à {count} images JPG ou PNG, ou un seul document.",
         "create.error.create_invalid_image": "Vérifiez que chaque image est un JPG ou un PNG lisible, sans animation et avec la bonne extension.",
-        "create.error.create_invalid_text": "Utilisez des caractères occidentaux et vérifiez que le texte est en UTF-8.",
+        "create.error.create_invalid_text": "Utilisez des caractères occidentaux et vérifiez que le texte est en UTF-8. Pour un document Word ou PowerPoint, utilisez Word vers PDF ou PowerPoint vers PDF.",
         "create.error.create_limit": "Limite dépassée. Utilisez un document plus petit ou moins d'images.",
         "create.error.generic": "Impossible de créer le PDF. Vérifiez les fichiers et le dossier de sortie.",
         "output.suffix.create_pdf": "_créé",
@@ -952,7 +972,10 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "edit.error.text_unsupported": "Police, encodage ou mise en page incompatible. Essayez un autre passage.",
         "edit.error.text_unverified": "Impossible de vérifier le texte ou son rendu. Essayez un passage plus court.",
         "edit.empty": "Ajoutez un élément sur la page pour créer une copie.",
-        "edit.too_small": "Agrandissez le cadre du texte ou raccourcissez le texte.",
+        "edit.too_small": (
+            "Le texte ne tient pas : agrandissez son cadre, raccourcissez-le, "
+            "réduisez sa taille ou remontez-le."
+        ),
         "edit.click": "Saisissez le texte, puis cliquez sur la page ou tracez un cadre.",
         "edit.place": "Placer au centre",
         "edit.select_help": "Déplacez avec les flèches ou à la souris. Redimensionnez avec Maj + flèches ou en tirant le coin inférieur droit.",
@@ -1139,7 +1162,9 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "split.announce.one": "1 fichier sera créé : {names}",
         "split.announce.many": "{count} fichiers seront créés : {names}",
         "split.required.pages": "Un document d'une page ne peut pas être divisé.",
+        "split.required.distinct": "La plage {label} est saisie plusieurs fois : gardez-en une seule.",
         "split.required.parts": "Ce découpage recopierait tout le document dans un seul fichier.",
+        "split.required.fewer_files": "Ce découpage créerait {count} fichiers ; le maximum est de {limit} à la fois. Mettez plus de pages par fichier ou choisissez « Par plages » pour procéder en plusieurs fois.",
         "split.required.free_names": "« {name} » existe déjà dans ce dossier : choisissez un autre dossier.",
         "merge.required.files": "Étape requise : ajoutez au moins deux PDF.",
         "merge.required.output": "Étape requise : choisissez le fichier de sortie.",
@@ -1209,6 +1234,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "job.error.generic": "Le traitement a échoué. Aucun fichier créé.",
         "job.error.detail": "Détail technique : {code}",
         "job.error.invalid_pdf": "Ce PDF est invalide ou endommagé. Choisissez un autre PDF.",
+        "job.error.unsupported_encryption": "Ce PDF est chiffré par certificat ou par un autre système, sans mot de passe. Si vous avez la clé P12 ou PFX, déchiffrez-en une copie : Plus → Chiffrer par certificat.",
         "job.error.encrypted_pdf": "Ce PDF est protégé par mot de passe. Déverrouillez-le d'abord avec Déverrouiller un PDF.",
         "job.error.wrong_password": "Mot de passe incorrect. Vérifiez-le puis réessayez.",  # pragma: allowlist secret
         "job.error.input_path_error": "Fichier introuvable ou illisible. Choisissez un autre PDF.",
@@ -1271,18 +1297,15 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "ocr.languages_add": "Une langue ajoutée apparaît ici dès que son modèle est installé.",
         "ocr.add.button": "Ajouter une langue…",
         "ocr.add.title": "Ajouter une langue",
-        "ocr.add.intro": "Choisissez une langue : le programme d'installation du système demande votre mot de passe, puis installe son modèle. PriveoPDF ne télécharge rien lui-même.",
+        "ocr.add.intro": "Choisissez une langue, copiez la commande, puis collez-la dans un terminal. Le système demande votre mot de passe et installe le modèle. PriveoPDF ne télécharge rien lui-même.",
         "ocr.add.search": "Rechercher une langue",
         "ocr.add.item": "{name} ({code})",
         "ocr.add.item_installed": "{name} ({code}) — installée",
-        "ocr.add.install": "Installer",
         "ocr.add.copy": "Copier la commande",
         "ocr.add.choose": "Sélectionnez une langue dans la liste.",
         "ocr.add.already": "{name} est déjà installée.",
-        "ocr.add.ready": "Ou, dans un terminal : {command}",
-        "ocr.add.manual": "Aucun programme d'installation graphique trouvé. Dans un terminal : {command}",
-        "ocr.add.waiting": "Installation en cours dans la fenêtre du système… Cette fenêtre se met à jour dès que le modèle est présent. Si rien ne s'ouvre, dans un terminal : {command}",
-        "ocr.add.copied": "Commande copiée : {command}",
+        "ocr.add.manual": "Commande à copier : {command}",
+        "ocr.add.copied": "Commande copiée : {command}\nCollez-la dans un terminal. Cette fenêtre se met à jour dès que le modèle est installé.",
         "ocr.add.done": "{name} est installée et cochée. Vous pouvez fermer cette fenêtre.",
         "ocr.language_missing": "Modèle non installé. Dans un terminal : sudo apt install tesseract-ocr-{code}",
         "ocr.language_limit": "Trois langues au plus par traitement.",
@@ -1317,8 +1340,9 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "redact.result": "Zones noircies : {areas}, sur {pages}. Vérifié après écriture : chaque page est une image et aucun texte ne subsiste.",
         "redact.error.redaction_integrity": "Le caviardage n'a pas pu être vérifié. Aucun fichier créé.",
         "redact.error.redaction_area_invalid": "Une zone à noircir est hors de sa page. Retirez-la et tracez-la de nouveau.",
-        "redact.error.photocopy_limit": "Ce PDF est trop grand ou trop long pour le caviardage (500 pages au plus, format A2 au plus). Aucun fichier créé.",
-        "redact.error.photocopy_unsupported": "Un formulaire ou contenu interactif ne peut pas être rendu fidèlement. Aucun fichier créé.",
+        "redact.error.photocopy_limit": "Ce PDF est trop grand ou trop long pour le caviardage (500 pages au plus, format A2 au plus, 256 Mo au plus pour la copie). Aucun fichier créé.",
+        "redact.signed_help": "La copie ne contiendra plus la signature numérique de l'original. Seule une signature visible créée par PriveoPDF y reste comme image ; noircissez-la si besoin.",
+        "redact.error.photocopy_unsupported": "Un formulaire ou un contenu interactif ne peut pas être reproduit fidèlement. Pour un formulaire, créez d'abord une copie aplatie avec Formulaires PDF. S'il le refuse, imprimez-le en PDF depuis votre lecteur habituel. Aucun fichier créé.",
         "redact.error.photocopy_integrity": "Le caviardage n'a pas pu être vérifié. Aucun fichier créé.",
         "redact.error.photocopy_renderer_unavailable": "Le caviardage n'a pas pu fonctionner sous sa protection mémoire sur cet ordinateur. Aucun fichier créé.",
         "redact.error.render_memory_unavailable": "Le caviardage n'a pas pu fonctionner sous sa protection mémoire sur cet ordinateur. Aucun fichier créé. Le document a peut-être aussi dépassé sa limite de traitement : voir l'aide, Dépannage.",
@@ -1448,7 +1472,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "print.cancel": "Impression annulée.",
         "print.unknown": "État inconnu. Vérifiez la file avant de réessayer.",
         "print.fail": "Impression impossible. Vérifiez le document et la file locale.",
-        "print.source": "Vérifiez le fichier. Les fichiers signés, protégés ou trop volumineux doivent être imprimés depuis leur lecteur habituel.",
+        "print.source": "Vérifiez le fichier. Les formulaires remplis et les fichiers signés, protégés ou trop volumineux doivent être imprimés depuis leur lecteur habituel.",
         "print.stale": "Le fichier a changé. Rouvrez le document.",
         "document.copy": "Exporter une copie",
         "document.copy_help": (
@@ -1633,7 +1657,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
     },
     "en": {
         "tool.convert_pdf.title": "CONVERT PDF",
-        "tool.convert_pdf.description": "Export pages as JPG, PNG, TXT, DOCX, XLSX, PPTX, ODT, ODS, ODP or PDF/A.",
+        "tool.convert_pdf.description": "Export pages as JPG, PNG, TXT, DOCX, XLSX, PPTX, ODT, ODS or ODP.",
         "convert.action": "Convert the PDF",
         "convert.format": "Output format",
         "convert.format.jpg": "JPG — images",
@@ -1653,7 +1677,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "convert.error.conversion_no_text": "No selectable text was found. Use Recognize text (OCR), then convert the resulting copy.",
         "convert.error.conversion_failed": "Conversion failed. Try a lower resolution or another PDF.",
         "convert.error.conversion_signed_pdf": "This PDF carries a digital signature. Conversion is refused; choose an unsigned PDF.",
-        "convert.error.conversion_unsupported": "Conversion stopped: a form, media or a page format in this PDF cannot be reproduced.",
+        "convert.error.conversion_unsupported": "Conversion stopped: a form, media or a page format in this PDF cannot be reproduced. For a form, first create a flattened copy with PDF forms. If it refuses the form, print it to PDF from your usual reader.",
         "convert.error.conversion_text_unsupported": "The text of this PDF contains characters that this format cannot store. Try the TXT format.",
         "convert.format.odt": "ODT — editable text",
         "convert.format.docx": "DOCX — editable text",
@@ -1758,11 +1782,11 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "share.clean_action": "Deep clean",
         "share.clean_pages": "Pages",
         "share.clean_help": (
-            "The copy loses global metadata, recognised JPEG photo metadata, annotations, "
-            "links, forms, actions, bookmarks "
+            "The copy loses global metadata, recognised JPEG photo metadata, the second image "
+            "or video a phone stores in these photos, annotations, links, forms, actions, bookmarks "
             "and accessibility tags. Removing an annotation can reveal what it covered. "
-            "Text, including invisible text, and images remain. This does not redact the PDF. "
-            "Review the pages before sharing."
+            "Text, including invisible text, and the images shown remain. This does not redact the "
+            "PDF. Review the pages before sharing."
         ),
         "share.clean_before": "Source inspection. The After column will show the copy's results.",
         "share.clean_after": "No residual items detected in the checked categories. Review page contents as well.",
@@ -1822,6 +1846,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "share.state.limited": "Limited inspection",
         "share.state.not_analyzed": "Not analyzed",
         "share.category.jpeg_metadata": "JPEG photos with embedded data",
+        "share.category.alternate_texts": "Alternate text (accessibility)",
         "share.category.comments": "Comments",
         "share.category.links": "Links",
         "share.category.widgets": "Interactive form areas",
@@ -1837,7 +1862,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "share.error.share_signed": "This PDF has a signature: inspection is allowed, transformation refused.",
         "share.error.encrypted_pdf": "This PDF is password-protected: use Unlock PDF before transforming it.",
         "share.error.photocopy_limit": "The PDF exceeds the page, pixel or volume budget. Quality is not automatically reduced.",
-        "share.error.photocopy_unsupported": "A form or interactive content cannot be rendered faithfully. No result created.",
+        "share.error.photocopy_unsupported": "A form or interactive content cannot be reproduced faithfully. For a form, first create a flattened copy with PDF forms. If it refuses the form, print it to PDF from your usual reader. No result created.",
         "share.error.user_cancelled": "Operation cancelled.",
         "share.error.worker_timeout": "Processing exceeded the time limit. No result published.",
         "share.error.generic": "Processing or verification failed. No result published; also check the destination.",
@@ -1875,6 +1900,11 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "password.new": "New password",
         "password.known": "Known password",
         "password.help_known": "Enter the PDF password. It will not be remembered.",
+        "password.help_restricted": (
+            "This PDF opens without a password, but it is protected: its use may be limited "
+            "(printing, copying or editing). Enter the owner password to remove this protection. "
+            "It will not be remembered."
+        ),
         "password.confirm": "Confirm password",
         "password.no_print": "Disallow printing",
         "password.no_copy": "Disallow copying",
@@ -1893,6 +1923,11 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         ),
         "password.invalid": (
             "Password too long or containing an unsupported character (maximum 127 UTF-8 bytes)."
+        ),
+        "password.not_portable": (
+            "Some PDF readers would not recognize this password. Retype it without characters "
+            "such as ², µ, ½, an emoji or a non-breaking space, and without mixing Hebrew or "
+            "Arabic with other characters."
         ),
         "password.mismatch": "The passwords do not match.",
         "password.required": "Enter the password.",
@@ -1957,6 +1992,8 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
             "Protected copy created. Open it in your PDF reader and enter the password to check it."
         ),
         "password.unlocked": "Unlocked copy created. It opens without a password.",
+        "password.protected_replaced": "PDF replaced. It is now password-protected.",
+        "password.unlocked_replaced": "PDF replaced. It now opens without a password.",
         "password.error.wrong_password": "Incorrect password. Try again with the PDF password.",  # pragma: allowlist secret
         "password.error.password_signed_pdf": (
             "This PDF has a digital signature. The operation is refused to avoid invalidating it."
@@ -2365,6 +2402,8 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "pdf_input.add_pdf": "ADD PDF",
         "source.protected": "This PDF is password-protected.",
         "source.protected_named": "“{name}” is password-protected.",
+        "source.unsupported": "This PDF is encrypted with a certificate or another system, not a password. If you have the P12 or PFX key, decrypt a copy: More → Certificate encryption.",
+        "source.unsupported_named": "“{name}” is encrypted with a certificate or another system, not a password. If you have the P12 or PFX key, decrypt a copy: More → Certificate encryption.",
         "source.invalid": "This PDF is unreadable or damaged.",
         "source.invalid_named": "“{name}” is unreadable or damaged.",
         "source.not_protected": "This PDF is not protected: nothing to unlock.",
@@ -2376,6 +2415,9 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "source.reopen": "This PDF has changed. Reopen it to check its signature before continuing.",
         "source.signed_blocker": "Tick “Produce a copy without the signature” to continue.",
         "workspace.document_not_added": "This PDF could not be added to the open documents.",
+        "workspace.full": (
+            "Session full ({limit} documents). PDFs not added to the open documents: {count}."
+        ),
         "nav.dashboard": "HOME",
         "tool.view.title": "VIEW PDF",
         "tool.view.description": "Open and read a local PDF without transforming it.",
@@ -2422,18 +2464,19 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "create.text": "UTF-8 text flows across pages. Automatic orientation uses portrait pages for text.",
         "create.slides": "One page per visible slide. Text and JPG or PNG images are rearranged, without notes or animations. Hidden elements may appear. Check the PDF.",
         "create.sheet": "Grid of saved values. No recalculation. Dates and amounts may appear as raw numbers. Check the data before sharing.",
-        "create.word": "Text, headings, simple tables and inline JPG or PNG images. Layout changes and hidden content may appear. Review the PDF before sharing.",
+        "create.word": "Text, headings, simple tables and inline JPG or PNG images, without headers, notes or list numbers. Layout changes and hidden content may appear. Review the PDF before sharing.",
         "create.document": "Local HTML with styles, tables and Base64-embedded PNG or JPEG images. Links become text. Scripts and external images are rejected.",
         "html.drop": "Choose an HTML file",
         "html.formats": "One UTF-8 .html or .htm file",
         "html.filter": "HTML (*.html *.htm *.HTML *.HTM)",
         "cert.visual": "Draw or import a signature without a certificate",
         "create.error.create_invalid_document": "Empty or unsupported document. Check the format and saved values.",
+        "create.error.create_unread_text": "Some text (text box, SmartArt, chart or inserted object, form field, nested table, equation or symbol) cannot be included here. Use Word to PDF or PowerPoint to PDF.",
         "create.action": "CREATE PDF",
         "create.progress": "Creating PDF…",
         "create.invalid": "Choose up to {count} JPG or PNG images or one document.",
         "create.error.create_invalid_image": "Check that every image is a readable, still JPG or PNG with the correct extension.",
-        "create.error.create_invalid_text": "Use Western European characters and make sure plain text is UTF-8.",
+        "create.error.create_invalid_text": "Use Western European characters and make sure plain text is UTF-8. For a Word or PowerPoint file, use Word to PDF or PowerPoint to PDF.",
         "create.error.create_limit": "Size limit exceeded. Try a smaller document or fewer images.",
         "create.error.generic": "Could not create the PDF. Check your files and the output folder.",
         "output.suffix.create_pdf": "_created",
@@ -2513,7 +2556,9 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "edit.error.text_unsupported": "Unsupported font, encoding or layout. Try a different passage.",
         "edit.error.text_unverified": "Could not verify the text or its appearance. Try a shorter passage.",
         "edit.empty": "Add a mark on the page to create a copy.",
-        "edit.too_small": "Enlarge the text box or shorten the text.",
+        "edit.too_small": (
+            "The text does not fit: enlarge its box, shorten it, make it smaller or move it up."
+        ),
         "edit.click": "Enter text, then click on the page or drag a box.",
         "edit.place": "Place in centre",
         "edit.select_help": "Move with arrow keys or drag. Resize with Shift + arrows or drag the lower-right corner.",
@@ -2698,7 +2743,9 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "split.announce.one": "1 file will be created: {names}",
         "split.announce.many": "{count} files will be created: {names}",
         "split.required.pages": "A one-page document cannot be split.",
+        "split.required.distinct": "Range {label} is typed more than once: keep only one.",
         "split.required.parts": "This split would copy the whole document into a single file.",
+        "split.required.fewer_files": "This split would create {count} files; the maximum is {limit} at a time. Put more pages in each file, or choose “By ranges” to do it in several runs.",
         "split.required.free_names": "“{name}” already exists in this folder: choose another folder.",
         "merge.required.files": "Required step: add at least two PDFs.",
         "merge.required.output": "Required step: choose the output file.",
@@ -2768,6 +2815,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "job.error.generic": "Processing failed. No file was created.",
         "job.error.detail": "Technical detail: {code}",
         "job.error.invalid_pdf": "This PDF is invalid or damaged. Choose another PDF.",
+        "job.error.unsupported_encryption": "This PDF is encrypted with a certificate or another system, not a password. If you have the P12 or PFX key, decrypt a copy: More → Certificate encryption.",
         "job.error.encrypted_pdf": (
             "This PDF is password-protected. Unlock it first with Unlock PDF."
         ),
@@ -2836,18 +2884,15 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "ocr.languages_add": "An added language appears here as soon as its model is installed.",
         "ocr.add.button": "Add a language…",
         "ocr.add.title": "Add a language",
-        "ocr.add.intro": "Pick a language: the system installer asks your password, then installs its model. PriveoPDF downloads nothing itself.",
+        "ocr.add.intro": "Pick a language, copy the command, then paste it into a terminal. The system asks for your password and installs the model. PriveoPDF downloads nothing itself.",
         "ocr.add.search": "Search a language",
         "ocr.add.item": "{name} ({code})",
         "ocr.add.item_installed": "{name} ({code}) — installed",
-        "ocr.add.install": "Install",
         "ocr.add.copy": "Copy the command",
         "ocr.add.choose": "Select a language in the list.",
         "ocr.add.already": "{name} is already installed.",
-        "ocr.add.ready": "Or, in a terminal: {command}",
-        "ocr.add.manual": "No graphical installer found. In a terminal: {command}",
-        "ocr.add.waiting": "Installing in the system window… This window updates as soon as the model is present. If nothing opens, in a terminal: {command}",
-        "ocr.add.copied": "Command copied: {command}",
+        "ocr.add.manual": "Command to copy: {command}",
+        "ocr.add.copied": "Command copied: {command}\nPaste it into a terminal. This window updates as soon as the model is installed.",
         "ocr.add.done": "{name} is installed and ticked. You can close this window.",
         "ocr.language_missing": "Model not installed. In a terminal: sudo apt install tesseract-ocr-{code}",
         "ocr.language_limit": "Three languages at most per run.",
@@ -2882,8 +2927,9 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "redact.result": "Areas blacked out: {areas}, on {pages}. Verified after writing: every page is an image and no text remains.",
         "redact.error.redaction_integrity": "The redaction could not be verified. No file created.",
         "redact.error.redaction_area_invalid": "An area to black out is outside its page. Remove it and draw it again.",
-        "redact.error.photocopy_limit": "This PDF is too large or too long for redaction (at most 500 pages, A2 at most). No file created.",
-        "redact.error.photocopy_unsupported": "A form or interactive content cannot be rendered faithfully. No file created.",
+        "redact.error.photocopy_limit": "This PDF is too large or too long for redaction (at most 500 pages, A2 at most, 256 MB at most for the copy). No file created.",
+        "redact.signed_help": "The copy will no longer carry the original's digital signature. Only a visible signature made with PriveoPDF stays in it as an image; cover it if needed.",
+        "redact.error.photocopy_unsupported": "A form or interactive content cannot be reproduced faithfully. For a form, first create a flattened copy with PDF forms. If it refuses the form, print it to PDF from your usual reader. No file created.",
         "redact.error.photocopy_integrity": "The redaction could not be verified. No file created.",
         "redact.error.photocopy_renderer_unavailable": "Redaction could not run under its memory protection on this computer. No file created.",
         "redact.error.render_memory_unavailable": "Redaction could not run under its memory protection on this computer. No file created. The document may also have exceeded its processing limit: see Help, Troubleshooting.",
@@ -3013,7 +3059,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "print.cancel": "Printing cancelled.",
         "print.unknown": "Status unknown. Check the queue before retrying.",
         "print.fail": "Cannot print. Check the document and local printer queue.",
-        "print.source": "Check the file. Use your usual reader to print signed, protected or oversized files.",
+        "print.source": "Check the file. Use your usual reader to print filled forms and signed, protected or oversized files.",
         "print.stale": "The file changed. Reopen the document.",
         "document.copy": "Export a copy",
         "document.copy_help": (

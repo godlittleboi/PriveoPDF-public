@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from priveopdf.domain.links import plain_line
+
 CATEGORIES = (
     "comments",
     "links",
@@ -15,6 +17,7 @@ CATEGORIES = (
     "signatures",
     "empty_signatures",
     "jpeg_metadata",
+    "alternate_texts",
 )
 # Ordered page indices only. The report never transports document text from the scan.
 PAGE_SIGNALS = (
@@ -51,7 +54,7 @@ def validate_metadata_edits(values: object) -> tuple[str | None, ...]:
         raise ValueError("no edit selected")
     for value in values:
         if value is not None and (
-            not isinstance(value, str) or len(value) > 256 or not value.isprintable()
+            not isinstance(value, str) or len(value) > 256 or not plain_line(value)
         ):
             raise ValueError("invalid metadata value")
     return values

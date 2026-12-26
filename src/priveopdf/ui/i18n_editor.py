@@ -59,6 +59,10 @@ EDITOR_TRANSLATIONS: dict[str, dict[str, str]] = {
         "edit.error.text_overflow": (
             "Le texte sort de la page. Réduisez la taille ou ajoutez un retour à la ligne."
         ),
+        "edit.error.font_unavailable": (
+            "Une police choisie est réservée à votre compte ou absente de ce PC. "
+            "Choisissez une police installée pour tout le PC."
+        ),
         "edit.confirm_leave": "Quitter et perdre les modifications non enregistrées ?",
         "annotate.title": ("Annoter PDF"),
         "annotate.heading": ("Annoter et modifier PDF"),
@@ -177,6 +181,10 @@ EDITOR_TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "edit.auto.manual": "Dans {folder}. Reprise manuelle uniquement.",
         "edit.auto.recovered": "Brouillon récupéré. Réactivez les brouillons dans Fichier.",
+        "edit.auto.lost": (
+            "Un travail interrompu n'a pas pu être repris. "
+            "Ses fichiers restent dans le dossier {folder}."
+        ),
         "edit.auto.ready": "Deux copies des modifications vérifiées resteront dans {folder}.",
         "edit.auto.error": "Échec du brouillon. Vérifiez le dossier et vos modifications.",
         "forms.add_calculated": "Ajouter un champ calculé",
@@ -282,6 +290,10 @@ EDITOR_TRANSLATIONS: dict[str, dict[str, str]] = {
         "edit.error.text_overflow": (
             "Text goes off the page. Reduce its size or add a line break."
         ),
+        "edit.error.font_unavailable": (
+            "A chosen font is only installed for your account or is missing on this PC. "
+            "Choose a font installed for the whole PC."
+        ),
         "edit.confirm_leave": "Leave the editor and discard unsaved changes?",
         "annotate.title": ("Annotate PDF"),
         "annotate.heading": ("Annotate and edit PDF"),
@@ -385,6 +397,9 @@ EDITOR_TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "edit.auto.manual": "Saved in {folder}. Reopen manually.",
         "edit.auto.recovered": "Draft recovered. Re-enable drafts in File.",
+        "edit.auto.lost": (
+            "Interrupted work could not be restored. Its files remain in the folder {folder}."
+        ),
         "edit.auto.ready": "Two copies of checked changes will remain in {folder}.",
         "edit.auto.error": "Draft not saved. Check the folder and your changes.",
         "forms.add_calculated": "Add a calculated field",
@@ -485,6 +500,10 @@ EDITOR_TRANSLATIONS: dict[str, dict[str, str]] = {
         "edit.recheck": "Compruebe los cambios con Ctrl+Mayús+E antes de guardar.",
         "edit.error.text_overflow": (
             "El texto sale de la página. Reduzca el tamaño o añada un salto de línea."
+        ),
+        "edit.error.font_unavailable": (
+            "Una fuente elegida solo está instalada para su cuenta o falta en este PC. "
+            "Elija una fuente instalada para todo el PC."
         ),
         "edit.confirm_leave": "¿Salir del editor y descartar los cambios sin guardar?",
         "annotate.title": ("Anotar PDF"),
@@ -597,6 +616,10 @@ EDITOR_TRANSLATIONS: dict[str, dict[str, str]] = {
         ),
         "edit.auto.manual": "Guardado en {folder}. Ábralo manualmente.",
         "edit.auto.recovered": "Borrador recuperado. Reactive los borradores en Archivo.",
+        "edit.auto.lost": (
+            "No se pudo recuperar un trabajo interrumpido. "
+            "Sus archivos siguen en la carpeta {folder}."
+        ),
         "edit.auto.ready": "Se guardarán dos copias de los cambios verificados en {folder}.",
         "edit.auto.error": "No se guardó el borrador. Compruebe la carpeta y los cambios.",
         "forms.add_calculated": "Añadir un campo calculado",

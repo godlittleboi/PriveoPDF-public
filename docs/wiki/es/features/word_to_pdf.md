@@ -14,4 +14,4 @@ Un PDF local. Se conserva el original y se eliminan los enlaces y las anotacione
 
 ## Límites
 
-Requiere LibreOffice, python3-uno, Bubblewrap y prlimit en Linux. Se desactivan las macros y la actualización de enlaces. Las fuentes y los saltos pueden variar. Hasta 64 MiB de entrada.
+Requiere LibreOffice, python3-uno, Bubblewrap y prlimit en Linux. Se desactivan las macros y la actualización de enlaces. Las fuentes y los saltos pueden variar. Una fecha automática sin idioma definido sigue el de su sesión. Hasta 64 MiB de entrada.

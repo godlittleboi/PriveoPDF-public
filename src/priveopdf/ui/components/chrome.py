@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from priveopdf.app.app_info import is_beta_runtime
+from priveopdf.domain.jobs import component_installed
 from priveopdf.ui.branding import PixelWordmark, build_app_icon
 from priveopdf.ui.components.buttons import GhostButton, PrimaryButton, set_button_role
 from priveopdf.ui.components.cards import ElidedLabel, LineIcon, StatusPill, SurfacePanel
@@ -44,6 +45,10 @@ class NavigationEntry:
     icon: str
     available: bool = True
     status: str = "available"
+
+
+def _extras() -> tuple[str, ...]:
+    return ("queue", "privacy", "security", *(("ai",) if component_installed("ai") else ()))
 
 
 def _refresh_style(widget: QWidget) -> None:
@@ -933,7 +938,7 @@ class TopBar(QFrame):
             " · ".join(
                 [
                     tr("objects.title", locale),
-                    *(tr("extra." + k, locale) for k in ("queue", "privacy", "security", "ai")),
+                    *(tr("extra." + k, locale) for k in _extras()),
                 ]
             )
         )
@@ -952,7 +957,7 @@ class TopBar(QFrame):
     def _open_extras(self) -> None:
         menu = QMenu(self)
         menu.addAction(tr("objects.title", self._locale)).setData("objects")
-        for key in ("queue", "privacy", "security", "ai"):
+        for key in _extras():
             menu.addAction(tr("extra." + key, self._locale)).setData(key)
         action = menu.exec(self._extra_button.mapToGlobal(self._extra_button.rect().bottomLeft()))
         if action is not None:

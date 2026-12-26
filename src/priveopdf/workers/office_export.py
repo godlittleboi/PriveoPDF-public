@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
 import subprocess  # nosec B404
 import sys
@@ -68,7 +70,10 @@ def _check_format(source: Path, ext: str, marker: str) -> None:
             raise ValueError
 
 
-def _profile() -> None:
+def _profile(region: str) -> None:
+    """`region` gives the default date and number formats: 03/12 or 12/03 is another day."""
+    if region and not re.fullmatch(r"[a-z]{2,3}-[A-Z]{2}", region):
+        raise ValueError
     user = _PROFILE / "user"
     user.mkdir(parents=True)
     (user / "registrymodifications.xcu").write_text(
@@ -79,6 +84,8 @@ def _profile() -> None:
         '<prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop>'
         '<prop oor:name="DisableActiveContent" oor:op="fuse"><value>true</value></prop>'
         '<prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop>'
+        '</item><item oor:path="/org.openoffice.Setup/L10N">'
+        f'<prop oor:name="ooSetupSystemLocale" oor:op="fuse"><value>{region}</value></prop>'
         "</item></oor:items>",
         encoding="utf-8",
     )
@@ -247,7 +254,7 @@ def main(ext: str, selection: str) -> None:
         writable = _ROOT / ("working." + ext)
         shutil.copyfile(source, writable)
         source = writable
-    _profile()
+    _profile(os.environ["PRIVEOPDF_REGION"])
     command = (
         "/usr/lib/libreoffice/program/soffice",
         "-env:UserInstallation=" + _PROFILE.as_uri(),

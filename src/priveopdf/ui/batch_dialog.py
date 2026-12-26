@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -198,6 +200,7 @@ class BatchDialog(QDialog):
         self._shared: tuple[Path, ...] = ()
         self._shared_stamps: tuple[tuple[int, ...], ...] = ()
         self._page = page
+        self._unprepared = "batch_plan_error"
         self._key = key
         self._document = document
         self.setWindowTitle(self._label("queue"))
@@ -321,11 +324,14 @@ class BatchDialog(QDialog):
         return tr(spec.title_key, self._locale) if spec else self._label(entry.tool)
 
     def _prepared(self) -> list[Entry]:
+        self._unprepared = "batch_plan_error"
         try:
             if self._key == "document" and self._document:
                 return [Entry("inspect_count", (self._document,), None, "inspect")]
             return capture(self._key, self._page)
-        except (KeyError, ValueError, AttributeError, TypeError, OSError, LocalError):
+        except (KeyError, ValueError, AttributeError, TypeError, OSError, LocalError) as exc:
+            if str(exc) == "too_large":
+                self._unprepared = "too_large"
             return []
 
     def _capture(self) -> None:
@@ -333,7 +339,7 @@ class BatchDialog(QDialog):
 
     def _append(self, new: list[Entry]) -> None:
         if not new:
-            self._bar.show_error(self._label("batch_plan_error"))
+            self._bar.show_error(self._label(self._unprepared))
             return
         if len(self._items) + len(new) > LIMIT:
             self._bar.show_error(self._label("limit"))
@@ -385,11 +391,13 @@ class BatchDialog(QDialog):
         if len(paths) >= MAX_SOURCES:
             self._bar.show_error(tr("compose.limit", self._locale))
             return
-        try:
-            stamps = tuple(fingerprint(path) for path in paths)
-        except (OSError, LocalError):
-            self._bar.show_error(self._label("source"))
-            return
+        stamps: tuple[tuple[int, ...], ...] = ()
+        for path in paths:
+            try:
+                stamps += (fingerprint(path),)
+            except (OSError, LocalError) as exc:
+                self._refuse(path, "too_large" if str(exc) == "too_large" else "source")
+                return
         if len(set(stamps)) != len(stamps):
             self._bar.show_error(self._label("batch_duplicate"))
             return
@@ -479,6 +487,7 @@ class BatchDialog(QDialog):
             self._bar.show_error(self._label("limit"))
             return
         action = self._quick.currentData()
+        checking = example.request == "verify" if example else action == "batch_verify"
         read_only = (example is None and action in ("batch_verify", "inspect_count")) or (
             example is not None and example.request in ("verify", "compare", "inspect")
         )
@@ -497,16 +506,18 @@ class BatchDialog(QDialog):
         def occupied(path: Path) -> bool:
             if series:
                 return path.with_suffix("") in reserved
-            return path in reserved or path.is_symlink() or path.exists()
+            # Answers "free" in a folder out of reach, where Path.exists raises.
+            return path in reserved or os.path.lexists(path)
 
         new = []
         try:
             if series:
                 # A previous export may have left only part of a series in the chosen folder.
-                for existing in Path(folder).iterdir():
-                    match = _SERIES_NAME.fullmatch(existing.name)
-                    if match:
-                        reserved.add(existing.with_name(match[1]))
+                with suppress(OSError):  # The job itself says that the folder is out of reach.
+                    for existing in Path(folder).iterdir():
+                        match = _SERIES_NAME.fullmatch(existing.name)
+                        if match:
+                            reserved.add(existing.with_name(match[1]))
             for source in sources:
                 if read_only:
                     if example is not None and example.request == "compare":
@@ -514,7 +525,6 @@ class BatchDialog(QDialog):
                             Entry("batch_compare", (example.sources[0], source), None, "compare")
                         )
                         continue
-                    checking = example.request == "verify" if example else action == "batch_verify"
                     new.append(
                         Entry(
                             "batch_verify" if checking else "inspect_count",
@@ -599,12 +609,22 @@ class BatchDialog(QDialog):
                 else:
                     raise ValueError("unsupported action")
         except LocalError as exc:
-            self._bar.show_error(self._label(str(exc)))
+            self._refuse(source, str(exc), alone=not checking)
             return
         except (OSError, ValueError):
             self._bar.show_error(self._label("source"))
             return
         self._append(new)
+
+    def _refuse(self, path: Path, code: str, alone: bool = True) -> None:
+        """Name a file that is too large. Advise its tool only if that one accepts more."""
+        if code != "too_large":
+            self._bar.show_error(self._label(code))
+            return
+        # The signature check, Office conversions and PDF creation accept less than the batch.
+        alone = alone and path.suffix.lower() == ".pdf"
+        key = "batch_too_large" if alone else "batch_over_limit"
+        self._bar.show_error(self._label(key, name=path.name))
 
     def _drop(self) -> None:
         i = self._list.currentRow()
@@ -628,7 +648,7 @@ class BatchDialog(QDialog):
         self._retry.hide()
         ready = self._prepared()
         self._add.setEnabled(bool(ready))
-        self._add.setToolTip(self._name(ready[0]) if ready else self._label("batch_plan_error"))
+        self._add.setToolTip(self._name(ready[0]) if ready else self._label(self._unprepared))
         self._again.setEnabled(len(ready) == 1 and ready[0].reusable)
         self._remove.setEnabled(bool(self._items))
         self._clear.setEnabled(bool(self._items))

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import QRegularExpression, QSignalBlocker, QTimer
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import (
@@ -367,7 +369,7 @@ class ComposePdfPage(MergePdfPage):
         output = self._output.path()
         if output is None:
             return tr("tool.required.output", self._locale)
-        if output.exists() or output.is_symlink():
+        if os.path.lexists(output):
             return tr("convert.required.output_exists", self._locale)
         return ""
 

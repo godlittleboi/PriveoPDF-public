@@ -40,7 +40,12 @@ from priveopdf.domain.page_ranges import (
     validate_page_ranges,
 )
 from priveopdf.domain.paper_sizes import millimetres_to_points, validate_page_dimension_mm
-from priveopdf.engine.pdf_compression import has_digital_signature, run_compression_job
+from priveopdf.engine.pdf_compression import (
+    has_digital_signature,
+    refuse_lost_content,
+    run_compression_job,
+    unreadable_pdf,
+)
 from priveopdf.engine.pdf_conversion import run_conversion_job
 from priveopdf.engine.pdf_copy import run_copy_job
 from priveopdf.engine.pdf_creation import run_creation_job
@@ -103,14 +108,14 @@ def get_page_count(pdf_path: Path) -> int:
     return page_summary(pdf_path)[0]
 
 
-def page_summary(pdf_path: Path) -> tuple[int, bool]:
-    """Page count and whether the PDF carries a digital signature (one opening)."""
+def page_summary(pdf_path: Path) -> tuple[int, bool, bool]:
+    """Page count, digital signature and encryption without password (one opening)."""
 
     with _open_pdf(Path(pdf_path)) as pdf:
         if not len(pdf.pages):
             # No tool can act on it; the protocol counts from one.
             raise InvalidPdfError()
-        return len(pdf.pages), has_digital_signature(pdf)
+        return len(pdf.pages), has_digital_signature(pdf), pdf.is_encrypted
 
 
 def merge_pdfs(input_paths: tuple[Path, ...] | list[Path], output_path: Path) -> Path:
@@ -827,10 +832,18 @@ def _open_pdf(input_path: Path) -> pikepdf.Pdf:
         pdf = pikepdf.open(input_path)
     except pikepdf.PasswordError as exc:
         raise EncryptedPdfError() from exc
-    except pikepdf.PdfError as exc:
-        raise InvalidPdfError() from exc
+    except (pikepdf.PdfError, pikepdf.QpdfRuntimeError) as exc:
+        raise unreadable_pdf(exc) from exc
     except OSError as exc:
         raise InputPathError() from exc
+    try:
+        refuse_lost_content(pdf)
+    except OSError as exc:
+        pdf.close()
+        raise InputPathError() from exc
+    except BaseException:
+        pdf.close()
+        raise
     # Opened without a password: an empty user password only carries usage
     # restrictions, which the copy written by `save` no longer has (issue 446).
     return pdf

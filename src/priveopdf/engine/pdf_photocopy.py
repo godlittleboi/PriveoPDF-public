@@ -16,6 +16,8 @@ from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtPdf import QPdfDocument, QPdfDocumentRenderOptions
 
 from priveopdf.domain.errors import PdfModError
+from priveopdf.engine.pdf_compression import page_boxes
+from priveopdf.engine.pdf_forms import is_filled
 from priveopdf.utils import keep_c_numeric_locale
 
 DPI = 200
@@ -114,6 +116,32 @@ def render_pixels(
     return PixelPage(width_pt, height_pt, width, height, pixels)
 
 
+def refuse_filled_fields(pdf: pikepdf.Pdf, page_numbers: tuple[int, ...] = ()) -> None:
+    """QtPdf draws and reads every page without its form fields.
+
+    An output built from its pixels or its text would lose the answers while
+    announcing a success: a filled field refuses, a blank form does not.
+    """
+    pages = [pdf.pages[number - 1] for number in page_numbers] if page_numbers else pdf.pages
+    if any(is_filled(widget) for page in pages for widget in _shown_widgets(page)):
+        raise PhotocopyUnsupportedError()
+
+
+def _shown_widgets(page: pikepdf.Page) -> Iterator[pikepdf.Dictionary]:
+    for annot in page.obj.get("/Annots", []):
+        if isinstance(annot, pikepdf.Dictionary) and annot.get("/Subtype") == pikepdf.Name.Widget:
+            flags, box = annot.get("/F", 0), annot.get("/Rect")
+            if isinstance(flags, int) and flags & (2 | 32):  # Hidden, NoView
+                continue
+            if (
+                isinstance(box, pikepdf.Array)
+                and len(box) == 4
+                and (box[0] == box[2] or box[1] == box[3])
+            ):
+                continue  # Technical field without a size: no reader displays it.
+            yield annot
+
+
 def source_geometry(
     pdf: pikepdf.Pdf,
     renderer: QPdfDocument,
@@ -139,7 +167,7 @@ def source_geometry(
     for index in indices:
         page = pdf.pages[index]
         # PDFium renders the intersection of CropBox and MediaBox. No masked outer pixels.
-        media, crop = tuple(map(float, page.mediabox)), tuple(map(float, page.cropbox))
+        media, crop = page_boxes(page)
         unit = float(page.obj.get("/UserUnit", 1))
         rotation = int(page.obj.get("/Rotate", 0)) % 360
         if rotation not in {0, 90, 180, 270} or not math.isfinite(unit) or unit <= 0:
@@ -164,6 +192,8 @@ def source_geometry(
         if max_total_bytes is not None and total > max_total_bytes:
             raise PhotocopyLimitError()
         for annot in page.obj.get("/Annots", []):
+            if annot is None:  # A deleted object: no reader displays anything.
+                continue
             if not isinstance(annot, pikepdf.Dictionary):
                 raise PhotocopyUnsupportedError()
             if annot.get("/Subtype") in (
@@ -181,8 +211,13 @@ def source_geometry(
     return tuple(result)
 
 
-def build_image_pdf(pages: Iterator[PixelPage], candidate: Path) -> tuple[ExpectedPage, ...]:
-    """This boundary receives only normalized pixels and physical geometry, never source objects."""
+def build_image_pdf(
+    pages: Iterator[PixelPage], candidate: Path, *, count_written: bool = False
+) -> tuple[ExpectedPage, ...]:
+    """This boundary receives only normalized pixels and physical geometry, never source objects.
+
+    `MAX_TOTAL_BYTES` bounds the raw pixels or, with `count_written`, what is kept and written.
+    """
     expected = []
     total = 0
     with pikepdf.Pdf.new() as output:
@@ -193,11 +228,12 @@ def build_image_pdf(pages: Iterator[PixelPage], candidate: Path) -> tuple[Expect
                 or len(pixels.pixels) != pixels.width * pixels.height * 3
             ):
                 raise PhotocopyLimitError()
-            total += len(pixels.pixels)
+            packed = zlib.compress(pixels.pixels)
+            total += len(packed if count_written else pixels.pixels)
             if total > MAX_TOTAL_BYTES:
                 raise PhotocopyLimitError()
             page = output.add_blank_page(page_size=(pixels.width_points, pixels.height_points))
-            image = pikepdf.Stream(output, zlib.compress(pixels.pixels))
+            image = pikepdf.Stream(output, packed)
             image.Type = pikepdf.Name.XObject
             image.Subtype = pikepdf.Name.Image
             image.Width, image.Height = pixels.width, pixels.height

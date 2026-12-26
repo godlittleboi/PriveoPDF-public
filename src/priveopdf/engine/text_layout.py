@@ -28,9 +28,53 @@ class TextBox:
 type TextRows = list[list[TextBox]]
 
 
+def _units(text: str) -> int:
+    """Length for Qt, which counts UTF-16 units: two for an emoji."""
+    return len(text) + sum(c > "\uffff" for c in text)
+
+
+def read_page(renderer: QPdfDocument, page: int) -> str:
+    """Page text at Qt's offsets: U+FFFE is a hyphen at a line end, U+FFFF an unreadable glyph.
+
+    PDFium writes U+FFFE for both. Only a hyphen stands between a letter and a
+    character drawn on another line; dropping the glyph would change an amount.
+    """
+    whole = renderer.getAllText(page)
+    text = whole.text()
+    # PDFium counts some control characters that it leaves out of the text.
+    end, units = whole.endIndex(), _units(text)
+    missing = end - units
+    hyphens = set()
+    start = before = 0
+    # Each check reads the page again: bound their number by its length.
+    checks = 50_000_000 // (len(text) + 1)
+    for match in re.finditer(r"(?<=[^\W\d_])\ufffe(?=[^\W_])", text):
+        checks -= 1 + missing.bit_length()
+        if checks < 0:
+            break
+        previous = match.start() - 1
+        before += _units(text[start:previous])
+        start = previous
+        # Offset of the letter: where the rest of the page no longer holds it. Read from
+        # its start, a page that begins with such characters gives shifted lengths.
+        offset = bisect_right(
+            range(before + missing),
+            before - units,
+            before,
+            key=lambda i: -_units(renderer.getSelectionAtIndex(page, i + 1, end - i - 1).text()),
+        )
+        selected = renderer.getSelectionAtIndex(page, offset, _units(text[start : start + 3]))
+        boxes = [polygon.boundingRect() for polygon in selected.bounds()]
+        if boxes and abs(boxes[-1].center().y() - boxes[0].center().y()) > 0.55 * max(
+            boxes[0].height(), boxes[-1].height()
+        ):
+            hyphens.add(match.start())
+    return re.sub("\ufffe", lambda m: m[0] if m.start() in hyphens else "\uffff", text)
+
+
 def page_text(text: str) -> str:
-    """PDFium marks a word hyphenated at a line end with U+FFFE. Rejoin the word."""
-    return text.replace("\ufffe", "")
+    """Rejoin a word hyphenated at a line end. Before a digit, the hyphen was a printed one."""
+    return re.sub(r"\ufffe(?=\d)", "-", text).replace("\ufffe", "")
 
 
 def _words(renderer: QPdfDocument, page: int, text: str) -> list[TextBox]:
@@ -40,14 +84,21 @@ def _words(renderer: QPdfDocument, page: int, text: str) -> list[TextBox]:
     ):
         return []
     words: list[TextBox] = []
+    ends: list[tuple[int, int]] = []
+    turned = False
+    start = offset = 0
     for match in re.finditer(r"\S+", text):
         if len(words) >= 5000:
             return []
+        offset += _units(text[start : match.start()])
+        start = match.start()
         # Offsets index Qt's own text. A rejoined word stays where its first part
         # is drawn: a box spanning both lines would reorder the row.
         head = match[0].split("\ufffe", 1)[0] or match[0]
-        selected = renderer.getSelectionAtIndex(page, match.start(), len(head))
+        selected = renderer.getSelectionAtIndex(page, offset, _units(head))
         rect = selected.boundingRectangle()
+        if not rect.isValid():  # Negative width or height on a turned page.
+            turned, rect = True, rect.normalized()
         bounds = rect.x(), rect.y(), rect.width(), rect.height()
         if (
             selected.text() != head
@@ -57,7 +108,18 @@ def _words(renderer: QPdfDocument, page: int, text: str) -> list[TextBox]:
             return []
         if word := page_text(match[0]):
             words.append(TextBox(word, *bounds))
-    return words
+            if len(head) > 1:
+                ends.append((offset, offset + _units(head[:-1])))
+    # Turned the wrong way, words form no rows: their last letter is not on the
+    # right of the first. A sample bounds the native calls.
+    sample = ends[:: len(ends) // 20 + 1] if turned else []
+    upright = 0
+    for pair in sample:
+        first, last = (
+            renderer.getSelectionAtIndex(page, i, 1).boundingRectangle().center() for i in pair
+        )
+        upright += last.x() - first.x() > abs(last.y() - first.y())
+    return [] if turned and 2 * upright <= len(sample) else words
 
 
 def layout_text(renderer: QPdfDocument, page: int, text: str) -> TextRows:

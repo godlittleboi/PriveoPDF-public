@@ -7,6 +7,7 @@ Créer un nouveau PDF avec seulement les pages choisies.
 ## Comment faire
 
 Sélectionnez les pages dans les miniatures et placez-les dans l’ordre voulu.
+Le champ du mode avancé et les miniatures montrent toujours la même sélection.
 La destination est proposée d’office dans le dossier du PDF ; **CHANGER…** permet d’en choisir une autre. Lancez ensuite l’extraction.
 
 ## Résultat

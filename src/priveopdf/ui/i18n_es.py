@@ -3,7 +3,7 @@
 SPANISH: dict[str, str] = {
     "tool.convert_pdf.title": "CONVERTIR PDF",
     "tool.convert_pdf.description": (
-        "Exporte páginas a JPG, PNG, TXT, DOCX, XLSX, PPTX, ODT, ODS, ODP o PDF/A."
+        "Exporte páginas a JPG, PNG, TXT, DOCX, XLSX, PPTX, ODT, ODS u ODP."
     ),
     "convert.action": "Convertir el PDF",
     "convert.format": "Formato de salida",
@@ -50,8 +50,9 @@ SPANISH: dict[str, str] = {
         "Este PDF lleva una firma digital y no se puede convertir. Elija un PDF sin firma."
     ),
     "convert.error.conversion_unsupported": (
-        "Conversión detenida: no se puede reproducir un formulario, un contenido multimedia "
-        "o el formato de una página."
+        "Conversión detenida: no se puede reproducir un formulario, un contenido multimedia o el "
+        "formato de una página. Para un formulario, cree primero una copia aplanada con "
+        "Formularios PDF. Si lo rechaza, imprímalo como PDF desde su lector habitual."
     ),
     "convert.error.conversion_text_unsupported": (
         "El texto de este PDF contiene caracteres que este formato no puede guardar. "
@@ -217,10 +218,11 @@ SPANISH: dict[str, str] = {
     "share.clean_pages": "Páginas",
     "share.clean_help": (
         "La copia perderá los metadatos globales y los de las fotos JPEG reconocidas, "
+        "la segunda imagen o el vídeo que un teléfono guarda en esas fotos, "
         "anotaciones, enlaces, formularios, acciones, "
         "marcadores y etiquetas de accesibilidad. Quitar una anotación puede revelar lo que "
-        "ocultaba. Se conservan el texto, incluso el invisible, y las imágenes. Esta operación no "
-        "censura el PDF. Revise las páginas antes de compartirlo."
+        "ocultaba. Se conservan el texto, incluso el invisible, y las imágenes mostradas. Esta "
+        "operación no censura el PDF. Revise las páginas antes de compartirlo."
     ),
     "share.clean_before": (
         "Revisión del original. La columna Después mostrará los resultados de la copia."
@@ -336,6 +338,7 @@ SPANISH: dict[str, str] = {
     "share.state.limited": "Revisión limitada",
     "share.state.not_analyzed": "Sin analizar",
     "share.category.jpeg_metadata": "Fotos JPEG con datos incrustados",
+    "share.category.alternate_texts": "Textos alternativos (accesibilidad)",
     "share.category.comments": "Comentarios",
     "share.category.links": "Enlaces",
     "share.category.widgets": "Zonas interactivas del formulario",
@@ -360,8 +363,9 @@ SPANISH: dict[str, str] = {
         "automáticamente."
     ),
     "share.error.photocopy_unsupported": (
-        "No se puede reproducir fielmente un formulario o elemento interactivo. No se creó ningún "
-        "archivo."
+        "No se puede reproducir fielmente un formulario o un elemento interactivo. Para un "
+        "formulario, cree primero una copia aplanada con Formularios PDF. Si lo rechaza, "
+        "imprímalo como PDF desde su lector habitual. No se creó ningún archivo."
     ),
     "share.error.user_cancelled": "Operación cancelada.",
     "share.error.worker_timeout": (
@@ -421,6 +425,11 @@ SPANISH: dict[str, str] = {
     "password.new": "Nueva contraseña",
     "password.known": "Contraseña actual",
     "password.help_known": "Introduzca la contraseña del PDF. No se guardará.",
+    "password.help_restricted": (
+        "Este PDF se abre sin contraseña, pero está protegido: su uso puede estar limitado "
+        "(impresión, copia o cambios). Introduzca la contraseña de propietario para quitar esta "
+        "protección. No se guardará."
+    ),
     "password.confirm": "Confirmar contraseña",
     "password.no_print": "Impedir impresión",
     "password.no_copy": "Impedir copia",
@@ -437,6 +446,11 @@ SPANISH: dict[str, str] = {
     "password.help": "Use una frase larga y guárdela. PriveoPDF no recuerda la contraseña.",
     "password.invalid": (
         "Contraseña demasiado larga o con un carácter no admitido (máximo de 127 bytes UTF-8)."
+    ),
+    "password.not_portable": (
+        "Algunos lectores de PDF no reconocerían esta contraseña. Vuelva a escribirla sin "
+        "caracteres como ², µ, ½, emojis ni espacios de no separación, y sin mezclar el hebreo o "
+        "el árabe con otros caracteres."
     ),
     "password.mismatch": "Las contraseñas no coinciden.",
     "password.required": "Introduzca la contraseña.",
@@ -523,6 +537,8 @@ SPANISH: dict[str, str] = {
         "comprobarla."
     ),
     "password.unlocked": "Copia desbloqueada creada. Se abre sin contraseña.",
+    "password.protected_replaced": "PDF reemplazado. Ahora está protegido con contraseña.",
+    "password.unlocked_replaced": "PDF reemplazado. Ahora se abre sin contraseña.",
     "password.error.wrong_password": (
         "Contraseña incorrecta. Vuelva a introducir la contraseña del PDF."
     ),
@@ -959,6 +975,14 @@ SPANISH: dict[str, str] = {
     "pdf_input.add_pdf": "AÑADIR PDF",
     "source.protected": "Este PDF está protegido con contraseña.",
     "source.protected_named": "«{name}» está protegido con contraseña.",
+    "source.unsupported": (
+        "Este PDF está cifrado con un certificado u otro sistema, sin contraseña. "
+        "Si tiene la clave P12 o PFX, descifre una copia: Más → Cifrado con certificado."
+    ),
+    "source.unsupported_named": (
+        "«{name}» está cifrado con un certificado u otro sistema, sin contraseña. "
+        "Si tiene la clave P12 o PFX, descifre una copia: Más → Cifrado con certificado."
+    ),
     "source.invalid": "El PDF es ilegible o está dañado.",
     "source.invalid_named": "«{name}» es ilegible o está dañado.",
     "source.not_protected": "Este PDF no está protegido. No hace falta desbloquearlo.",
@@ -978,6 +1002,9 @@ SPANISH: dict[str, str] = {
     ),
     "source.signed_blocker": "Marque «Crear una copia sin firma» para continuar.",
     "workspace.document_not_added": "No se pudo añadir este PDF a los documentos abiertos.",
+    "workspace.full": (
+        "Sesión llena ({limit} documentos). PDF no añadidos a los documentos abiertos: {count}."
+    ),
     "nav.dashboard": "INICIO",
     "tool.view.title": "VER PDF",
     "tool.view.description": "Abra y lea un PDF local sin modificarlo.",
@@ -1048,8 +1075,9 @@ SPANISH: dict[str, str] = {
         "aparecer como números sin formato. Revise los datos antes de compartirlos."
     ),
     "create.word": (
-        "Texto, títulos, tablas sencillas e imágenes JPG o PNG en línea. Cambia el diseño y puede "
-        "aparecer contenido oculto. Revise el PDF antes de compartirlo."
+        "Texto, títulos, tablas sencillas e imágenes JPG o PNG en línea, sin encabezados, notas ni "
+        "números de lista. Cambia el diseño y puede aparecer contenido oculto. Revise el PDF "
+        "antes de compartirlo."
     ),
     "create.document": (
         "HTML local con estilos, tablas e imágenes PNG o JPEG incrustadas en Base64. "
@@ -1062,6 +1090,11 @@ SPANISH: dict[str, str] = {
     "create.error.create_invalid_document": (
         "Documento vacío o no admitido. Revise el formato y los valores guardados."
     ),
+    "create.error.create_unread_text": (
+        "Una parte del texto (cuadro de texto, SmartArt, gráfico u objeto insertado, campo de "
+        "formulario, tabla anidada, ecuación o símbolo) no se puede incluir aquí. "
+        "Use Word a PDF o PowerPoint a PDF."
+    ),
     "create.action": "CREAR PDF",
     "create.progress": "Creando el PDF…",
     "create.invalid": "Elija hasta {count} imágenes JPG o PNG o un solo documento.",
@@ -1070,7 +1103,8 @@ SPANISH: dict[str, str] = {
         "correcta."
     ),
     "create.error.create_invalid_text": (
-        "Use caracteres de Europa occidental y guarde el texto plano en UTF-8."
+        "Use caracteres de Europa occidental y guarde el texto plano en UTF-8. Para un documento "
+        "de Word o PowerPoint, use Word a PDF o PowerPoint a PDF."
     ),
     "create.error.create_limit": (
         "Se superó el límite de tamaño. Pruebe con un documento más pequeño o menos imágenes."
@@ -1178,7 +1212,7 @@ SPANISH: dict[str, str] = {
         "No se pudo verificar el texto o su aspecto. Pruebe con un fragmento más corto."
     ),
     "edit.empty": "Añada una anotación en la página para crear una copia.",
-    "edit.too_small": "Amplíe el cuadro de texto o acorte el texto.",
+    "edit.too_small": ("El texto no cabe: amplíe su cuadro, acórtelo, reduzca su tamaño o súbalo."),
     "edit.click": "Escriba el texto y pulse en la página o trace un marco.",
     "edit.place": "Centrar",
     "edit.select_help": (
@@ -1388,7 +1422,12 @@ SPANISH: dict[str, str] = {
     "split.announce.one": "Se creará el archivo {names}",
     "split.announce.many": "Se crearán {count} archivos · {names}",
     "split.required.pages": "Un documento de una sola página no se puede dividir.",
+    "split.required.distinct": "El intervalo {label} está repetido. Deje solo uno.",
     "split.required.parts": "Esta división copiaría todo el documento en un solo archivo.",
+    "split.required.fewer_files": (
+        "Esta división crearía {count} archivos; el máximo es {limit} a la vez. Ponga más páginas "
+        "en cada archivo o elija «Por intervalos» para hacerlo en varias veces."
+    ),
     "split.required.free_names": "«{name}» ya existe en la carpeta. Elija otra.",
     "merge.required.files": "Añada al menos dos PDF para continuar.",
     "merge.required.output": "Elija el archivo de salida para continuar.",
@@ -1460,6 +1499,10 @@ SPANISH: dict[str, str] = {
     "job.error.generic": "El proceso falló. No se creó ningún archivo.",
     "job.error.detail": "Detalle técnico · {code}",
     "job.error.invalid_pdf": "El PDF no es válido o está dañado. Elija otro.",
+    "job.error.unsupported_encryption": (
+        "Este PDF está cifrado con un certificado u otro sistema, sin contraseña. "
+        "Si tiene la clave P12 o PFX, descifre una copia: Más → Cifrado con certificado."
+    ),
     "job.error.encrypted_pdf": "El PDF está protegido con contraseña. Use Desbloquear PDF primero.",
     "job.error.wrong_password": (
         "Contraseña incorrecta. Compruebe que corresponde a este documento y vuelva a intentarlo."
@@ -1534,25 +1577,20 @@ SPANISH: dict[str, str] = {
     "ocr.add.button": "Añadir un idioma…",
     "ocr.add.title": "Añadir un idioma",
     "ocr.add.intro": (
-        "Elija un idioma. El instalador del sistema le pedirá la contraseña e instalará el "
-        "modelo. PriveoPDF no realiza descargas."
+        "Elija un idioma, copie la orden y péguela en un terminal. El sistema le pedirá la "
+        "contraseña e instalará el modelo. PriveoPDF no realiza descargas."
     ),
     "ocr.add.search": "Buscar un idioma",
     "ocr.add.item": "{name} ({code})",
     "ocr.add.item_installed": "{name} ({code}) — instalado",
-    "ocr.add.install": "Instalar",
     "ocr.add.copy": "Copiar la orden",
     "ocr.add.choose": "Seleccione un idioma de la lista.",
     "ocr.add.already": "El idioma {name} ya está instalado.",
-    "ocr.add.ready": "También puede ejecutar en un terminal la orden {command}",
-    "ocr.add.manual": (
-        "No se encontró un instalador gráfico. Ejecute en un terminal la orden {command}"
+    "ocr.add.manual": "Orden para copiar: {command}",
+    "ocr.add.copied": (
+        "Orden copiada: {command}\nPéguela en un terminal. Esta ventana se actualizará en "
+        "cuanto se instale el modelo."
     ),
-    "ocr.add.waiting": (
-        "Instalando desde la ventana del sistema… Esta ventana se actualizará cuando esté "
-        "disponible el modelo. Si no se abre nada, ejecute en un terminal la orden {command}"
-    ),
-    "ocr.add.copied": "Orden copiada · {command}",
     "ocr.add.done": "El idioma {name} ya está instalado y marcado. Puede cerrar esta ventana.",
     "ocr.language_missing": (
         "Modelo sin instalar. Ejecute en un terminal sudo apt install tesseract-ocr-{code}"
@@ -1619,12 +1657,17 @@ SPANISH: dict[str, str] = {
         "Una zona está fuera de la página. Quítela y vuelva a trazarla."
     ),
     "redact.error.photocopy_limit": (
-        "El PDF supera los límites de censura (hasta 500 páginas y tamaño A2 como máximo). No se "
-        "creó ningún archivo."
+        "El PDF supera los límites de censura (hasta 500 páginas, tamaño A2 y una copia de 256 MB "
+        "como máximo). No se creó ningún archivo."
+    ),
+    "redact.signed_help": (
+        "La copia perderá la firma digital del original. Solo queda como imagen una firma "
+        "visible creada con PriveoPDF; cúbrala si es necesario."
     ),
     "redact.error.photocopy_unsupported": (
-        "No se puede reproducir fielmente un formulario o elemento interactivo. No se creó ningún "
-        "archivo."
+        "No se puede reproducir fielmente un formulario o un elemento interactivo. Para un "
+        "formulario, cree primero una copia aplanada con Formularios PDF. Si lo rechaza, "
+        "imprímalo como PDF desde su lector habitual. No se creó ningún archivo."
     ),
     "redact.error.photocopy_integrity": (
         "No se pudo verificar la censura. No se creó ningún archivo."
@@ -1882,8 +1925,8 @@ SPANISH: dict[str, str] = {
     "print.unknown": "Estado desconocido. Revise la cola antes de volver a intentarlo.",
     "print.fail": "No se pudo imprimir. Revise el documento y la cola de impresión local.",
     "print.source": (
-        "Revise el archivo. Use su lector habitual para imprimir archivos firmados, protegidos o "
-        "demasiado grandes."
+        "Revise el archivo. Use su lector habitual para imprimir formularios rellenados y archivos "
+        "firmados, protegidos o demasiado grandes."
     ),
     "print.stale": "El archivo ha cambiado. Vuelva a abrir el documento.",
     "document.copy": "Exportar una copia",

@@ -61,6 +61,7 @@ class PageToolMixin:
     def _start_operation(self) -> None:
         page: Any = self
         if page._job_runner.is_running() or page._blocker():
+            page._update_action_state()
             return
         try:
             job = page._build_job()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -177,6 +178,7 @@ class CreatePdfPage(QWidget):
         )
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key("create.action")
+        self._action_bar.returned.connect(self._update_state)
         self._action_bar.action_requested.connect(self._start)
         self._action_bar.cancel_requested.connect(self._job_runner.cancel)
         self._action_bar.open_pdf_requested.connect(self.output_pdf_requested.emit)
@@ -270,7 +272,7 @@ class CreatePdfPage(QWidget):
         output = self._output.path()
         if output is None:
             return tr("tool.required.output", self._locale)
-        if output.exists() or output.is_symlink():
+        if os.path.lexists(output):
             return tr("convert.required.output_exists", self._locale)
         return ""
 
@@ -327,6 +329,7 @@ class CreatePdfPage(QWidget):
 
     def _start(self) -> None:
         if self._job_runner.is_running() or self._blocker():
+            self._update_state()
             return
         job = self._build_job()
         self._result = None

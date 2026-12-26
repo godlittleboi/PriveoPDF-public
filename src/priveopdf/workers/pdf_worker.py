@@ -121,7 +121,7 @@ def _execute(frame: bytes) -> bytes:
         return encode_inspection_response(request.request_id, inspection)
 
     try:
-        page_count, signed = page_summary(request.payload)
+        page_count, signed, encrypted = page_summary(request.payload)
     except PdfModError as exc:
         return encode_page_count_response(
             request.request_id,
@@ -144,6 +144,7 @@ def _execute(frame: bytes) -> bytes:
         page_count=page_count,
         user_message=f"{page_count} page(s) detectee(s).",
         signed=signed,
+        encrypted=encrypted,
     )
 
 
@@ -180,9 +181,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if arguments.check_pdfa:
             from pathlib import Path
 
-            root = Path(sys.prefix) / "opt" / "archival"
-            java = root / "jre" / "bin" / "java"
-            jar = root / "vera" / "bin" / "cli.jar"
+            from priveopdf.domain.jobs import OPTIONAL_COMPONENTS
+
+            java, jar = OPTIONAL_COMPONENTS["pdfa"]
             with Path("archive.pdf").open("rb") as archive:
                 os.dup2(archive.fileno(), 0)
             os.execve(  # noqa: S606 - fixed runtime after confinement, no shell

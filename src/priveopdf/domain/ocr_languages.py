@@ -147,7 +147,6 @@ OCR_LANGUAGE_NAMES: dict[str, tuple[str, str, str]] = {
     "tat": ("Tatar", "Tatar", "Tártaro"),
     "tel": ("Télougou", "Telugu", "Telugu"),
     "tgk": ("Tadjik", "Tajik", "Tayiko"),
-    "tgl": ("Tagalog", "Tagalog", "Tagalo"),
     "tha": ("Thaï", "Thai", "Tailandés"),
     "tir": ("Tigrigna", "Tigrinya", "Tigriña"),
     "ton": ("Tongien", "Tongan", "Tongano"),
@@ -185,6 +184,14 @@ def validate_ocr_languages(languages: object) -> tuple[str, ...]:
     ):
         raise ValueError("OCR languages must be one to three distinct model codes")
     return tuple(languages)
+
+
+def install_command(code: str) -> str:
+    """The command that installs a model; Debian writes ``chi-sim``, not ``chi_sim``."""
+
+    if not is_ocr_language_code(code):
+        raise ValueError("invalid OCR model code")
+    return "sudo apt install tesseract-ocr-" + code.replace("_", "-")
 
 
 def ocr_language_name(code: str, locale: str) -> str:

@@ -91,6 +91,36 @@ def test_public_application_window_bootstraps(tmp_path: Path) -> None:
     )
 
 
+def test_run_app_keeps_garbage_collection_in_the_gui_thread(tmp_path: Path) -> None:
+    """A collection in a worker thread could freeze the window (#501)."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import gc; from PySide6.QtWidgets import QApplication; "
+                "from priveopdf.app.bootstrap import run_app; "
+                "QApplication.exec = lambda *_: print('automatic', gc.isenabled()) or 0; "
+                "raise SystemExit(run_app(['priveopdf']))"
+            ),
+        ],
+        env={
+            **os.environ,
+            "HOME": str(tmp_path),
+            "PRIVEOPDF_ALLOW_UNSANDBOXED_DEV": "1",
+            "QT_QPA_PLATFORM": "offscreen",
+            "XDG_CONFIG_HOME": str(tmp_path / "config"),
+            "XDG_DATA_HOME": str(tmp_path / "data"),
+            "XDG_STATE_HOME": str(tmp_path / "state"),
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert result.stdout.splitlines() == ["automatic False"]
+
+
 @pytest.mark.parametrize("platform", ["win32", "darwin"])
 def test_other_platforms_require_explicit_source_opt_in(monkeypatch, platform):
     check = document_network_isolation_verified

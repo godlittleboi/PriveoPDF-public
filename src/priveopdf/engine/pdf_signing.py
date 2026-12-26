@@ -332,7 +332,8 @@ def _sign(
                 str(field.T) != field_name
                 or field.P.objgen != page.obj.objgen
                 or tuple(field.Rect) != placement[0]
-                or not any(widget.objgen == field.objgen for widget in page.obj.Annots)
+                # A deleted annotation is still listed, as null.
+                or not any(w is not None and w.objgen == field.objgen for w in page.obj.Annots)
                 or not known_mark(field, placement[1])
             ):
                 raise PdfModError(technical_detail="signature_placement")

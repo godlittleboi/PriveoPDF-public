@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import threading
 from pathlib import Path
 
@@ -38,7 +39,7 @@ from priveopdf.ui.components.page_thumbnails import pages_to_range_expression
 from priveopdf.ui.components.tool_flow import proposed_output_directory
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.utils.secure_paths import atomic_write_no_replace
-from priveopdf.workers.local_tasks import LocalError, Task, execute, parse_glossary
+from priveopdf.workers.local_tasks import LocalError, Task, execute, parse_glossary, refusal
 
 
 class LocalThread(QThread):
@@ -482,7 +483,8 @@ class LocalDialog(QDialog):
         writes = op in {"privacy", "encrypt", "decrypt"}
         try:
             dest = self._output.path() if writes else attachment_output
-            if writes and (dest is None or dest.exists() or dest.is_symlink()):
+            # Path.exists raises in a folder out of reach: the task itself answers for it.
+            if writes and (dest is None or os.path.lexists(dest)):
                 raise LocalError("failed")
             task = Task(
                 op,
@@ -510,8 +512,8 @@ class LocalDialog(QDialog):
                 not self._credentials or self._credentials.identities != task.identities
             ):
                 raise LocalError("changed")
-        except (LocalError, OSError, ValueError):
-            self._bar.show_error(self._label("changed"))
+        except (LocalError, OSError, ValueError) as exc:
+            self._bar.show_error(self._label(refusal(exc)))
             return
         finally:
             if op == "decrypt":

@@ -22,4 +22,4 @@ Un PDF local. Le document source est conservé. Les liens et annotations PDF son
 
 ## Limites
 
-LibreOffice, python3-uno, Bubblewrap et prlimit sont nécessaires sous Linux. Les macros et la mise à jour des liens sont désactivées. La pagination et les polices peuvent varier. Jusqu’à 64 Mio en entrée.
+LibreOffice, python3-uno, Bubblewrap et prlimit sont nécessaires sous Linux. Les macros et la mise à jour des liens sont désactivées. La pagination et les polices peuvent varier. Une date ou un montant sans format précis dans le classeur suit la langue de votre session, comme dans LibreOffice : le 12 mars s’écrit 12/03 en France et 3/12 aux États-Unis. La monnaie non précisée et les calculs sur des dates ou des nombres saisis comme du texte la suivent aussi. Sans mise en page enregistrée, le papier est celui de cette région : A4 en France, Letter aux États-Unis. Jusqu’à 64 Mio en entrée.

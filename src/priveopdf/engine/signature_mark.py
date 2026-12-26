@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 from typing import TYPE_CHECKING, BinaryIO
 
 import pikepdf
@@ -177,6 +178,34 @@ def known_mark(widget: pikepdf.Object, turn: int) -> bytes:
     return rebuilt
 
 
+def _page_mark(page: pikepdf.Page) -> tuple[pikepdf.Object, bytes] | None:
+    """The only signature widget the reader can show on this page, with its drawing."""
+    annotations = page.obj.get("/Annots", ())
+    if not annotations or len(annotations) > 1024:
+        return None
+    widget = annotations[-1]
+    if widget.get("/FT") != "/Sig" or widget.P.objgen != page.obj.objgen:
+        return None
+    turn = _rotation(page) // 90
+    raw = known_mark(widget, turn)
+    x0, y0, x1, y1 = page_box(page)
+    x, y, r, t = map(float, widget.Rect)
+    w, h = (HEIGHT, WIDTH) if turn % 2 else (WIDTH, HEIGHT)
+    if not (x0 <= x < r <= x1 and y0 <= y < t <= y1 and r - x == w and t - y == h):
+        return None
+    return widget, raw
+
+
+def marked_pages(pdf: pikepdf.Pdf) -> list[pikepdf.Page]:
+    """Pages whose last annotation is a mark that the reader shows. It shows no other mark."""
+    pages = []
+    for page in pdf.pages:
+        with suppress(AttributeError, KeyError, TypeError, ValueError, pikepdf.PdfError):
+            if _page_mark(page) is not None:
+                pages.append(page)
+    return pages
+
+
 def mark_render_layer(source: BinaryIO, page_index: int) -> bytes:
     """QtPdf skips widgets. Render only a reconstructed known mark on a blank page."""
     import io
@@ -187,19 +216,13 @@ def mark_render_layer(source: BinaryIO, page_index: int) -> bytes:
         if pdf.is_encrypted or not 0 <= page_index < len(pdf.pages):
             return b""
         page = pdf.pages[page_index]
-        annotations = page.obj.get("/Annots", ())
-        if not annotations or len(annotations) > 1024:
+        mark = _page_mark(page)
+        if mark is None:
             return b""
-        widget = annotations[-1]
-        if widget.get("/FT") != "/Sig" or widget.P.objgen != page.obj.objgen:
-            return b""
+        widget, raw = mark
         turn = _rotation(page) // 90
-        raw = known_mark(widget, turn)
         x0, y0, x1, y1 = page_box(page)
-        x, y, r, t = map(float, widget.Rect)
-        w, h = (HEIGHT, WIDTH) if turn % 2 else (WIDTH, HEIGHT)
-        if not (x0 <= x < r <= x1 and y0 <= y < t <= y1 and r - x == w and t - y == h):
-            return b""
+        x, y = map(float, list(widget.Rect)[:2])
     output = io.BytesIO()
     with pikepdf.Pdf.new() as layer:
         target = layer.add_blank_page(page_size=(x1 - x0, y1 - y0))

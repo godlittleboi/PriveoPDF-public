@@ -51,8 +51,10 @@ area and use [Redact PDF](redact_pdf.md) to remove sensitive details from
 a copy. Cleaning can remove an annotation and expose the text beneath it.
 
 **JPEG photos.** Only deep cleaning removes APP1 (EXIF, XMP), APP13 and
-comments found in the headers of separate JPEG images. It preserves the ICC
-colour profile and checks the decoded pixels. Other data may remain,
+comments found in the headers of separate JPEG images. It also removes the
+second image or video that a phone stores after the photo shown; the visible
+image does not change. It preserves the ICC colour profile and checks the
+decoded pixels. Other data may remain,
 including in inline images. The report checks up to 500 pages and 64 MiB of
 single-filter JPEGs. Tagged photos are limited to 20 million pixels each
 and 50 million in total. Combined JPEG filters or exceeding these limits
@@ -66,7 +68,7 @@ confirmation to remove them. No attachments are opened. The original stays intac
 
 After verification, the **After** column shows the page count, Info and XMP
 status and results for the inspected categories. A dash means a result
-is unavailable. An incomplete inspection, a changed source, encryption, layers,
+is unavailable. An incomplete inspection, a changed source, a password, layers,
 pending redactions or detected residual items prevent creation of the copy.
 The check visits up to 50,000 items and compares up to 64 MiB of raw page
 drawing instructions.
@@ -80,7 +82,9 @@ For **Photocopy PDF — images only**, read the warning and prepare the preview.
 Browse pages and zoom to check small text. The preview shows the rebuilt PDF
 using the same settings as export. Until the preview is ready, the button stays greyed out with the reason below
 it. A copy `<name>_photocopy.pdf` is proposed; click **CREATE PHOTOCOPY**. Cancel during rendering or verification. A changed source requires
-a new preview. Unsupported form appearances are refused.
+a new preview. A filled form is refused: first create a
+flattened copy with [PDF forms](pdf_forms.md) or, if it refuses the form, print it
+to PDF from your usual reader.
 
 Only global removal and photocopy offer **Replace this PDF**. Each
 replacement requires confirmation. For photocopy, the confirmation also
@@ -110,8 +114,8 @@ The profile uses colour, 200 dpi and lossless compression; size may increase
 and sharpness decrease at high zoom. Limits: 500 pages, 20 million pixels per
 page, 256 MiB of total pixels, 1.5 GiB group memory, no swap and 120 seconds per
 operation. Reaching a limit never silently reduces quality. Applied signatures
-prevent transformations; inspection remains available. Unlock encrypted PDFs
-using the existing tool.
+prevent transformations; inspection remains available. First unlock a PDF
+that needs a password.
 No PDF/A or PDF/UA compliance, general safety or anonymity is certified.
 Private temporary files are cleaned up; physical secure erasure from disk or
 backups is not promised.

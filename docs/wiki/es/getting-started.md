@@ -20,6 +20,8 @@ Al desinstalar se conservan los documentos y preferencias. La aplicación no se 
 
 En Inicio, suelte sus archivos o pulse **Seleccionar PDF**. Aparecerán en **Documentos abiertos**. También puede elegir una herramienta antes de seleccionar los archivos.
 
+Una sesión conserva 100 documentos abiertos como máximo. Un mensaje cuenta los PDF que no han podido añadirse. La herramienta trabaja igualmente con los que usted le entregue.
+
 Para filtrar las herramientas, elija una categoría encima de las tarjetas. **Convertir** reúne las conversiones a PDF y desde PDF a otros formatos. En pantallas grandes, un ejemplo debajo de cada título explica qué hace la herramienta.
 
 Pulse **Ctrl + F** para ir al buscador. Al escribir se buscará en todas las categorías. Pulse **Intro** para abrir el primer resultado. Pulse la cruz del buscador o **Todas** para volver a ver todas las herramientas.
@@ -50,9 +52,9 @@ Si hay un solo PDF legible abierto, Inicio propone **Ver PDF**. Si hay entre dos
 
 Si tiene algún problema, consulte [Solución de problemas](troubleshooting.md).
 
-## Menú Más de la versión DEV local
+## Menú Más
 
-El menú **Más** de la barra superior ofrece cuatro comandos.
+El menú **Más** de la barra superior ofrece estos comandos.
 
 - **Procesamiento por lotes**. Prepare una acción en una herramienta compatible y elija **Añadir acción preparada** o **Misma acción en otros archivos…**. Compruebe las páginas y los destinos antes de pulsar **Ejecutar cola**. La cola guarda hasta 50 acciones en memoria. Al repetir una tarea se puede reutilizar la contraseña previa confirmación. Las tareas con contraseña se eliminan al cerrar la ventana. Si cancela, se conservan las copias terminadas.
   - Para [aplicar un escenario guardado](features/create_from_pages.md) a varios PDF, elíjalo en la lista. Tras un error o una cancelación, **Volver a poner en cola** recupera únicamente las tareas pendientes reutilizables sin contraseña.
@@ -63,7 +65,7 @@ El menú **Más** de la barra superior ofrece cuatro comandos.
   - Para convertir varios PDF, seleccione DOCX, XLSX, PPTX, ODT, ODS u ODP directamente en la lista. Se incluyen todas las páginas. Las diapositivas son imágenes. Revise los demás formatos por si reaparece texto oculto.
 - **Privacidad y adjuntos**. Analice el texto potencialmente invisible y los adjuntos antes de limpiar una copia. Quitar XMP puede invalidar un archivo. Puede adjuntar un TXT, PDF, JPG o PNG de hasta 2 MiB o extraer un adjunto de hasta 16 MiB como `.bin` sin abrirlo. Su contenido puede ser peligroso. El informe distingue el texto invisible de los indicios por página, como texto blanco, diminuto o fuera de página, capas, anotaciones ocultas, miniaturas y censuras pendientes. También señala datos de formularios, acciones, posibles revisiones anteriores y archivos incrustados que pueden no figurar en la lista. El texto OCR puede ser útil. El contenido tapado, las imágenes o la información sensible visible pueden pasar inadvertidos. Solo se quita lo seleccionado. Revise el informe de la copia.
 - **Cifrado con certificado**. Verifique las huellas con los destinatarios. Incluya su propio certificado entre los ocho certificados RSA posibles para volver a abrir la copia con su clave P12 o PFX. El descifrado crea un archivo sin cifrar.
-- **Resumen y traducción sin conexión**. Elija un intervalo en un PDF de hasta 2000 páginas y uno de los seis idiomas. El texto extraído admite hasta 1 000 000 de bytes UTF-8, incluido el texto oculto. Aplique primero el OCR si es necesario. Qwen y llama.cpp procesan hasta 1500 secciones en este equipo. Las secciones idénticas reutilizan el mismo resultado durante la solicitud. Un documento largo puede tardar horas. Si cancela, se descarta el resultado parcial.
+- **Resumen y traducción sin conexión**. Esta opción aparece solo si llama.cpp y el modelo Qwen están instalados. El paquete `.deb` no los incluye. Elija un intervalo en un PDF de hasta 2000 páginas y uno de los seis idiomas. El texto extraído admite hasta 1 000 000 de bytes UTF-8, incluido el texto oculto. Aplique primero el OCR si es necesario. Qwen y llama.cpp procesan hasta 1500 secciones en este equipo. Las secciones idénticas reutilizan el mismo resultado durante la solicitud. Un documento largo puede tardar horas. Si cancela, se descarta el resultado parcial.
 
   Para traducir, pruebe a escribir `quarterly report=informe trimestral, Qwen` en el glosario. Un término suelto pide conservar ese nombre. Separe las entradas con comas, hasta 16 términos distintos y 384 bytes UTF-8 en total. El glosario se borra al cambiar de documento. La segunda revisión gramatical opcional requiere más tiempo.
 

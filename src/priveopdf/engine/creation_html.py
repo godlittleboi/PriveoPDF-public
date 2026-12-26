@@ -124,7 +124,9 @@ _PROPERTIES = {
     "border": rf"(?:[1-8](?:px|pt) (?:solid|dashed|dotted|double) {_COLOR}|none)",
     "text-indent": _SPACE,
     "line-height": r"(?:1[0-9][0-9]|200)%",
-    "list-style-type": "square|circle|disc|decimal|lower-alpha|upper-alpha",
+    "list-style-type": (
+        "square|circle|disc|decimal|lower-alpha|upper-alpha|lower-roman|upper-roman"
+    ),
     "page-break-before": "always|auto",
     "page-break-after": "always|auto",
     "vertical-align": "middle|top|bottom|super|sub",
@@ -202,6 +204,11 @@ def _image_size(
     scale = min(*limits, min(requested, default=0.75))
     # Qt interprets HTML image sizes as CSS pixels (96 dpi), not PDF points.
     return max(1, int(w * scale / 0.75)), max(1, int(h * scale / 0.75))
+
+
+def _number(value: str, default: int) -> int:
+    match = re.match(r"\s*([+-]?[0-9]{1,9})(?![0-9])", value, re.ASCII)
+    return int(match[1]) if match else default
 
 
 def _inline(styles: dict[str, str]) -> str:
@@ -457,6 +464,8 @@ class _StaticHtml(HTMLParser):
         self.css_length = 0
         self.cells = 0
         self.columns: _Columns | None = None
+        # Tag that continues each open list, empty for bullets, and its next number.
+        self.lists: list[tuple[str, int]] = []
 
     def _stylesheet(self, data: str) -> None:
         self.css_length += len(data)
@@ -587,7 +596,29 @@ class _StaticHtml(HTMLParser):
                     raise _InvalidDocument()
                 if value != "1":
                     extra += f' {attr}="{value}"'
+        if name in {"ol", "ul"}:
+            extra += self._list(name, fields, styles)
+        elif name == "li" and self.lists and self.lists[-1][0]:
+            again, expected = self.lists[-1]
+            number = _number(fields.get("value", ""), expected)
+            if number != expected:
+                # Qt ignores the value of an item: go on in a list that starts there.
+                self.parts.append(f'</ol>{again} start="{number}">')
+            self.lists[-1] = again, number + 1
         self.parts.append(f'<{name} style="{safe}"{extra}>')
+
+    def _list(self, name: str, fields: dict[str, str], styles: dict[str, str]) -> str:
+        if name == "ul":
+            self.lists.append(("", 1))
+            return ""
+        kind = fields.get("type", "")
+        # For Qt, unlike a browser, this attribute wins over the style.
+        known = kind in {"1", "a", "A", "i", "I"} and "list-style-type" not in styles
+        extra = f' type="{kind}"' if known else ""
+        same_page = {k: v for k, v in styles.items() if not k.startswith("page-break")}
+        number = _number(fields.get("start", ""), 1)
+        self.lists.append((f'<ol style="{_inline(same_page)}"{extra}', number))
+        return f'{extra} start="{number}"'
 
     def _item(self, styles: dict[str, str]) -> None:
         self.cells += 1
@@ -609,6 +640,8 @@ class _StaticHtml(HTMLParser):
             self.columns.layout(self.parts, self.area, self.images)
             self.columns = None
         if tag not in _SKIP and "head" not in self.stack and "title" not in self.stack:
+            if tag in {"ol", "ul"}:
+                self.lists.pop()
             self.parts.append(f"</{_ALIAS.get(tag, tag)}>")
 
     def handle_data(self, data: str) -> None:

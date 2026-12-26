@@ -74,8 +74,9 @@ def _show_widget_layer(path, page, initial, image, options, *, signature: bool) 
             if _file_identity(os.fstat(stream.fileno())) != initial:
                 return
             if signature:
-                stream.seek(max(0, initial[2] - 131072))
-                if b"/T (Priveo" not in stream.read(131072):
+                from priveopdf.utils import may_hold_signature_mark
+
+                if not may_hold_signature_mark(stream):
                     return
                 from priveopdf.engine.signature_mark import mark_render_layer
 
@@ -216,7 +217,8 @@ def main() -> int:
         initial = None
         if request.get("action") == "render" and request.get("annotations") is True:
             with suppress(OSError):
-                initial = _file_identity(Path(request["path"]).stat(follow_symlinks=False))
+                # A link is followed, as the reads below do.
+                initial = _file_identity(Path(request["path"]).stat())
         doc = QPdfDocument()
         error = doc.load(request["path"])
         if error != QPdfDocument.Error.None_:

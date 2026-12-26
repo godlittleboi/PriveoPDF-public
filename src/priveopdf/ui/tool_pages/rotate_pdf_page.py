@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
 from PySide6.QtGui import QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -73,7 +73,7 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self._preview_rotation_enabled = False
         self._last_valid_angle = 0
         self._loaded_identity: tuple[int, ...] = ()
-        self._crop_preview: QImage | None = None
+        self._preview_image: QImage | None = None
 
         self._document = QPdfDocument(self)
         self._document.loaded.connect(self._document_loaded)
@@ -93,7 +93,7 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self._input_panel = PdfInputPanel(multiple=False, locale=locale)
         self._input_panel.paths_selected.connect(self._handle_files)
         # L4: a protected or damaged source is reported under it.
-        self._source_check = SourceCheck(locale)
+        self._source_check = SourceCheck(locale, page_plan=True)
         self._source_check.changed.connect(self._source_check_changed)
         # E2: the page names the file it will act on, with its page count.
         self._input_status = QLabel()
@@ -106,6 +106,7 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         # Ignored: the rendered pixmap must follow the label size, never enlarge it.
         self._preview_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self._preview_label.setMinimumHeight(PREVIEW_MIN_HEIGHT)
+        self._preview_label.installEventFilter(self)
 
         self._thumbnail_grid = PdfPageThumbnailGrid(
             mode="selection",
@@ -349,7 +350,7 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self._update_action_state()
 
     def _reset_page_options(self) -> None:
-        self._crop_preview = None
+        self._preview_image = None
         for field in self._margins.values():
             field.setValue(0)
         self._set_angle(0, preview_enabled=False)
@@ -379,8 +380,8 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
 
     def _margins_changed(self) -> None:
         self._action_bar.clear_result()
-        if self._crop_preview is not None:
-            self._show_preview(self._crop_preview)
+        if self._preview_image is not None:
+            self._show_preview(self._preview_image)
         self._update_action_state()
 
     def _rotate_right(self) -> None:
@@ -431,6 +432,7 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
 
     def _start_rotation(self) -> None:
         if self._job_runner.is_running() or self._blocker():
+            self._update_action_state()
             return
         try:
             job = self._build_job()
@@ -483,7 +485,7 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         self.job_completed.emit(result)
 
     def _render_preview(self) -> None:
-        self._crop_preview = None
+        self._preview_image = None
         if (
             self._input_path is None
             or self._page_count is None
@@ -500,10 +502,8 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         preview_angle = self._preview_angle_for_active_page()
         effective_width = height if preview_angle in {90, 270} else width
         effective_height = width if preview_angle in {90, 270} else height
-        bounds = QSize(
-            max(240, self._preview_label.width() - 24),
-            max(320, self._preview_label.height() - 24),
-        )
+        room = self._preview_label.contentsRect()  # As in _show_preview: drawn once, not reduced.
+        bounds = QSize(max(240, room.width()), max(320, room.height()))
         scale = min(bounds.width() / effective_width, bounds.height() / effective_height)
         render_size = QSize(
             max(1, int(effective_width * scale)),
@@ -531,9 +531,17 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
         if image.isNull():
             self._preview_label.setText(tr("rotation.preview_unavailable", self._locale))
             return
-        if self._cropping():
-            self._crop_preview = image
+        self._preview_image = image
         self._show_preview(image)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:  # noqa: N802 - Qt override
+        if (
+            watched is self._preview_label
+            and event.type() == QEvent.Type.Resize
+            and self._preview_image is not None
+        ):
+            self._show_preview(self._preview_image)
+        return super().eventFilter(watched, event)
 
     def _show_preview(self, image: QImage) -> None:
         if self._cropping() and self._active_page in self._target_pages():
@@ -546,10 +554,8 @@ class RotatePdfPage(RenderedSourceMixin, QWidget):
                 max(1, round(h * (100 - top - bottom) / 100)),
             )
         pixmap = QPixmap.fromImage(_compose_on_paper(image))
-        bounds = self._preview_label.size()
-        if self._cropping() and (
-            pixmap.width() > bounds.width() or pixmap.height() > bounds.height()
-        ):
+        bounds = self._preview_label.contentsRect().size()  # Without its padding.
+        if pixmap.width() > bounds.width() or pixmap.height() > bounds.height():
             pixmap = pixmap.scaled(
                 bounds,
                 Qt.AspectRatioMode.KeepAspectRatio,

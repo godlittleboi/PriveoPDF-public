@@ -47,6 +47,7 @@ from priveopdf.engine.pdf_compression import (
     _reject_signatures,
     pdf_syntax_warnings,
     reject_decompression_bombs,
+    unreadable_pdf,
 )
 from priveopdf.engine.pdf_photocopy import (
     PhotocopyLimitError,
@@ -54,6 +55,7 @@ from priveopdf.engine.pdf_photocopy import (
     PixelPage,
     build_image_pdf,
     open_renderer,
+    refuse_filled_fields,
     render_pixels,
     source_geometry,
 )
@@ -62,6 +64,7 @@ from priveopdf.engine.text_layout import (
     TextRows,
     office_layout,
     page_text,
+    read_page,
     table_rows,
 )
 from priveopdf.utils.secure_paths import (
@@ -175,8 +178,8 @@ def _convert_open_input(
             pdf = pikepdf.open(stream, attempt_recovery=False, suppress_warnings=True)
         except pikepdf.PasswordError:
             raise EncryptedPdfError() from None
-        except pikepdf.PdfError:
-            raise InvalidPdfError() from None
+        except pikepdf.PdfError as exc:
+            raise unreadable_pdf(exc) from None
         with pdf:
             _validate_source(pdf, options)
             renderer = open_renderer(Path(f"/proc/self/fd/{fd}"))
@@ -214,14 +217,17 @@ def _archive(
     """Build the candidate. The supervisor gates publication on veraPDF."""
     if "/AcroForm" in pdf.Root and pdf.Root.AcroForm.get("/Fields"):
         raise ConversionUnsupportedError()
-    geometry = source_geometry(pdf, renderer, dpi=options.dpi, page_numbers=options.page_numbers)
+    # One page of pixels at a time: only the written images add up, here and in _export_office.
+    geometry = source_geometry(
+        pdf, renderer, max_total_bytes=None, dpi=options.dpi, page_numbers=options.page_numbers
+    )
     pages = (
         render_pixels(renderer, number - 1, size, options.dpi)
         for number, size in zip(options.page_numbers, geometry, strict=True)
     )
     with tempfile.TemporaryDirectory() as private:
         normalized = Path(private) / "pages.pdf"
-        expected = build_image_pdf(pages, normalized)
+        expected = build_image_pdf(pages, normalized, count_written=True)
         with pikepdf.open(normalized, attempt_recovery=False) as archive:
             if options.keep_text and not add_archive_text(archive, renderer, options.page_numbers):
                 raise ConversionNoText()
@@ -292,6 +298,7 @@ def _validate_source(pdf: pikepdf.Pdf, options: ConversionOptions) -> None:
         _reject_signatures(pdf)
     except SignedPdfError:
         raise ConversionSignedError() from None
+    refuse_filled_fields(pdf, options.page_numbers)
 
 
 def _export_text(
@@ -310,7 +317,7 @@ def _export_text(
         count = len(options.page_numbers)
         stride = (count + 999) // 1000
         for index, page in enumerate(options.page_numbers):
-            text = page_text(renderer.getAllText(page - 1).text())
+            text = page_text(read_page(renderer, page - 1)).replace("\uffff", "\ufffd")
             if len(text) > MAX_PAGE_TEXT_CHARS:
                 raise ConversionLimitError()
             data = ((TEXT_PAGE_SEPARATOR if index else "") + text).encode("utf-8")
@@ -338,16 +345,12 @@ def _export_images(
     published: list[PublishedOutput],
     progress: Callable[[int, int], None],
 ) -> None:
-    total_pixels = 0
     total_bytes = 0
     image_format = "JPEG" if options.output_format == "jpg" else "PNG"
     for index, (page, size, target) in enumerate(
         zip(options.page_numbers, geometry, targets, strict=True)
     ):
         pixels = render_pixels(renderer, page - 1, size, options.dpi)
-        total_pixels += len(pixels.pixels)
-        if total_pixels > CONVERSION_MAX_BYTES:
-            raise ConversionLimitError()
 
         def write(stream: BinaryIO, pixels: PixelPage = pixels) -> None:
             with Image.frombytes("RGB", (pixels.width, pixels.height), pixels.pixels) as image:
@@ -454,7 +457,7 @@ def _png(pixels: PixelPage) -> bytes:
 def _office_layout(
     renderer: QPdfDocument, page: int, fmt: str
 ) -> tuple[bool, list[str], TextRows, tuple[RuledTable, ...]]:
-    text = renderer.getAllText(page).text()
+    text = read_page(renderer, page)
     lines = _lines(page_text(text), sheet=fmt == "xlsx")
     rows, tables = office_layout(renderer, page, text) if "\t" not in text else ([], [])
     if rows:
@@ -477,7 +480,7 @@ def _export_office(
     mime = f"application/vnd.oasis.opendocument.{kind}"
     pages = options.page_numbers
     sizes = (
-        source_geometry(pdf, renderer, dpi=options.dpi, page_numbers=pages)
+        source_geometry(pdf, renderer, max_total_bytes=None, dpi=options.dpi, page_numbers=pages)
         if fmt in {"odp", "pptx"} and not options.keep_text
         else ()
     )
@@ -559,7 +562,7 @@ def _export_office(
         has_text = False
         for index, page in enumerate(pages):
             if fmt in TEXT_FORMATS:
-                text = page_text(renderer.getAllText(page - 1).text())
+                text = page_text(read_page(renderer, page - 1))
                 has_text = has_text or bool(text.strip())
                 fragment = _office_text(text, page, sheet=fmt == "ods", first=index == 0)
             else:

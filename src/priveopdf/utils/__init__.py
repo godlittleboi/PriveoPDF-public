@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import locale
+from typing import BinaryIO
 
 
 def keep_c_numeric_locale() -> None:
@@ -14,3 +15,12 @@ def keep_c_numeric_locale() -> None:
     right after creating the application object.
     """
     locale.setlocale(locale.LC_NUMERIC, "C")
+
+
+def may_hold_signature_mark(stream: BinaryIO) -> bool:
+    """Cheap hint: our field name ends a signed file, and starts one saved again since."""
+    for start in (0, max(0, stream.seek(0, 2) - 131072)):
+        stream.seek(start)
+        if b"/T (Priveo" in stream.read(131072):
+            return True
+    return False

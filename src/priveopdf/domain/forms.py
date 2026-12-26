@@ -17,8 +17,15 @@ FORM_OPERATIONS = ("add", "subtract", "multiply", "divide", "percent", "sum")
 type FieldArea = tuple[int, float, float, float, float]
 
 
+def drawn_text(text: str) -> str:
+    """No-break spaces, common in copied amounts, are kept in the answer but drawn plain."""
+    return text.replace("\u00a0", " ").replace("\u202f", " ")
+
+
 def _plain(value: object) -> bool:
-    return isinstance(value, str) and len(value) <= MAX_FIELD_TEXT and value.isprintable()
+    return (
+        isinstance(value, str) and len(value) <= MAX_FIELD_TEXT and drawn_text(value).isprintable()
+    )
 
 
 def _valid_rule(rule: tuple[str, ...]) -> bool:

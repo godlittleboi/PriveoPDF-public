@@ -46,9 +46,11 @@ from priveopdf.engine.pdf_compression import (
     _geometry,
     _reject_signatures,
     has_digital_signature,
+    page_boxes,
     pdf_syntax_warnings,
     reject_decompression_bombs,
     strip_signatures,
+    unreadable_pdf,
 )
 from priveopdf.engine.pdf_photocopy import (
     DPI,
@@ -60,6 +62,7 @@ from priveopdf.engine.pdf_photocopy import (
     render_pixels,
     source_geometry,
 )
+from priveopdf.engine.pdf_watermark import balance_content
 from priveopdf.utils.validation import prepare_pdf_output_path, validate_pdf_inputs
 
 
@@ -133,20 +136,19 @@ def _check_scanned_geometry(page: pikepdf.Page, dimensions: tuple[float, float])
     qpdf ignores a real-number /Rotate that PDFium applies, and an extra `Q` in
     the page content would pop the graphics state that isolates the overlay.
     """
-    box = tuple(map(float, page.mediabox))
-    crop = tuple(map(float, page.cropbox))
+    box, crop = page_boxes(page)
     declared = page.obj.get("/Rotate", 0)
     if not isinstance(declared, int) or isinstance(declared, bool):
         raise OcrUnsupportedError()
     rotation = declared % 360
-    if len(box) != 4 or rotation not in {0, 90, 180, 270} or not _balanced_states(page):
+    if rotation not in {0, 90, 180, 270} or not _balanced_states(page):
         raise OcrUnsupportedError()
     shown = (box[2], box[3]) if rotation in {0, 180} else (box[3], box[2])
     if (
         box[:2] != (0.0, 0.0)
         or crop != box
         or float(page.obj.get("/UserUnit", 1)) != 1
-        or page.obj.get("/Annots")
+        or any(annot is not None for annot in page.obj.get("/Annots", ()))  # Null: deleted.
         or not math.isclose(shown[0], dimensions[0], abs_tol=0.02)
         or not math.isclose(shown[1], dimensions[1], abs_tol=0.02)
     ):
@@ -410,7 +412,11 @@ def _recognize(
 
 
 def _place_layer(
-    page: pikepdf.Page, layer: pikepdf.Page, turn: int, correction: pikepdf.Matrix | None
+    pdf: pikepdf.Pdf,
+    page: pikepdf.Page,
+    layer: pikepdf.Page,
+    turn: int,
+    correction: pikepdf.Matrix | None,
 ) -> None:
     """Lay the text over the glyphs without changing how the page is displayed.
 
@@ -420,12 +426,13 @@ def _place_layer(
     """
     if correction is not None:
         layer.contents_add(correction.encode() + b" cm\n", prepend=True)
+    balance_content(pdf, page)
     original = page.obj.get("/Rotate")
     if turn:
         page.Rotate = (int(original or 0) - turn) % 360
     try:
         # The MediaBox, not the TrimBox pikepdf would choose by default.
-        page.add_overlay(layer, rect=pikepdf.Rectangle(*map(float, page.mediabox)))
+        page.add_overlay(layer, rect=pikepdf.Rectangle(*page_boxes(page)[0]))
     finally:
         if original is None:
             if "/Rotate" in page.obj:
@@ -468,8 +475,8 @@ def run_ocr_job(
                 source = pikepdf.open(stream, attempt_recovery=False, suppress_warnings=True)
             except pikepdf.PasswordError:
                 raise EncryptedPdfError() from None
-            except pikepdf.PdfError:
-                raise InvalidPdfError() from None
+            except pikepdf.PdfError as exc:
+                raise unreadable_pdf(exc) from None
             with source:
                 reject_decompression_bombs(source)
                 if pdf_syntax_warnings(source):
@@ -534,7 +541,7 @@ def run_ocr_job(
                                 if len(overlay.pages) != 1 or pdf_syntax_warnings(overlay):
                                     raise OcrIntegrityError()
                                 _place_layer(
-                                    source.pages[index], overlay.pages[0], turn, correction
+                                    source, source.pages[index], overlay.pages[0], turn, correction
                                 )
                             recognized.add(index)
                             scores.append(confidence)

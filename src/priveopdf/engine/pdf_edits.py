@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import hashlib
-import io
-import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pikepdf
 from pikepdf import Array, Dictionary, Name
-from PIL import Image, ImageOps
+from PIL import Image
 
 from priveopdf.domain.edits import (
     ART_MAX_SIDE,
@@ -45,26 +43,24 @@ class _Expected:
 
 def read_artwork(path: Path, *, thumbnail: bool = False) -> Artwork:
     """Only decoded, downsampled RGBA crosses from the confined worker."""
-    from priveopdf.engine.pdf_creation import MAX_IMAGE_BYTES, _read_source
-    from priveopdf.engine.pdf_photocopy import MAX_PAGE_PIXELS
+    from priveopdf.engine.pdf_creation import (
+        MAX_IMAGE_BYTES,
+        _read_source,
+        screen_colors,
+        still_image,
+        turn_upright,
+    )
 
-    data = _read_source(path, MAX_IMAGE_BYTES)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as header:
-            if (
-                header.width * header.height > MAX_PAGE_PIXELS
-                or getattr(header, "n_frames", 1) != 1
-            ):
-                raise InvalidPdfError()
-            header.verify()
-        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as image:
-            side = ART_THUMBNAIL_SIDE if thumbnail else ART_MAX_SIDE
-            image.thumbnail((side, side), Image.Resampling.LANCZOS)
-            rgba = ImageOps.exif_transpose(image).convert("RGBA")
-            if not rgba.getbbox():
-                raise InvalidPdfError()
-            return Artwork(rgba.width, rgba.height, rgba.tobytes())
+    with still_image(_read_source(path, MAX_IMAGE_BYTES), ("JPEG", "PNG")) as image:
+        side = ART_THUMBNAIL_SIDE if thumbnail else ART_MAX_SIDE
+        # By default Pillow first divides a large picture, which it cannot do in 16-bit grey.
+        gap = None if image.mode == "I;16" else 2.0
+        image.thumbnail((side, side), Image.Resampling.LANCZOS, gap)
+        turn_upright(image)
+        rgba = screen_colors(image).convert("RGBA")
+        if not rgba.getbbox():
+            raise InvalidPdfError()
+        return Artwork(rgba.width, rgba.height, rgba.tobytes())
 
 
 def _image(pdf: pikepdf.Pdf, art: Artwork) -> pikepdf.Object:
@@ -86,6 +82,14 @@ def _image(pdf: pikepdf.Pdf, art: Artwork) -> pikepdf.Object:
 def _display_size(page: pikepdf.Page) -> tuple[float, float]:
     x, y, r, b = page_box(page)
     return (b - y, r - x) if _rotation(page) % 180 else (r - x, b - y)
+
+
+def _add_sheet(pdf: pikepdf.Pdf) -> None:
+    """Continue on a page of the same visible size and unit as the last one."""
+    last = pdf.pages[-1]
+    page = pdf.add_blank_page(page_size=_display_size(last))
+    if "/UserUnit" in last.obj:
+        page.obj.UserUnit = last.obj.UserUnit
 
 
 def _numbers(*values: float) -> str:
@@ -239,7 +243,8 @@ def _annotation(
     if turn % 2:
         width, height = height, width
     x, y, r, b = mark.bounds
-    if r > width + 0.05 or b > height + 0.05 or float(page.obj.get("/UserUnit", 1)) != 1:
+    # /UserUnit scales the page and its annotations together: no conversion here.
+    if r > width + 0.05 or b > height + 0.05:
         raise InvalidPdfError()
     if mark.kind in TEXT_KINDS and mark.fit_text()[0] < 3:
         raise InvalidPdfError()
@@ -329,6 +334,10 @@ def _annotation(
     if mark.kind == "note":
         obj.PriveoNote = True
     if subtype == Name.FreeText:
+        # A reader that redraws a free text fills its box with /C, letters in /DA.
+        del obj.C
+        if mark.kind == "note":
+            obj.C = Array([c / 255 for c in PAPER])
         obj.DA = f"/F1 {mark.fit_text()[0]:.4f} Tf {_rgb(INKS[mark.ink])} rg"
     elif subtype == Name.Ink:
         obj.InkList = Array([Array([v for p in mark.points for v in position(*p)])])
@@ -395,6 +404,10 @@ def _remaining(page: pikepdf.Page, number: int, skip: set[int]) -> _Remaining:
     count = 0
     for index, obj in enumerate(page.obj.get("/Annots", Array())):
         if index in skip:
+            continue
+        if obj is None:  # A deleted object keeps its place in the list, and shows nothing.
+            count += 1
+            digest.update(b"null")
             continue
         if not isinstance(obj, Dictionary) or len(obj.Rect) != 4:
             raise InvalidPdfError()
@@ -473,10 +486,8 @@ def apply_marks(
         or any(m.origin is not None and m.page >= original_count for m in marks)
     ):
         raise InvalidPdfError()
-    if continuation_pages:
-        last_size = _display_size(pdf.pages[-1])
-        for _ in range(continuation_pages):
-            pdf.add_blank_page(page_size=last_size)
+    for _ in range(continuation_pages):
+        _add_sheet(pdf)
     logo = None
     for mark in marks:
         # Only new additions may be flattened. Continuations of an imported
@@ -501,7 +512,7 @@ def apply_marks(
                 if piece.page >= original_count + 1000:
                     raise InvalidPdfError()
                 while piece.page >= len(pdf.pages):
-                    pdf.add_blank_page(page_size=_display_size(pdf.pages[-1]))
+                    _add_sheet(pdf)
                 expanded.append((piece, form, embed))
         else:
             expanded.append((mark, None, embed))

@@ -35,6 +35,10 @@ Sur l’accueil, déposez vos fichiers ou cliquez sur **Sélectionner des PDF**.
 Ils apparaissent dans **Documents ouverts**. Vous pouvez aussi choisir un outil
 avant de sélectionner vos fichiers.
 
+Une session garde 100 documents ouverts au maximum. Un message compte les PDF
+qui n’ont pas pu y entrer. Un outil travaille quand même sur ceux que vous lui
+donnez.
+
 Pour retrouver un outil, choisissez une catégorie au-dessus des cartes.
 **Convertir** réunit les conversions vers et depuis le PDF. Sur grand écran,
 un exemple sous chaque titre précise ce que fait l’outil.
@@ -79,9 +83,9 @@ outil détecte un mot de passe, le fichier porte la mention **[protégé]** dans
 Consultez [les outils disponibles](features/README.md) pour choisir le bon
 parcours. En cas de blocage, ouvrez [Dépannage](troubleshooting.md).
 
-## Menu Plus de la DEV locale
+## Menu Plus
 
-Dans la barre du haut, **Plus** regroupe quatre commandes.
+Dans la barre du haut, **Plus** regroupe ces commandes.
 
 - **Traitement par lot**. Préparez une action dans un outil compatible, puis choisissez **Ajouter l'action préparée** ou **Même action sur d'autres fichiers…**. Vérifiez les numéros de page et les destinations puis cliquez sur **Exécuter la file**. La file garde 50 actions au maximum en mémoire. Répéter peut réutiliser le même mot de passe après confirmation. Les tâches avec mot de passe disparaissent à la fermeture de la fenêtre. Une annulation conserve les copies terminées.
   - Pour [appliquer un scénario de Composer](features/create_from_pages.md) à plusieurs PDF, choisissez-le dans la liste. Après une erreur ou une annulation, **Remettre en file** reprend uniquement les tâches réutilisables inachevées sans mot de passe.
@@ -92,7 +96,7 @@ Dans la barre du haut, **Plus** regroupe quatre commandes.
   - Pour convertir plusieurs PDF, choisissez directement DOCX, XLSX, PPTX, ODT, ODS ou ODP dans la liste. Toutes les pages sont traitées. Les diapositives sont des images. Relisez les autres formats pour repérer le texte masqué qui aurait pu réapparaître.
 - **Confidentialité et pièces jointes**. Analysez les textes potentiellement invisibles et les pièces jointes avant de nettoyer une copie. Le retrait XMP peut invalider une archive. Vous pouvez joindre un TXT, PDF, JPG ou PNG de 2 Mio maximum ou extraire un fichier de 16 Mio maximum en `.bin` sans l’ouvrir. Son contenu peut être dangereux. Le rapport distingue le texte invisible des indices à vérifier par page, dont le texte blanc, très petit ou hors cadre, les calques, les annotations masquées, les vignettes et les caviardages en attente. Il signale aussi des données de formulaire, des actions, des révisions possibles et des fichiers intégrés parfois absents de la liste. Un texte OCR peut être utile. Un contenu recouvert, une image ou une information sensible visible peut échapper à l’analyse. Seules les suppressions choisies sont appliquées. Relisez le rapport de la copie.
 - **Chiffrer par certificat**. Vérifiez les empreintes avec les destinataires. Ajoutez votre propre certificat parmi les huit certificats RSA possibles pour rouvrir la copie avec votre clé P12 ou PFX. Le déchiffrement crée un fichier en clair.
-- **Résumé et traduction hors ligne**. Sélectionnez une plage dans un PDF de 2 000 pages au maximum et choisissez l’une des six langues. Le texte extrait peut contenir jusqu’à 1 000 000 d’octets UTF-8, texte invisible compris. Lancez l’OCR si nécessaire. Qwen et llama.cpp traitent jusqu’à 1 500 passages sur ce PC. Un passage répété à l’identique réutilise le même résultat pendant la demande. Un long document peut prendre des heures. L’annulation écarte le résultat partiel.
+- **Résumé et traduction hors ligne**. Cette entrée apparaît seulement si llama.cpp et le modèle Qwen sont installés. Le paquet `.deb` ne les contient pas. Sélectionnez une plage dans un PDF de 2 000 pages au maximum et choisissez l’une des six langues. Le texte extrait peut contenir jusqu’à 1 000 000 d’octets UTF-8, texte invisible compris. Lancez l’OCR si nécessaire. Qwen et llama.cpp traitent jusqu’à 1 500 passages sur ce PC. Un passage répété à l’identique réutilise le même résultat pendant la demande. Un long document peut prendre des heures. L’annulation écarte le résultat partiel.
 
   Pour traduire, indiquez par exemple `quarterly report=bulletin trimestriel, Qwen` dans le glossaire. Un terme seul demande de garder le nom tel quel. Séparez les entrées par des virgules, dans la limite de 16 termes distincts et 384 octets UTF-8 en tout. Le glossaire s’efface au changement de document. La seconde lecture grammaticale facultative prend plus de temps.
 

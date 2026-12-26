@@ -116,6 +116,10 @@ LibreOffice, y compris des mots accentués ou en cyrillique. La police
 incorporée doit permettre de retrouver les caractères et leurs largeurs.
 Une partie de ligature ne peut pas être corrigée séparément.
 
+Un PDF n’emporte souvent que les lettres dont il se sert. Si votre correction
+en demande une autre, le mot est redessiné avec une police de votre PC, d’aspect
+proche. Si ce n’est pas possible, la correction est refusée.
+
 ### Ajouter du texte, des images et des annotations
 
 - Cliquez dans la feuille pour écrire. Double-cliquez sur un ajout pour le
@@ -312,7 +316,9 @@ dernière frappe peut manquer. L’historique d’annulation ne revient pas.
 
 Si la saisie est indisponible, PriveoPDF ouvre le dernier brouillon PDF
 vérifié disponible. Réactivez les brouillons dans **Fichier** pour continuer.
-Si rien ne s’ouvre, cherchez les copies dans le dossier choisi.
+Si rien ne s’ouvre, cherchez les copies dans le dossier choisi. Après plusieurs
+interruptions, le travail le plus récent revient d’abord, puis un autre à
+chaque démarrage.
 
 Désactiver les brouillons, enregistrer la copie ou abandonner les modifications
 supprime le fichier de saisie actif s’il est intact. Les PDF restent sur le

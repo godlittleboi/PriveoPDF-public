@@ -11,6 +11,8 @@ source, and the action button stays disabled:
 - “This PDF is password-protected.”: **UNLOCK PDF** opens Unlock PDF on that
   file. A PDF that opens without a password but carries usage restrictions is
   processed normally; the copy no longer has those restrictions;
+- “This PDF is encrypted with a certificate or another system…”: if you have
+  the P12 or PFX key, decrypt a copy with **More → Certificate encryption**;
 - “This PDF is unreadable or damaged.”: choose another file with
   **CHANGE PDF**.
 
@@ -21,8 +23,13 @@ In Merge and Insert, the message names each file in question.
 Check the page selection, highlighted fields, and destination. Output must differ
 from the source and must not already exist. The reason appears below the button.
 
+If another application saves the PDF again while the tool is open, the action is
+refused: the chosen pages no longer match the file. Load it again with
+**CHANGE PDF**.
+
 Typed page ranges accept only the digits 0 to 9, hyphens, and commas (for example
-`1-3,5`). A page number cannot exceed 100,000, and an expression cannot add up to
+`1-3,5`). Separate two pages with a comma: `1 2` is refused and never read as
+page 12. A page number cannot exceed 100,000, and an expression cannot add up to
 more than 100,000 pages.
 
 ## "The structure of this PDF is too large for this tool"

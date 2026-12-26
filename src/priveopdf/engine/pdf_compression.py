@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import itertools
 import json
 import os
@@ -13,6 +14,7 @@ import tempfile
 import time
 import zlib
 from pathlib import Path
+from typing import Any, BinaryIO
 
 import pikepdf
 
@@ -22,6 +24,7 @@ from priveopdf.domain.errors import (
     InvalidPdfError,
     PdfModError,
     PdfStructureTooComplexError,
+    UnsupportedEncryptionError,
 )
 from priveopdf.domain.jobs import CompressionMetrics, CompressionOptions, JobRequest, JobResult
 from priveopdf.utils.validation import prepare_pdf_output_path, validate_pdf_inputs
@@ -46,6 +49,13 @@ _BOMB_SUSPECT_RATIO = 100
 _BOMB_INFLATE_CHUNK = 1024 * 1024
 # Past this much inflated data the check stops: the job's own limits apply.
 _BOMB_CHECK_BUDGET = 2 * 1024 * 1024 * 1024
+
+
+def unreadable_pdf(error: Exception) -> PdfModError:
+    """The reason qpdf refused a file: it only knows passwords, and gives no code but its text."""
+    if "unsupported encryption filter" in str(error):
+        return UnsupportedEncryptionError()
+    return InvalidPdfError()
 
 
 def _inflated_size(raw: bytes, limit: int) -> int:
@@ -99,19 +109,233 @@ _DIRECT_FORM_FIELD_WARNING = re.compile(
 )
 
 
+_OBJECT_START = re.compile(rb"\b\d+\s+\d+\s+obj\b")
+# A linearized file has a first `startxref 0` near its beginning: not its end.
+_FILE_END = re.compile(rb"startxref\s+0*([1-9]\d{0,18})")
+# A writer may put no space between `endobj` and `startxref`.
+_END_WORD = re.compile(rb"^(?:stream|endstream|endobj|xref|trailer)|startxref$")
+_BLOCK_BYTES = 1024 * 1024
+_LOST_OBJECT_WARNING = re.compile(
+    r"treating stream as empty|not found in file after regenerating"
+    r"|\(object \d+ \d+, offset \d+\): .*treating as null"
+    r"|at offset \d+: Pages tree includes non-dictionary object"
+)
+_SHORT_INDEX = re.compile(r"stream data has the wrong size")
+_OBJECT_COUNT = re.compile(r"reported number of objects \((\d+)\).*highest object number \((\d+)\)")
+# The entry of the trailer or the dictionary it names: damage may spare only one.
+_ENCRYPTED = re.compile(rb"/Encrypt\s*(?:<<|\d+\s+\d+\s+R)|/Filter\s*/(?:Standard|Adobe\.PubSec)\b")
+_ATTACHED_PDF = re.compile(rb"stream\r?\n%PDF-")
+
+
+def refuse_lost_content(pdf: pikepdf.Pdf) -> None:
+    """Refuse a file that lost objects, such as an interrupted download.
+
+    qpdf opens it by rebuilding the index, or by falling back to the previous
+    revision, and a page without its content would be copied as a blank page. A
+    wrong address of the index stays accepted, and so do a dangling reference or
+    unrelated bytes after the end of a complete file. An index that lists an
+    object absent from the file is refused, even when no page uses it. Damage
+    inside the content of a page, which stays readable, is not looked for.
+    """
+
+    # `get_warnings` empties the list: what reading the objects adds comes after.
+    text = "\n".join(str(warning) for warning in pdf.get_warnings())
+    missing = _misses_an_object(pdf)
+    declared = _declared_page_count(pdf)
+    pages = pdf.pages
+    contents = [page.obj.get("/Contents") for page in pages]
+    parts = [part for c in contents for part in (c if isinstance(c, pikepdf.Array) else [c])]
+    late = "\n".join(str(warning) for warning in pdf.get_warnings())
+    # A page may have no content, or a dictionary that never was one: only an object missing
+    # elsewhere, an index that lists too few objects or one rebuilt after qpdf had read the
+    # pages makes them suspect. A size below the highest number, as `pdfunite` writes it, does not.
+    suspect = (
+        missing
+        or "reconstruct cross-reference" in late
+        or _SHORT_INDEX.search(text)
+        or any(int(size) > int(highest) + 1 for size, highest in _OBJECT_COUNT.findall(text))
+    )
+    blank = any(
+        not isinstance(part, pikepdf.Stream)
+        and (
+            suspect
+            or not (
+                part is None or (isinstance(part, pikepdf.Dictionary) and "/Filter" not in part)
+            )
+        )
+        for part in parts
+    )
+    text += "\n" + late
+    with Path(pdf.filename).open("rb") as stream:
+        cut, ended = _objects_after_last_end(stream)
+        # Copied without their key, encrypted pages are unreadable. The pages of an
+        # attached PDF can take the place of those of the document.
+        mixed = (text.strip() and not pdf.is_encrypted and _contains(stream, _ENCRYPTED)) or (
+            "reconstruct cross-reference" in text and _contains(stream, _ATTACHED_PDF)
+        )
+    if (
+        mixed
+        or (cut and (ended or missing))
+        # A block lost before the end of the file.
+        or (text.strip() and blank)
+        # Without its trailer, nothing tells whether the pages are encrypted.
+        or ("/Size" not in pdf.trailer and not ended)
+        or (missing and "Pages tree includes non-dictionary object" in text)
+        or not len(pages)
+        # Damage reads as spaces: the list is shorter, but its pages are still in the file.
+        or (
+            (
+                declared is None
+                or declared > len(pages)
+                or "more than once in the pages tree" in text
+            )
+            and len(pages) < sum(_is_page(item) for item in pdf.objects)
+        )
+        or _LOST_OBJECT_WARNING.search(text)
+    ):
+        raise InvalidPdfError()
+
+
+def _declared_page_count(pdf: pikepdf.Pdf) -> int | None:
+    """Read `/Count` as written: by default, opening the file already corrects it."""
+    with pikepdf.open(pdf.filename, suppress_warnings=True, inherit_page_attributes=False) as raw:
+        tree = raw.Root.get("/Pages")
+        count = tree.get("/Count") if isinstance(tree, pikepdf.Dictionary) else None
+        return count if isinstance(count, int) else None
+
+
+def _is_page(item: object) -> bool:
+    return isinstance(item, pikepdf.Dictionary) and item.get("/Type") == pikepdf.Name.Page
+
+
+def _misses_an_object(pdf: pikepdf.Pdf) -> bool:
+    """Read every object. One numbered above all those the file declares never was in it."""
+    last = after = 0
+    for item in pdf.objects:
+        if item is None:
+            after += 1
+        elif after:
+            return True
+        else:
+            last = item.objgen[0] if isinstance(item, pikepdf.Object) else last + 1
+    return after > 0 and pdf.trailer.get("/Size") != last + 1
+
+
+def _contains(stream: BinaryIO, pattern: re.Pattern[bytes]) -> bool:
+    stream.seek(0)
+    tail = b""
+    while block := stream.read(1024 * 1024):
+        if pattern.search(tail + block):
+            return True
+        tail = block[-64:]
+    return False
+
+
+class _EndWords(pikepdf.TokenFilter):
+    """The words that close an object or a file, as qpdf reads them.
+
+    A word in a string or a comment is not one.
+    """
+
+    def __init__(self, data: bytes) -> None:
+        super().__init__()
+        self.found: list[bytes] = []
+        with pikepdf.Pdf.new() as pdf:
+            page = pdf.add_blank_page()
+            page.Contents = pdf.make_stream(data)
+            page.get_filtered_contents(self)
+
+    def handle_token(self, token: pikepdf.Token) -> None:
+        if token.type_ == pikepdf.TokenType.word:
+            self.found += _END_WORD.findall(token.raw_value)
+
+
+def _objects_after_last_end(stream: BinaryIO) -> tuple[bool, bool]:
+    """Read backwards by blocks: a scan of several GiB must fit in the worker's memory."""
+    position, following, objects = stream.seek(0, os.SEEK_END), b"", False
+    if not position:
+        raise InvalidPdfError()
+    while position:
+        size = min(position, _BLOCK_BYTES)
+        position = stream.seek(position - size)
+        # The overlap keeps whole what a block boundary would split.
+        block = stream.read(size) + following[:64]
+        end = _last_end(stream, position, block)
+        objects = objects or _OBJECT_START.search(block, end or 0) is not None
+        if end is not None:
+            return objects, True
+        following = block
+    return objects, False
+
+
+def _last_end(stream: BinaryIO, position: int, block: bytes) -> int | None:
+    """Where the last end of a file starts in a block read at `position`, if it holds one.
+
+    `startxref` in a string, a comment or the data of a stream is not an end: qpdf's
+    tokenizer tells, from the header of the object before it, looked for up to 1 MiB
+    away. A text still passes for an end after a word that closes an object: `endstream`
+    in the data of a stream, or the header of an object, then `endobj`. A complete file
+    is refused if a string of its last object or trailer never ends and its address is
+    wrong too.
+    """
+    ends = list(_FILE_END.finditer(block))
+    if not ends:
+        return None
+    # Up to 1023 bytes may come before the header, from which qpdf counts the addresses.
+    stream.seek(0)
+    shift = max(stream.read(1028).find(b"%PDF-"), 0)
+    before = min(position, _BLOCK_BYTES)
+    stream.seek(position - before)
+    data = stream.read(before) + block
+    headers = [match.start() for match in _OBJECT_START.finditer(data)]
+    refused = -1
+    for match in reversed(ends):
+        end = before + match.start()
+        while headers and headers[-1] > end:
+            headers.pop()
+        if not headers:
+            return match.start()
+        header, index = headers[-1], int(match[1]) - position + before
+        if header == refused:
+            continue
+        # An address that leads to the table just before is right, whatever the object holds.
+        if any(
+            header < start < end and data.startswith(b"xref", start)
+            for start in (index, index + shift)
+        ):
+            return match.start()
+        part = data[header : before + match.end(0)]
+        words = _EndWords(part).found
+        if words[:1] == [b"stream"]:
+            words = _EndWords(b"".join(part.rpartition(b"endstream")[1:])).found
+        # The object before the end is closed.
+        if b"startxref" in words[1:] and words[0] != b"stream":
+            return match.start()
+        refused = header
+    return None
+
+
 def pdf_syntax_warnings(pdf: pikepdf.Pdf) -> list[str]:
-    """qpdf's syntax warnings for `pdf`, minus the direct form field notice.
+    """qpdf's syntax warnings for `pdf`, minus two notices that are not damage.
 
     pikepdf 10.18 runs the checks of `qpdf --check`, which also walk /AcroForm.
     A field stored as a direct object is unusual but was accepted before, is
     copied unchanged, and `_reject_signatures` already follows direct fields.
+    Acrobat fills the tables for a fast web display differently from qpdf: they
+    describe where the pages lie, not what they contain, and no copy keeps them.
     Every other warning still blocks the operation.
     """
 
+    warnings = pdf.check_pdf_syntax()
+    display_hints: set[str] = set()
+    if warnings and pdf.is_linearized:
+        # Every object is read by now: only the table mismatches are reported again.
+        pdf.check_linearization(io.StringIO())
+        display_hints = {"WARNING: " + warning for warning in pdf.get_warnings()}
     return [
         warning
-        for warning in pdf.check_pdf_syntax()
-        if not _DIRECT_FORM_FIELD_WARNING.fullmatch(warning)
+        for warning in warnings
+        if warning not in display_hints and not _DIRECT_FORM_FIELD_WARNING.fullmatch(warning)
     ]
 
 
@@ -244,6 +468,33 @@ def _parent_is_signature(field: pikepdf.Dictionary) -> bool:
     return False
 
 
+type _Box = tuple[float, float, float, float]
+
+
+def page_boxes(page: pikepdf.Page) -> tuple[_Box, _Box]:
+    """MediaBox and CropBox as left, bottom, right, top: a PDF names any two opposite corners."""
+
+    def ordered(box: pikepdf.Object) -> _Box:
+        x0, y0, x1, y1 = map(float, box)
+        return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+    return ordered(page.mediabox), ordered(page.cropbox)
+
+
+def page_resources(page: pikepdf.Page) -> Any:
+    """The resources in force on a page, its own or inherited, without changing it.
+
+    `Page.resources` gives a page that has none of its own an empty dictionary, which
+    hides the inherited one. Only `pikepdf.open` copies inherited entries to each page.
+    """
+    node = page.obj
+    for _ in range(64):
+        if "/Resources" in node or "/Parent" not in node:
+            break
+        node = node.Parent
+    return node.get("/Resources")
+
+
 def _geometry(pdf: pikepdf.Pdf) -> tuple[tuple[object, ...], ...]:
     return tuple(
         (
@@ -284,7 +535,7 @@ def _repair_snapshot(pdf: pikepdf.Pdf) -> tuple[object, ...]:
     ):
         raise CompressionIntegrityError()
     reject_decompression_bombs(pdf)
-    if pdf.check_pdf_syntax():
+    if pdf_syntax_warnings(pdf):
         raise CompressionIntegrityError()
     # qpdf may renumber objects and rebuild index/object streams. All other
     # streams must match byte for byte, including images, fonts and metadata.
@@ -577,7 +828,7 @@ def _write_repair(input_file: str, candidate: Path, *, recover: bool) -> None:
         elif not warnings:
             _reject_signatures(source)
             reject_decompression_bombs(source)
-            if source.check_pdf_syntax():
+            if pdf_syntax_warnings(source):
                 raise CompressionIntegrityError()
             _restore_flat_page_count(source)
         elif not _known_index_fault(input_file, warnings):
@@ -594,6 +845,60 @@ def _write_repair(input_file: str, candidate: Path, *, recover: bool) -> None:
     with pikepdf.open(candidate, attempt_recovery=False, suppress_warnings=True) as result:
         if _repair_snapshot(result) != expected:
             raise CompressionIntegrityError()
+
+
+def _has_colour_key(item: object) -> bool:
+    return isinstance(item, pikepdf.Stream) and isinstance(item.get("/Mask"), pikepdf.Array)
+
+
+def _restore_colour_keys(pdf: pikepdf.Pdf, input_file: str) -> None:
+    """Put back the images whose transparency is an exact colour: JPEG would shift it.
+
+    qpdf recompresses an image into a new object, set at the same place. Its
+    original is still in `pdf`, under the number it has in the source.
+    """
+    if not any(map(_has_colour_key, pdf.objects)):
+        return
+    with pikepdf.open(input_file, attempt_recovery=False, suppress_warnings=True) as original:
+        pending: list[tuple[Any, pikepdf.Object]] = [
+            (page_resources(new), old.resources)
+            for new, old in zip(pdf.pages, original.pages, strict=True)
+        ]
+        seen = set()
+        while pending:
+            resources, before = pending.pop()
+            objects = before.get("/XObject") if isinstance(before, pikepdf.Dictionary) else None
+            for name, item in objects.items() if isinstance(objects, pikepdf.Dictionary) else ():
+                if not isinstance(item, pikepdf.Stream) or item.objgen in seen:
+                    continue
+                if _has_colour_key(item):
+                    resources.XObject[name] = pdf.get_object(item.objgen)
+                elif "/Resources" in item:
+                    seen.add(item.objgen)
+                    pending.append((pdf.get_object(item.objgen).Resources, item.Resources))
+
+
+def _drop_shared_resources(pdf: pikepdf.Pdf) -> None:
+    """Name on each page the resources that it inherits, and only there.
+
+    Once no page inherits them any more, the copy would still hold every image they
+    name, and qpdf would write broken references to these images in a web copy.
+    """
+    nodes = [
+        item
+        for item in pdf.objects
+        if isinstance(item, pikepdf.Dictionary)
+        and item.get("/Type") == pikepdf.Name.Pages
+        and "/Resources" in item
+    ]
+    for node in nodes:
+        node.Resources = pdf.make_indirect(node.Resources)  # Named, not copied, on each page.
+    for page in pdf.pages if nodes else ():
+        resources = page_resources(page)
+        if "/Resources" not in page.obj and resources is not None:
+            page.obj.Resources = resources
+    for node in nodes:
+        del node["/Resources"]
 
 
 def _compress_copy(input_file: str, candidate: Path, options: CompressionOptions) -> None:
@@ -626,8 +931,17 @@ def _compress_copy(input_file: str, candidate: Path, options: CompressionOptions
         # The candidate below must be completely warning-free.
         missing_xref_self_entry = f"WARNING: {input_file}: {_MISSING_XREF_SELF_ENTRY}"
         reject_decompression_bombs(source)
+        # Apart from `source`: checking its display tables would stop qpdf from writing new ones.
+        with pikepdf.open(
+            input_file,
+            attempt_recovery=False,
+            suppress_warnings=True,
+            inherit_page_attributes=False,
+        ) as check:
+            warnings = pdf_syntax_warnings(check)
+        warnings.extend(f"WARNING: {warning}" for warning in source.get_warnings())
         if native_job.has_warnings or any(
-            warning != missing_xref_self_entry for warning in pdf_syntax_warnings(source)
+            warning != missing_xref_self_entry for warning in warnings
         ):
             raise CompressionIntegrityError()
         _reject_signatures(source)
@@ -635,21 +949,28 @@ def _compress_copy(input_file: str, candidate: Path, options: CompressionOptions
         if not geometry:
             raise InvalidPdfError()
         catalog_keys = set(source.Root.keys())
-        if options.dpi is not None:
-            from priveopdf.engine.image_reduction import reduce_images
+        try:
+            if options.profile == "strong":
+                _restore_colour_keys(source, input_file)
+            if options.dpi is not None:
+                from priveopdf.engine.image_reduction import reduce_images
 
-            try:
                 reduce_images(source, options)
-            except (TypeError, ValueError, OSError, IndexError, KeyError):
-                raise CompressionIntegrityError() from None
+            if options.linearize or options.dpi is not None:
+                _drop_shared_resources(source)
+        except (AttributeError, TypeError, ValueError, OSError, IndexError, KeyError):
+            raise CompressionIntegrityError() from None
         native_job.write_pdf(source)
     if native_job.has_warnings or native_job.exit_code != 0:
         raise CompressionIntegrityError()
     with pikepdf.open(candidate, attempt_recovery=False, suppress_warnings=True) as result:
         if (
             result.is_encrypted
-            # pikepdf also checks linearization hints in check_pdf_syntax.
-            or (options.linearize and not result.is_linearized)
+            # Its own display tables must be exact, unlike those of a source.
+            or (
+                options.linearize
+                and not (result.is_linearized and result.check_linearization(io.StringIO()))
+            )
             or pdf_syntax_warnings(result)
             or _geometry(result) != geometry
             or not catalog_keys.issubset(result.Root.keys())
@@ -688,8 +1009,8 @@ def run_compression_job(job: JobRequest, started: float) -> JobResult:
                 _compress_copy(input_file, candidate, options)
         except pikepdf.PasswordError:
             raise EncryptedPdfError() from None
-        except pikepdf.PdfError:
-            raise InvalidPdfError() from None
+        except pikepdf.PdfError as exc:
+            raise unreadable_pdf(exc) from None
         after = os.fstat(fd)
         if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
             after.st_size,

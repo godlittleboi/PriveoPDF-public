@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import stat
 import time
+from contextlib import suppress
+from typing import BinaryIO
 
 import pikepdf
 
@@ -15,6 +17,7 @@ from priveopdf.domain.jobs import (
     OperationType,
     ProtectOptions,
     UnlockOptions,
+    normalized_pdf_password,
     validate_pdf_password,
 )
 from priveopdf.engine.pdf_compression import (
@@ -24,6 +27,7 @@ from priveopdf.engine.pdf_compression import (
     _reject_signatures,
     pdf_syntax_warnings,
     reject_decompression_bombs,
+    unreadable_pdf,
 )
 from priveopdf.utils.validation import prepare_pdf_output_path, validate_pdf_inputs
 
@@ -61,6 +65,23 @@ def _permissions(options: ProtectOptions) -> pikepdf.Permissions:
     )
 
 
+def _open_source(stream: BinaryIO, password: str) -> pikepdf.Pdf:
+    """Open with the password as stored by each revision of the format: UTF-8
+    since revision 5, normalized or not, PDFDocEncoding before."""
+    spellings = [password.encode()]
+    with suppress(UnicodeEncodeError):
+        spellings.append(password.encode("pdfdoc"))
+    # Never the empty password: it opens a PDF that only has restrictions.
+    if normalized := normalized_pdf_password(password):
+        spellings.append(normalized.encode())
+    for spelling in dict.fromkeys(spellings):
+        with suppress(pikepdf.PasswordError):
+            return pikepdf.open(
+                stream, password=spelling, attempt_recovery=False, suppress_warnings=True
+            )
+    raise pikepdf.PasswordError()
+
+
 def run_password_job(job: JobRequest, started: float) -> JobResult:
     """Write a verified private candidate; the supervisor publishes it atomically.
 
@@ -89,12 +110,7 @@ def run_password_job(job: JobRequest, started: float) -> JobResult:
         try:
             with (
                 os.fdopen(fd, "rb", closefd=False) as stream,
-                pikepdf.open(
-                    stream,
-                    password="" if protecting else password,
-                    attempt_recovery=False,
-                    suppress_warnings=True,
-                ) as source,
+                _open_source(stream, "" if protecting else password) as source,
             ):
                 # Protect opened the source without a password: an empty user
                 # password only carries restrictions, replaced by the new
@@ -175,8 +191,8 @@ def run_password_job(job: JobRequest, started: float) -> JobResult:
             if protecting:
                 raise PdfAlreadyEncryptedError() from None
             raise WrongPasswordError() from None
-        except pikepdf.PdfError:
-            raise InvalidPdfError() from None
+        except pikepdf.PdfError as exc:
+            raise unreadable_pdf(exc) from None
         after = os.fstat(fd)
         if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
             after.st_size,

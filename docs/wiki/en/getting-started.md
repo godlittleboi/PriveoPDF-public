@@ -33,6 +33,9 @@ Removing the package preserves your documents and preferences. Launch is refused
 On the home screen, drop your files or click **Select PDF files**. They appear
 under **Open documents**. You can also choose a tool before selecting files.
 
+A session keeps up to 100 open documents. A message counts the PDFs that could
+not be added. A tool still works on the ones you give it.
+
 Choose a category above the cards to narrow the list. **Convert** covers both
 converting files to PDF and exporting PDFs to other formats. On larger screens,
 a short example below each title explains what the tool does.
@@ -77,9 +80,9 @@ the file is marked **[protected]** under **Open documents**. Select it to see
 See [the available tools](features/README.md) to choose the right workflow.
 If something blocks you, open [Troubleshooting](troubleshooting.md).
 
-## More menu in the local DEV build
+## More menu
 
-The top bar’s **More** menu has four commands.
+The top bar’s **More** menu has these commands.
 
 - **Batch processing**. Set up a task in a supported tool, then choose **Add current action** or **Same action on other files…**. Check page numbers and destinations before choosing **Run queue**. The queue holds up to 50 actions in memory. Repeating a task can reuse the same password after confirmation. Jobs with passwords disappear when you close the window. Cancelling keeps completed copies.
   - To [run a saved workflow](features/create_from_pages.md) on several PDFs, select it from the list. After an error or cancellation, **Requeue unfinished tasks** restores only unfinished, reusable tasks without passwords.
@@ -90,7 +93,7 @@ The top bar’s **More** menu has four commands.
   - To convert several PDFs, select DOCX, XLSX, PPTX, ODT, ODS or ODP directly from the list. All pages are included. Slides contain images. Review the other outputs for hidden text that may become readable again.
 - **Privacy and attachments**. Inspect potentially invisible text and attachments before cleaning a copy. Removing XMP can invalidate an archive. Attach a TXT, PDF, JPG or PNG file up to 2 MiB, or extract an attachment up to 16 MiB as `.bin` without opening it. Its contents may be unsafe. The report separates invisible text from page-level hints such as white, tiny or off-page text, layers, hidden annotations, thumbnails and unapplied redactions. It also flags form data, actions, possible earlier revisions and embedded files that may not appear in the list. OCR text can be useful. Covered content, images and visible sensitive information can escape detection. Only selected removals are applied. Review the report on the copy.
 - **Certificate encryption**. Check fingerprints with recipients. Include your own certificate among up to eight RSA certificates to reopen the copy with your P12 or PFX key. Decrypting creates an unencrypted file.
-- **Offline summary and translation**. Choose a page range in a PDF of up to 2,000 pages and one of six languages. Extracted text may contain up to 1,000,000 UTF-8 bytes, including hidden text. Run OCR first if needed. Qwen and llama.cpp process up to 1,500 sections on this computer. Identical sections reuse the same result within one request. Long documents may take hours. Cancelling discards partial results.
+- **Offline summary and translation**. This entry appears only when llama.cpp and the Qwen model are installed. The `.deb` package does not include them. Choose a page range in a PDF of up to 2,000 pages and one of six languages. Extracted text may contain up to 1,000,000 UTF-8 bytes, including hidden text. Run OCR first if needed. Qwen and llama.cpp process up to 1,500 sections on this computer. Identical sections reuse the same result within one request. Long documents may take hours. Cancelling discards partial results.
 
   For translation, try entering `rapport trimestriel=quarterly report, Qwen` in the glossary. A single term asks the model to preserve that name. Separate entries with commas. Enter up to 16 unique terms and 384 UTF-8 bytes in total. Changing documents clears the glossary. The optional grammar pass takes extra time.
 

@@ -9,7 +9,7 @@ import uuid
 from contextlib import suppress
 from pathlib import Path
 
-from PySide6.QtCore import QSize, QStandardPaths, Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -38,6 +38,7 @@ from priveopdf.domain.document_context import ToolLaunchContext
 from priveopdf.domain.edits import Artwork
 from priveopdf.domain.jobs import JobResult
 from priveopdf.ui.components import GhostButton, SecondaryButton, SurfacePanel
+from priveopdf.ui.components.tool_flow import documents_directory
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.scanner_i18n import scan_text
 from priveopdf.ui.theme.tokens import SPACING
@@ -140,12 +141,7 @@ class ScannerPdfPage(CreatePdfPage):
     def _propose(self) -> None:
         if self._first is None:
             return
-        directory = self._settings.default_output_dir()
-        if directory is None:
-            documents = QStandardPaths.writableLocation(
-                QStandardPaths.StandardLocation.DocumentsLocation
-            )
-            directory = Path(documents) if documents and Path(documents).is_dir() else Path.home()
+        directory = self._settings.default_output_dir() or documents_directory()
         self._output.propose(directory, "scan", "")
 
     def _blocker(self) -> str:
@@ -364,5 +360,7 @@ class ScannerPdfPage(CreatePdfPage):
         self._update_state()
 
     def hideEvent(self, event) -> None:
-        self._abort()
+        # Minimising the window also hides the page: the scan under way goes on.
+        if not event.spontaneous() and not self.window().isMinimized():
+            self._abort()
         super().hideEvent(event)

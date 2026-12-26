@@ -138,16 +138,17 @@ _LABELS = {
         "dominio y toda la dirección antes de confirmar. No se adjuntarán páginas del PDF.",
     ),
     "reader.mail_warning": (
-        "Une copie exacte nommée document.pdf, avec ses données privées, sera proposée en "
-        "pièce jointe. Aucune adresse ni aucun envoi automatique. Le logiciel de messagerie "
-        "peut synchroniser ses brouillons. Vérifiez la pièce jointe avant de fermer "
-        "PriveoPDF.",
-        "An exact copy named document.pdf, including private data, will be offered as an "
-        "attachment. No recipient or automatic sending. Your email app may sync drafts. Check "
-        "the attachment before closing PriveoPDF.",
-        "Se propondrá adjuntar una copia exacta llamada document.pdf, con datos privados "
-        "incluidos. Sin destinatario ni envío automático. La aplicación de correo puede "
-        "sincronizar los borradores. Compruebe el adjunto antes de cerrar PriveoPDF.",
+        "Une copie exacte nommée document.pdf, avec ses données privées, sera proposée à "
+        "votre messagerie, sans adresse ni envoi automatique. Si document.pdf n'apparaît pas "
+        "dans les pièces jointes, ajoutez le PDF à la main. Votre messagerie peut "
+        "synchroniser ses brouillons.",
+        "An exact copy named document.pdf, including private data, will be offered to your "
+        "email app, with no recipient or automatic sending. If document.pdf is not among the "
+        "attachments, add the PDF yourself. Your email app may sync drafts.",
+        "Se ofrecerá a su aplicación de correo una copia exacta llamada document.pdf, con "
+        "datos privados incluidos, sin destinatario ni envío automático. Si document.pdf no "
+        "aparece entre los adjuntos, añada el PDF manualmente. La aplicación de correo puede "
+        "sincronizar los borradores.",
     ),
     "reader.web_question": (
         "Ouvrir cette adresse dans le navigateur ?",
@@ -194,6 +195,14 @@ _LABELS = {
         "Demande acceptée par le bureau.",
         "Desktop request accepted.",
         "El escritorio ha aceptado la solicitud.",
+    ),
+    "reader.mail_ok": (
+        "Demande acceptée. Si document.pdf n'apparaît pas dans les pièces jointes du "
+        "brouillon, ajoutez le PDF à la main. Gardez PriveoPDF ouvert jusqu'à l'envoi.",
+        "Request accepted. If document.pdf is not among the draft's attachments, add the PDF "
+        "yourself. Keep PriveoPDF open until the message is sent.",
+        "Solicitud aceptada. Si document.pdf no aparece entre los adjuntos del borrador, "
+        "añada el PDF manualmente. Mantenga PriveoPDF abierto hasta enviar el mensaje.",
     ),
     "reader.failed": (
         "Demande refusée. Vérifiez les applications par défaut et le portail du bureau.",

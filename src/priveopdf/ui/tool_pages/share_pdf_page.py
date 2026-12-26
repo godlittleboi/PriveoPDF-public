@@ -77,7 +77,7 @@ def _identity(path: Path | None) -> tuple | None:
     if path is None:
         return None
     try:
-        s = path.stat(follow_symlinks=False)
+        s = path.stat()
         return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
     except OSError:
         return None
@@ -100,6 +100,8 @@ class SharePdfPage(QWidget):
         self._result = None
         self._inspection_path = None
         self._inspection_identity = None
+        # Report of the source with its identity, kept while the report describes the copy.
+        self._source_view: tuple[ShareInspection, tuple | None] | None = None
         self._inspection_pending = False
         self._preview_identity = None
         self._preview_temp = None
@@ -296,6 +298,7 @@ class SharePdfPage(QWidget):
         self._clear_edits()
         self._input_path = path
         self._report = self._result = None
+        self._inspection_path = self._source_view = None
         self._status_key = ""
         self._output.clear()
         self._propose_output()
@@ -494,9 +497,24 @@ class SharePdfPage(QWidget):
 
     def _destination_changed(self):
         if not self._final_running:
-            self._result = None
-            self._action_bar.clear_result()
+            self._drop_result()
         self._update_state()
+
+    def _drop_result(self):
+        """The report of the copy leaves with its result: the page names the source again."""
+        self._result = None
+        self._action_bar.clear_result()
+        if self._discard_results or self._inspection_path in (None, self._input_path):
+            return
+        if self._inspection_runner.is_running():
+            self._inspection_pending = True
+            self._inspection_runner.cancel()
+        elif self._source_view and self._source_view[1] == _identity(self._input_path):
+            self._inspection_path = self._input_path
+            self._report, self._inspection_identity = self._source_view
+            self._render_report()
+        else:
+            self._inspect_source()
 
     def _build_job(self, destination=None, preview=False):
         target = destination or self._output.path()
@@ -527,15 +545,17 @@ class SharePdfPage(QWidget):
         if self._busy() or self._input_path is None:
             return
         self._clear_preview()
+        self._drop_result()
+        if self._busy():  # The source changed: its report comes first.
+            return
         self._preview_temp = tempfile.TemporaryDirectory(prefix="priveopdf-preview-")
         self._preview_identity = _identity(self._input_path)
         self._preview_running = True
-        self._result = None
-        self._action_bar.clear_result()
         self._launch(self._build_job(Path(self._preview_temp.name) / "preview.pdf", preview=True))
 
     def _start(self):
         if self._busy() or self._blocker():
+            self._update_state()
             return
         if self._photo() and _identity(self._input_path) != self._preview_identity:
             self._clear_preview()
@@ -566,7 +586,9 @@ class SharePdfPage(QWidget):
         self._input_size = identity[2]
         if self._cleaning():
             self._before_clean = replace(self._report, properties=())
-        self._result = None
+        self._drop_result()
+        if self._busy():  # The source changed: its report comes first.
+            return
         self._replaced_input = self._output.replacing()
         self._final_running = True
         self._action_bar.set_running(tr("share.processing", self._locale))
@@ -617,6 +639,8 @@ class SharePdfPage(QWidget):
                 open_output_folder_if_requested(self._settings, result)
                 self._clear_preview()
                 if not self._discard_results and not self._inspection_runner.is_running():
+                    if self._report and self._inspection_path == self._input_path:
+                        self._source_view = self._report, self._inspection_identity
                     self._inspect(result.output_files[0])
                 self.job_completed.emit(result)
         self._update_state()
@@ -874,6 +898,10 @@ class SharePdfPage(QWidget):
         return (self._input_path,) if self._busy() and self._input_path else ()
 
     def hideEvent(self, event):
+        if event.spontaneous() or self.window().isMinimized():
+            # Minimising the window also hides the page: nobody left it.
+            super().hideEvent(event)
+            return
         self._clear_edits()
         if self._final_running:
             # Like every other tool, the copy being written keeps running and its
@@ -887,7 +915,7 @@ class SharePdfPage(QWidget):
         self._discard_results = True
         self._cancel_running()
         self._clear_preview()
-        self._report = None
+        self._report = self._source_view = None
         self._synthesis.clear()
         self._set_report_rows(())
         self._details.clear()

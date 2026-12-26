@@ -39,7 +39,15 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from priveopdf.app.editor_recovery import EditorInput, InputTask, discard_input, input_folder
+from priveopdf.app.editor_recovery import (
+    EditorInput,
+    InputTask,
+    claim_folder,
+    discard_input,
+    folder_name,
+    input_folder,
+    release_folder,
+)
 from priveopdf.domain.edits import (
     FAMILIES,
     FREEHAND,
@@ -155,6 +163,7 @@ class _Paragraph(QPlainTextEdit):
 class EditPdfPage(ViewerToolPage):
     objects_requested = Signal(object, int)
     annotation_next = Signal(object, int, str)
+    resume_refused = Signal()
     SPEC_KEY = "edit_pdf"
     OPERATION = OperationType.EDIT_PDF
     READY_STATUS_KEY = "edit.ready"
@@ -384,7 +393,7 @@ class EditPdfPage(ViewerToolPage):
         self._draft_page = 0
         self._draft_active: Path | None = None
         self._draft_dirty = False
-        self._resume: EditorInput | None = None
+        self._resume: tuple[EditorInput, str] | None = None
         self._input_reference = ""
         self._owned_pdf: Path | None = None
         self._input_task: InputTask | None = None
@@ -393,8 +402,8 @@ class EditPdfPage(ViewerToolPage):
         self._input_timer.setInterval(600)
         self._input_timer.timeout.connect(self._capture_input)
         # Moving the caret changes the recovery point, not the PDF preview.
-        self._inline.editor.cursorPositionChanged.connect(self._queue_input)
-        self._new_text.cursorPositionChanged.connect(self._queue_input)
+        self._inline.editor.cursorPositionChanged.connect(self._caret_moved)
+        self._new_text.cursorPositionChanged.connect(self._caret_moved)
         self.page_count_ready.connect(self._resume_input)
         self._source_check.changed.connect(self._resume_input)
         self._draft_runner = QtJobRunner(self)
@@ -440,9 +449,9 @@ class EditPdfPage(ViewerToolPage):
             key.activated.connect(handler)
         self._tool.invalid.connect(self._show_problem)
         for shortcut, slot in (
-            ("Ctrl+Z", self._tool.undo),
-            ("Ctrl+Shift+Z", self._tool.redo),
-            ("Ctrl+Y", self._tool.redo),
+            ("Ctrl+Z", lambda: self._history(False)),
+            ("Ctrl+Shift+Z", lambda: self._history(True)),
+            ("Ctrl+Y", lambda: self._history(True)),
             ("Delete", self._tool.erase_selected),
         ):
             command = QShortcut(QKeySequence(shortcut), self._view)
@@ -841,12 +850,13 @@ class EditPdfPage(ViewerToolPage):
         if self._inline.active():
             current = self._inline.candidate()
             index = self._inline.index
-            if current is not None:
-                marks = (
-                    (*marks, current)
-                    if index < 0
-                    else (*marks[:index], current, *marks[index + 1 :])
-                )
+            if current is None and index >= 0 and marks[index].origin is not None:
+                current = replace(marks[index], removed=True)
+            written = () if current is None else (current,)
+            marks = (
+                (*marks, *written) if index < 0 else (*marks[:index], *written, *marks[index + 1 :])
+            )
+            if marks:
                 check_marks(marks)
         return marks
 
@@ -991,10 +1001,7 @@ class EditPdfPage(ViewerToolPage):
 
     def _continue_after_save(self, result: JobResult) -> None:
         if result.success:
-            self._retire_input()
-            self._forget_verified()
-            self._draft_active = None
-            self._draft_timer.stop()
+            self._forget_recovery()
         step, self._next_step = self._next_step, None
         if step and result.success and self.isVisible() and self._input_path == step[0]:
             path = self._action_bar.result_pdf()
@@ -1191,6 +1198,7 @@ class EditPdfPage(ViewerToolPage):
         if self._draft_folder is not None:
             self._retire_input()
             self._forget_verified()
+            release_folder(self._draft_folder)
         self._draft_folder = None
         self._drafts.clear()
         self._draft_change = None
@@ -1211,12 +1219,15 @@ class EditPdfPage(ViewerToolPage):
             self._auto.setChecked(False)
             return
         try:
-            self._draft_folder = Path(tempfile.mkdtemp(prefix="PriveoPDF-", dir=chosen))
+            # The drafts only accept a folder named without a link.
+            parent = Path(chosen).resolve()
+            self._draft_folder = Path(tempfile.mkdtemp(prefix="PriveoPDF-", dir=parent))
         except OSError:
             self._auto.setChecked(False)
             self._draft_status.setText(tr("edit.auto.error", self._locale))
             self._draft_status.show()
             return
+        claim_folder(self._draft_folder)
         self._draft_notice("edit.auto.ready")
         self._schedule_draft()
 
@@ -1227,6 +1238,17 @@ class EditPdfPage(ViewerToolPage):
                 self._settings.forget_editor_draft()
             self._owned_pdf = None
 
+    def _forget_recovery(self) -> None:
+        """The copy is saved: nothing is left to recover at the next start."""
+        self._retire_input()
+        self._forget_verified()
+        self._draft_active = None
+        self._draft_timer.stop()
+
+    def _caret_moved(self) -> None:
+        if self._action_bar.result_pdf() is None:
+            self._queue_input()
+
     def _retire_input(self) -> None:
         self._input_timer.stop()
         if self._input_task:
@@ -1234,8 +1256,7 @@ class EditPdfPage(ViewerToolPage):
             self._input_task = None
         reference, self._input_reference = self._input_reference, ""
         if reference:
-            if self._settings.editor_input() == reference:
-                self._settings.set_editor_input("")
+            self._settings.set_editor_input("", reference)
             discard_input(reference)
 
     def _queue_input(self) -> None:
@@ -1246,7 +1267,7 @@ class EditPdfPage(ViewerToolPage):
             or self._pending
             or not self._find_text.document().isEmpty()
             or not self._new_text.document().isEmpty()
-            or (self._inline.active() and not self._inline.editor.document().isEmpty())
+            or (self._inline.active() and not self._inline.blank())
         ):
             self._retire_input()
             return
@@ -1266,11 +1287,11 @@ class EditPdfPage(ViewerToolPage):
             return
         try:
             marks = self._marks_for_output()
-            writing = self._inline.active() and not self._inline.editor.document().isEmpty()
+            writing = self._inline.active() and not self._inline.blank()
             editing = self._tool.mode == "replace_text"
             inline = self._inline.index if self._inline.index >= 0 else len(marks) - 1
             state = EditorInput(
-                self._input_path,
+                self._input_path.resolve(),  # The entry names the file itself, not a link.
                 self._loaded_identity,
                 self._replace_page.value() - 1
                 if editing
@@ -1307,8 +1328,7 @@ class EditPdfPage(ViewerToolPage):
             not isinstance(result, str)
             or self._source_blocker()
             or self._source_check.has_signature()
-            or (previous and self._settings.editor_input() != previous)
-            or not self._settings.set_editor_input(result)
+            or not self._settings.set_editor_input(result, previous)
         ):
             if isinstance(result, str):
                 discard_input(result)
@@ -1320,24 +1340,32 @@ class EditPdfPage(ViewerToolPage):
             self._draft_notice("edit.auto.input")
 
     def resume_input(self, state: EditorInput, reference: str) -> None:
-        if self._input_path != state.source:
-            return
-        self._resume = state
-        self._input_reference = reference
+        self._resume = state, reference
         self._resume_input()
 
     def _resume_input(self) -> None:
-        state = self._resume
-        if not state or not self._page_count or self._source_check.is_checking() or self.isHidden():
-            return
-        self._resume = None
-        folder = input_folder(self._input_reference)
-        sheets = self._page_count + state.continuation_pages
         if (
-            not folder
-            or self._input_reference != self._settings.editor_input()
-            or self._loaded_identity != state.identity
-            or self._input_path != state.source
+            not self._resume
+            or not self._page_count
+            or self._source_check.is_checking()
+            or self.isHidden()
+        ):
+            return
+        (state, reference), self._resume = self._resume, None
+        folder = input_folder(reference)
+        sheets = self._page_count + state.continuation_pages
+        working = bool(
+            self._tool.marks
+            or self._inline.active()
+            or self._auto.isChecked()
+            or self._has_passage()
+        )
+        if (
+            working
+            or not folder
+            or not self._settings.editor_input(lambda value: value == reference)
+            or not claim_folder(folder)
+            or self._loaded_identity != state.identity  # The same file, even through a link.
             or self._source_blocker()
             or self._source_check.has_signature()
             or state.page >= sheets
@@ -1350,12 +1378,17 @@ class EditPdfPage(ViewerToolPage):
             or any(c.page >= self._page_count for c in state.pending)
             or any(type(m.link) is int and m.link >= sheets for m in state.marks)
             or self._face.findData(state.font) < 0
-            or self._tool.marks
-            or self._inline.active()
-            or self._auto.isChecked()
-            or self._has_passage()
         ):
-            self._show_problem("edit.auto.error")
+            # Its file stays on disk. Kept as the latest entry, one that can never be
+            # restored would hide the older work at every start.
+            self._draft_status.setText(
+                tr("edit.auto.lost", self._locale, folder=folder_name(reference))
+            )
+            self._reserve_lines(self._draft_status)
+            self._draft_status.show()
+            if not working:
+                self._settings.set_editor_input("", reference)
+                self.resume_refused.emit()
             return
         self._flatten.setChecked(state.flatten)
         if state.marks:
@@ -1386,7 +1419,8 @@ class EditPdfPage(ViewerToolPage):
             self._text_changed()
         # Continue only this interrupted opt-in session. A second crash must
         # still be recoverable, even if it occurs before the next keystroke.
-        self._draft_folder = folder
+        # The entry becomes the one of this page, which may delete it, only once shown.
+        self._draft_folder, self._input_reference = folder, reference
         self._draft_id = time.time_ns()
         backup = self._settings.editor_draft()
         if backup and backup[0].parent == folder:
@@ -1630,8 +1664,12 @@ class EditPdfPage(ViewerToolPage):
         self._settings_changed()
 
     def _pick(self, index: int) -> None:
+        editing, count = self._inline.index + 1, len(self._tool.marks)
         if not self._inline.finish():
             return
+        if len(self._tool.marks) < count and index >= editing:
+            # The emptied text has left the list: the lines after it moved up.
+            index = index - 1 if index > editing else 0
         if index == 0:
             self._tool.select(-1)
             return
@@ -1997,8 +2035,10 @@ class EditPdfPage(ViewerToolPage):
             return tr("edit.signed", self._locale)
         if self._asset_runner.is_running():
             return tr("edit.loading", self._locale)
-        if self._inline.table_overflow() or self._tool.table_overflow():
+        if self._inline.table_overflow():
             return tr("edit.table_overflow", self._locale)
+        if problem := self._tool.layout_problem():
+            return tr(problem, self._locale)
         if (
             self._inline.flow.invalid
             or self._view.sheet_count() - self._document.pageCount() > 1000
@@ -2440,7 +2480,10 @@ class EditPdfPage(ViewerToolPage):
             and not event.spontaneous()
             and not self.window().isMinimized()
         ):
+            saved = self._action_bar.result_pdf() is not None
             self._clear_text()
+            if saved:
+                self._forget_recovery()
         super().hideEvent(event)
 
     def _edit_options(self, change: TextChange | None, *, flatten: bool) -> dict[str, object]:

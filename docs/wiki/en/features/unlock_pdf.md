@@ -18,7 +18,8 @@ Use **Show/Hide** to check your input.
 From another tool, **UNLOCK PDF**, shown below a protected PDF, opens this tool
 directly on that file. A PDF that is not protected is reported as soon as it is
 loaded (“This PDF is not protected: nothing to unlock.”): no password is
-requested.
+requested. For a PDF that opens without a password but limits its use (printing,
+copying or editing), enter its **owner password**.
 
 To keep a single file, select **Replace this PDF**, then confirm when starting.
 The file keeps its name and becomes readable without a password; the previous

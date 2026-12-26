@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+USER_UMASK="$(umask)"
 umask 077
 
 PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -121,8 +122,21 @@ if [[ ! -d "$RUNTIME_BASE" || ! -O "$RUNTIME_BASE" ]]; then
   RUNTIME_BASE="/tmp"
 fi
 RUNTIME_BASE="$(cd "$RUNTIME_BASE" && pwd -P)"
+# N7: SIGKILL skips the exit trap below. A running session holds the lock of its
+# folder; only a folder of this user whose lock is free is a dead session.
+for stale in "$RUNTIME_BASE"/priveopdf-runtime.????????; do
+  [[ -d "$stale" && ! -L "$stale" && -O "$stale" && -f "$stale/session.lock" ]] || continue
+  # The lock goes last: a folder that could not be emptied is tried again next time.
+  (flock -n 9 && find "$stale" -mindepth 1 -maxdepth 1 ! -name session.lock -exec rm -rf -- {} + &&
+    rm -rf -- "$stale") 9<"$stale/session.lock" || true
+done
 SESSION_DIR="$(mktemp -d "$RUNTIME_BASE/priveopdf-runtime.XXXXXXXX")"
 chmod 0700 "$SESSION_DIR"
+# Locked before it gets its final name: another start never sees it unlocked.
+# Closed for every child, or an orphaned helper would keep a dead session alive.
+exec {SESSION_LOCK}>"$SESSION_DIR/session.new"
+flock -n "$SESSION_LOCK"
+mv -- "$SESSION_DIR/session.new" "$SESSION_DIR/session.lock"
 BROKER_SOCKET="$SESSION_DIR/ipc/update-broker.sock"
 BROKER_PID=""
 MEMORY_BROKER_PID=""
@@ -185,7 +199,10 @@ cleanup_runtime() {
   local status=$?
   trap - EXIT INT TERM HUP
   stop_helpers
-  rm -rf -- "$SESSION_DIR"
+  # The lock goes last: the next start can finish an incomplete removal.
+  if find "$SESSION_DIR" -mindepth 1 -maxdepth 1 ! -name session.lock -exec rm -rf -- {} +; then
+    rm -rf -- "$SESSION_DIR" || true
+  fi
   exit "$status"
 }
 trap cleanup_runtime EXIT INT TERM HUP
@@ -285,7 +302,7 @@ BROKER_COMMAND+=(
   --socket /run/priveopdf/update-broker.sock
   --project-root /app
 )
-"${BROKER_COMMAND[@]}" &
+"${BROKER_COMMAND[@]}" {SESSION_LOCK}>&- &
 BROKER_PID=$!
 
 for _attempt in {1..100}; do
@@ -304,7 +321,7 @@ done
 # Separate, network-isolated memory helper; never reuse the update broker.
 # Its absence blocks photocopy only, preserving the other PDF tools.
 "$PROJECT/.venv/bin/python" -P -m priveopdf.workers.render_memory_broker \
-  --socket "$SESSION_DIR/memory-ipc/memory.sock" >/dev/null 2>&1 &
+  --socket "$SESSION_DIR/memory-ipc/memory.sock" >/dev/null 2>&1 {SESSION_LOCK}>&- &
 MEMORY_BROKER_PID=$!
 for _attempt in {1..100}; do
   [[ -S "$SESSION_DIR/memory-ipc/memory.sock" ]] && break
@@ -330,7 +347,7 @@ if [[ -S /run/cups/cups.sock && -x /usr/bin/lpstat && -x /usr/bin/lp && -x /usr/
     [[ -e "$system_path" ]] && PRINT_COMMAND+=(--ro-bind "$system_path" "$system_path")
   done
   PRINT_COMMAND+=("${DISPLAY_MOUNTS[@]}" "${DISPLAY_ENV[@]}" -- /usr/bin/python3 -P -m priveopdf.app.print_service)
-  "${PRINT_COMMAND[@]}" >/dev/null 2>&1 &
+  "${PRINT_COMMAND[@]}" >/dev/null 2>&1 {SESSION_LOCK}>&- &
   PRINT_PID=$!
 fi
 
@@ -367,7 +384,7 @@ if [[ -d /dev/bus/usb && -x /usr/bin/scanimage && -x /usr/bin/zenity ]]; then
     [[ -f "$profile" && ! -L "$profile" ]] && SCANNER_COMMAND+=(--ro-bind "$profile" "/profiles/$driver.conf")
   done
   SCANNER_COMMAND+=("${DISPLAY_MOUNTS[@]}" "${DISPLAY_ENV[@]}" -- /usr/bin/python3 -P -m priveopdf.app.scanner_service)
-  "${SCANNER_COMMAND[@]}" >/dev/null 2>&1 &
+  "${SCANNER_COMMAND[@]}" >/dev/null 2>&1 {SESSION_LOCK}>&- &
   SCANNER_PID=$!
 fi
 
@@ -404,7 +421,7 @@ if [[ "${PRIVEOPDF_DEV:-0}" == 1 && "${PRIVEOPDF_BETA:-0}" != 1 &&
     [[ -e "$system_path" ]] && ASSOCIATION_COMMAND+=(--ro-bind "$system_path" "$system_path")
   done
   ASSOCIATION_COMMAND+=("${DISPLAY_MOUNTS[@]}" "${DISPLAY_ENV[@]}" -- /usr/bin/python3 -P -m priveopdf.app.pdf_association "$PROJECT")
-  "${ASSOCIATION_COMMAND[@]}" >/dev/null 2>&1 &
+  "${ASSOCIATION_COMMAND[@]}" >/dev/null 2>&1 {SESSION_LOCK}>&- &
   ASSOCIATION_PID=$!
 fi
 
@@ -415,7 +432,7 @@ if [[ -x /usr/bin/xdg-dbus-proxy && -d /usr/lib/python3/dist-packages/gi &&
   /usr/bin/xdg-dbus-proxy "unix:path=$RUNTIME_BASE/bus" "$SESSION_DIR/reader-portal.sock" --filter \
     --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.OpenURI.OpenURI@/org/freedesktop/portal/desktop \
     --call=org.freedesktop.portal.Desktop=org.freedesktop.portal.Email.ComposeEmail@/org/freedesktop/portal/desktop \
-    >/dev/null 2>&1 &
+    >/dev/null 2>&1 {SESSION_LOCK}>&- &
   FILTER_PID=$!
   for _attempt in {1..20}; do
     [[ -S "$SESSION_DIR/reader-portal.sock" ]] && break
@@ -439,15 +456,22 @@ if [[ -x /usr/bin/xdg-dbus-proxy && -d /usr/lib/python3/dist-packages/gi &&
       [[ -e "$system_path" ]] && PORTAL_COMMAND+=(--ro-bind "$system_path" "$system_path")
     done
     PORTAL_COMMAND+=("${DISPLAY_MOUNTS[@]}" "${DISPLAY_ENV[@]}" -- /usr/bin/python3 -P -m priveopdf.app.reader_portal "$SESSION_DIR/attachments")
-    "${PORTAL_COMMAND[@]}" >/dev/null 2>&1 &
+    "${PORTAL_COMMAND[@]}" >/dev/null 2>&1 {SESSION_LOCK}>&- &
     PORTAL_PID=$!
   fi
 fi
 
-# Outside every sandbox: opens only the release page the broker verified, with
-# the user's browser and desktop settings (src/priveopdf/app/release_opener.py).
-"$PROJECT/.venv/bin/python" -P -m priveopdf.app.release_opener \
-  --dir "$SESSION_DIR/ipc" >/dev/null 2>&1 &
+# Outside every sandbox: opens only the release page the broker verified and the
+# email draft confirmed above, with the user's own programs and desktop settings
+# (src/priveopdf/app/release_opener.py). Thunderbird may outlive PriveoPDF and
+# save the user's files, so it gets the user's umask back. The Beta has its own XDG
+# folders, where the user's default programs are not written.
+(
+  umask "$USER_UMASK"
+  [[ -z "${PRIVEOPDF_BETA:-}" ]] || unset XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME
+  exec "$PROJECT/.venv/bin/python" -P -m priveopdf.app.release_opener \
+    --dir "$SESSION_DIR/ipc" --attachments "$SESSION_DIR/attachments"
+) >/dev/null 2>&1 {SESSION_LOCK}>&- &
 OPENER_PID=$!
 
 for xdg_variable in XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME; do
@@ -551,7 +575,7 @@ if [[ "$RUNTIME_BASE" != /tmp && -x /usr/bin/xdg-dbus-proxy &&
     --call=org.a11y.atspi.Registry=org.a11y.atspi.Registry.GetRegisteredEvents@/org/a11y/atspi/registry \
     --broadcast=org.a11y.atspi.Registry=org.a11y.atspi.Registry.EventListenerRegistered@/org/a11y/atspi/registry \
     --broadcast=org.a11y.atspi.Registry=org.a11y.atspi.Registry.EventListenerDeregistered@/org/a11y/atspi/registry \
-    >/dev/null 2>&1 &
+    >/dev/null 2>&1 {SESSION_LOCK}>&- &
   A11Y_PID=$!
   for _attempt in {1..25}; do
     [[ -S "$SESSION_DIR/accessibility.sock" ]] && break
@@ -570,7 +594,7 @@ DOCUMENT_COMMAND+=("${DISPLAY_MOUNTS[@]}" "${DISPLAY_ENV[@]}")
 DOCUMENT_COMMAND+=(-- "$PROJECT/.venv/bin/python" -P -m priveopdf.app.main "$@")
 
 set +e
-"${DOCUMENT_COMMAND[@]}"
+"${DOCUMENT_COMMAND[@]}" {SESSION_LOCK}>&-
 DOCUMENT_STATUS=$?
 set -e
 
@@ -613,10 +637,12 @@ if [[ -e "$SOURCE_REQUEST" || -L "$SOURCE_REQUEST" ]]; then
   for variable in \
     DISPLAY XAUTHORITY WAYLAND_DISPLAY QT_QPA_PLATFORM QT_SCALE_FACTOR \
     XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME XDG_RUNTIME_DIR XDG_STATE_HOME \
-    PRIVEOPDF_DEV PRIVEOPDF_BETA; do
+    XDG_CONFIG_DIRS XDG_CURRENT_DESKTOP XDG_DATA_DIRS PRIVEOPDF_DEV PRIVEOPDF_BETA; do
     value="${!variable:-}"
     [[ -n "$value" ]] && HELPER_ENV+=("$variable=$value")
   done
+  # This helper restarts the app, and keeps its own files private without this umask.
+  umask "$USER_UMASK"
   exec "${HELPER_ENV[@]}" "$PROJECT/.venv/bin/python" -P \
     -m priveopdf.app.source_update_helper \
     --parent-pid "$SOURCE_PARENT_PID" \

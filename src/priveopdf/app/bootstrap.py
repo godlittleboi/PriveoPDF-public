@@ -33,6 +33,7 @@ def run_app(argv: Sequence[str]) -> int:
     from priveopdf.ui.branding import build_app_icon
     from priveopdf.ui.main_window import MainWindow
     from priveopdf.utils import keep_c_numeric_locale
+    from priveopdf.workers.thread_shutdown import collect_garbage_in_gui_thread
 
     application_lock = SourceApplicationLock(PROJECT_ROOT)
     if application_lock.path is not None:
@@ -47,6 +48,7 @@ def run_app(argv: Sequence[str]) -> int:
                 faulthandler.enable(all_threads=True)
         remove_legacy_update_launcher()
         app = QApplication(list(argv))
+        collect_garbage_in_gui_thread(app)
         keep_c_numeric_locale()
         runtime_app_id = get_runtime_app_id()
         app.setApplicationName(runtime_app_id)

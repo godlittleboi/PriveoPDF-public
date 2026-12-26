@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import cast
 
@@ -20,12 +21,14 @@ from priveopdf.app.settings import AppSettings
 from priveopdf.domain.document_context import ToolLaunchContext
 from priveopdf.domain.jobs import (
     CONVERSION_FORMATS,
+    CONVERSION_TIMEOUT_SECONDS,
     TEXT_FORMATS,
     ConversionFormat,
     ConversionOptions,
     JobRequest,
     JobResult,
     OperationType,
+    component_installed,
     conversion_page_limit,
 )
 from priveopdf.domain.page_ranges import parse_page_ranges, validate_page_numbers
@@ -47,6 +50,7 @@ from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.tool_pages.form_tool_page import FormToolPageMixin
 from priveopdf.utils.secure_paths import portable_filename_stem
 from priveopdf.workers.job_runner import PageCountResult, QtJobRunner
+from priveopdf.workers.process_supervisor import ResourceLimits
 
 
 class ConvertPdfPage(FormToolPageMixin, QWidget):
@@ -67,7 +71,11 @@ class ConvertPdfPage(FormToolPageMixin, QWidget):
         self._launch_context: ToolLaunchContext | None = None
         self._result: JobResult | None = None
         self._job_pages: tuple[int, ...] = ()
-        self._job_runner = QtJobRunner(self)
+        self._job_runner = QtJobRunner(
+            self,
+            timeout_seconds=CONVERSION_TIMEOUT_SECONDS,
+            limits=ResourceLimits(cpu_seconds=CONVERSION_TIMEOUT_SECONDS),
+        )
         self._job_runner.finished.connect(self._operation_finished)
         self._job_runner.progress.connect(self._progress)
         self._description = QLabel()
@@ -78,14 +86,15 @@ class ConvertPdfPage(FormToolPageMixin, QWidget):
         self._input = PdfInputPanel(multiple=False, locale=locale)
         self._input.paths_selected.connect(self._handle_files)
         self._document = ElidedLabel()
-        self._source_check = SourceCheck(locale)
+        self._source_check = SourceCheck(locale, page_plan=True)
         self._source_check.changed.connect(self._update_state)
         self._source_check.checked.connect(self._source_counted)
         self._format_label = QLabel()
         self._format = QComboBox()
         self._format.setObjectName("ConversionFormat")
         for output_format in CONVERSION_FORMATS:
-            self._format.addItem("", output_format)
+            if output_format != "pdfa" or component_installed("pdfa"):
+                self._format.addItem("", output_format)
         self._format_label.setBuddy(self._format)
         self._format.currentIndexChanged.connect(self._format_changed)
         self._pages_label = QLabel()
@@ -117,6 +126,7 @@ class ConvertPdfPage(FormToolPageMixin, QWidget):
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key("convert.action")
         self._action_bar.open_pdf_requested.connect(self.output_pdf_requested.emit)
+        self._action_bar.returned.connect(self._update_state)
         self._action_bar.action_requested.connect(self._start)
         self._action_bar.cancel_requested.connect(self._job_runner.cancel)
         panel = SurfacePanel(role="primary")
@@ -148,6 +158,8 @@ class ConvertPdfPage(FormToolPageMixin, QWidget):
             self._output.clear()
             self._propose_output()
             self._settings_changed()
+        elif self._source_check.is_stale(path):
+            self._pages_input.clear()  # Typed for the previous version of the file.
         self._source_check.check([path])
 
     def _source_counted(self, result: object) -> None:
@@ -232,6 +244,7 @@ class ConvertPdfPage(FormToolPageMixin, QWidget):
 
     def _start(self) -> None:
         if self._job_runner.is_running() or self._blocker():
+            self._update_state()
             return
         job = self._build_job()
         self._job_pages = self.page_numbers()
@@ -289,7 +302,7 @@ class ConvertPdfPage(FormToolPageMixin, QWidget):
         else:
             stem = self._output.neutral_stem() or portable_filename_stem(self._input_path.stem)
             targets = tuple(destination / f"{stem}_page-{n}.{self.output_format()}" for n in pages)
-        if any(target.exists() or target.is_symlink() for target in targets):
+        if any(os.path.lexists(target) for target in targets):  # Never raises, unlike Path.
             return tr("convert.required.output_exists", self._locale)
         return ""
 

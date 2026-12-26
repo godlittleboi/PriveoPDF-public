@@ -19,6 +19,7 @@ from priveopdf.domain.forms import (
     MAX_OPTIONS,
     FormField,
     FormReport,
+    drawn_text,
 )
 from priveopdf.domain.jobs import FormOptions
 from priveopdf.domain.watermark_layout import encode_text
@@ -26,9 +27,14 @@ from priveopdf.engine.pdf_compression import (
     SignedPdfError,
     _geometry,
     _reject_signatures,
+    page_boxes,
     pdf_syntax_warnings,
 )
 from priveopdf.utils.validation import validate_pdf_inputs
+
+# Two bevels at most around an empty signature place; a handwritten line has many more.
+# Any curve counts as handwriting: a frame with round corners is refused by caution.
+MAX_FRAME_LINES = 16
 
 
 class FormUnsupported(PdfModError):
@@ -54,12 +60,96 @@ class _Widget:
 def _box(page: pikepdf.Page) -> tuple[float, float, float, float]:
     if page.obj.get("/Rotate", 0) or page.obj.get("/UserUnit", 1) != 1:
         raise FormUnsupported()
-    x0, y0, x1, y1 = map(float, page.cropbox)
-    a, b, c, d = map(float, page.mediabox)
+    (a, b, c, d), (x0, y0, x1, y1) = page_boxes(page)
     x0, y0, x1, y1 = max(a, x0), max(b, y0), min(c, x1), min(d, y1)
     if not (0 < x1 - x0 <= 14400 and 0 < y1 - y0 <= 14400):
         raise FormUnsupported()
     return x0, y0, x1, y1
+
+
+def _inherited(widget: pikepdf.Object, key: str) -> pikepdf.Object | int | None:
+    node = widget
+    for _ in range(32):
+        value = node.get(key)
+        if value is not None:
+            return value
+        node = node.get("/Parent")
+        if not isinstance(node, Dictionary):
+            break
+    return None
+
+
+def field_type(widget: pikepdf.Object) -> pikepdf.Object | int | None:
+    return _inherited(widget, "/FT")
+
+
+def _normal_appearance(widget: pikepdf.Object) -> pikepdf.Object | None:
+    appearance = widget.get("/AP")
+    return appearance.get("/N") if isinstance(appearance, Dictionary) else None
+
+
+def _has_text(value: object) -> bool:
+    return isinstance(value, pikepdf.String) and bool(bytes(value).strip(b"\0\t\n\r \xfe\xff"))
+
+
+def _shows_answer(appearance: object, *, text: bool = True, strokes: bool = False) -> bool:
+    """A field can display text, a picture or a handwritten line that it does not store."""
+    shown = "BI ID EI Do" + " Tj TJ ' \"" * text + " c v y l" * strokes
+    pending, seen, lines = [appearance], set(), 0
+    while pending:
+        item = pending.pop()
+        if not isinstance(item, pikepdf.Stream) or item.objgen in seen:
+            continue
+        seen.add(item.objgen)
+        if item.get("/Subtype") == Name.Image:
+            return True
+        resources = item.get("/Resources")
+        objects = resources.get("/XObject") if isinstance(resources, Dictionary) else None
+        for command in pikepdf.parse_content_stream(item, shown):
+            if isinstance(command, pikepdf.ContentStreamInlineImage):
+                return True
+            operator, operands = str(command.operator), command.operands
+            if operator == "Do" and len(operands):
+                drawn = objects.get(str(operands[0])) if isinstance(objects, Dictionary) else None
+                if not isinstance(drawn, pikepdf.Stream):
+                    return True  # A reader may find the name in the resources above.
+                pending.append(drawn)
+            elif operator in ("c", "v", "y", "l"):
+                # Straight lines may be the frame of an empty place.
+                lines += 1 if operator == "l" else MAX_FRAME_LINES + 1
+                if lines > MAX_FRAME_LINES:
+                    return True
+            elif any(
+                _has_text(part)
+                for operand in operands
+                for part in (operand if isinstance(operand, Array) else (operand,))
+            ):
+                return True
+    return False
+
+
+def is_filled(widget: pikepdf.Object) -> bool:
+    """True when the widget displays an answer, a picture or a signature mark."""
+    kind, value = field_type(widget), _inherited(widget, "/V")
+    flags = _inherited(widget, "/Ff")
+    flags = flags if isinstance(flags, int) else 0
+    appearance = _normal_appearance(widget)
+    if kind == Name.Sig:
+        # A real signature is refused earlier, or left out by the user's explicit choice.
+        contents = value.get("/Contents") if isinstance(value, Dictionary) else None
+        real = isinstance(contents, pikepdf.String) and any(bytes(contents))
+        return not real and _shows_answer(appearance, strokes=True)
+    if kind == Name.Btn:
+        if flags & pikepdf.FormFieldFlag.btn_pushbutton:
+            return _shows_answer(appearance, text=False)
+        return widget.get("/AS", value if isinstance(value, Name) else Name.Off) != Name.Off
+    if isinstance(value, pikepdf.Stream) or (isinstance(value, Array) and len(value)):
+        return True
+    if kind == Name.Ch and not flags & pikepdf.FormFieldFlag.ch_combo:
+        # A list box always displays its choices: only a selection is an answer.
+        selected = _inherited(widget, "/I")
+        return _has_text(value) or (isinstance(selected, Array) and len(selected) > 0)
+    return _has_text(value) or _shows_answer(appearance)
 
 
 def _choices(field: pikepdf.AcroFormField) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -107,6 +197,11 @@ def _widget(pdf: pikepdf.Pdf, index: int, obj: pikepdf.Object) -> _Widget:
         round(top - bottom, 4),
     )
     flags = pikepdf.FormFieldFlag
+    if field.is_text or field.is_choice:
+        # An answer that `value_as_string` reads as empty would be erased by the copy.
+        stored = _inherited(obj, "/V")
+        if not _has_text(stored) and is_filled(obj):
+            raise FormUnsupported()
     limit = MAX_FIELD_TEXT
     choices: tuple[str, ...] = ()
     exports: tuple[str, ...] = ()
@@ -128,7 +223,6 @@ def _widget(pdf: pikepdf.Pdf, index: int, obj: pikepdf.Object) -> _Widget:
         states = [str(key) for key in normal if str(key) != "/Off"]
         if (
             len(states) != 1
-            or "/Off" not in normal
             or not owner.is_indirect
             or "/Kids" not in owner
             or "/V" in obj
@@ -232,7 +326,7 @@ def _widgets(pdf: pikepdf.Pdf) -> list[_Widget]:
     widgets = []
     for index, page in enumerate(pdf.pages):
         for obj in page.obj.get("/Annots", ()):
-            if obj.get("/Subtype") == Name.Widget:
+            if obj is not None and obj.get("/Subtype") == Name.Widget:
                 if len(widgets) >= MAX_FIELDS or obj.objgen not in catalog:
                     raise FormUnsupported()
                 catalog.remove(obj.objgen)
@@ -361,7 +455,7 @@ def _appearance(item: FormField) -> bytes:
         if item.value == "1":
             commands += _circle(center, h / 2, radius * 0.58) + "f "
         if size:
-            encoded = encode_text(item.choices[0]).hex()
+            encoded = encode_text(drawn_text(item.choices[0])).hex()
             offset = (h - size * 0.6) / 2
             commands += f"BT /PF {size:.4f} Tf {h + 2.5:.4f} {offset:.4f} Td <{encoded}> Tj ET "
     elif item.kind == "check":
@@ -370,7 +464,7 @@ def _appearance(item: FormField) -> bytes:
     elif item.value:
         try:
             size = value_size(item)
-            lines = item.value.split("\n")
+            lines = drawn_text(item.value).split("\n")
             for index, line in enumerate(lines):
                 if not line.strip():
                     continue
@@ -416,7 +510,9 @@ def form_render_layer(source: BinaryIO, page_index: int) -> bytes:
         x0, y0, x1, y1 = _box(page)
         areas = []
         for annotation in annotations:
-            if annotation.get("/Subtype") != Name.Widget or annotation.get("/FT") == Name.Sig:
+            if annotation is None or annotation.get("/Subtype") != Name.Widget:
+                continue
+            if annotation.get("/FT") == Name.Sig:
                 continue
             if len(areas) >= MAX_FIELDS:
                 return b""
@@ -582,13 +678,18 @@ def apply_forms(pdf: pikepdf.Pdf, options: FormOptions) -> FormVerification:
         if options.flatten:
             page_index = item.area[0]
             page = pdf.pages[page_index]
+            if not any(number == page_index for number, _ in overlays):
+                # Not at the top: the watermark reads the photocopy, which reads this module.
+                from priveopdf.engine.pdf_watermark import balance_content
+
+                balance_content(pdf, page)
             name = page.add_overlay(appearance, pikepdf.Rectangle(Array(widget.annotation.Rect)))
             overlays[page_index, str(name)] = _appearance(item)
     if options.flatten:
         for page in pdf.pages:
             if "/Annots" in page.obj:
                 page.obj.Annots = Array(
-                    [obj for obj in page.obj.Annots if obj.get("/Subtype") != Name.Widget]
+                    [o for o in page.obj.Annots if o is None or o.get("/Subtype") != Name.Widget]
                 )
         del pdf.Root["/AcroForm"]
     return FormVerification(_geometry(pdf), overlays)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import math
+import re
 import unicodedata
 import zlib
 from dataclasses import dataclass, replace
@@ -52,6 +53,7 @@ class _Run:
     joins: frozenset[int] = frozenset()
     glyphs: GlyphLine | None = None
     standard_spacing: bool = True
+    # Points of the page per unit of the font size.
     scale: float = 1.0
     bounded: bool = False
     ctm: tuple[float, ...] = (1, 0, 0, 1, 0, 0)
@@ -59,7 +61,10 @@ class _Run:
 
     @property
     def text(self) -> str:
-        return self.glyphs.text if self.glyphs else self.data.decode("cp1252", "replace")
+        if self.glyphs:
+            return self.glyphs.text
+        # The reader, which fills in the passage, shows a no-break space as a plain one.
+        return self.data.decode("cp1252", "replace").replace("\xa0", " ")
 
 
 def _decoded_length(stream: Stream, limit: int) -> int:
@@ -136,11 +141,17 @@ def _simple_string(op: ContentStreamInstruction) -> bytes | None:
     return b"".join(chunks)
 
 
-def _scale(matrix) -> float:
-    if len(matrix) != 6 or not all(type(v) in (int, Decimal, float) for v in matrix):
+def _matrix(values) -> pikepdf.Matrix:
+    if len(values) != 6 or not all(type(v) in (int, Decimal, float) for v in values):
         raise TextUnsupported()
-    a, b, c, d, _, _ = map(float, matrix)
-    return math.sqrt(abs(a * d - b * c))
+    return pikepdf.Matrix(*map(float, values))
+
+
+def _scale(matrix: pikepdf.Matrix) -> float:
+    """A point size is a height above the baseline: condensed text only changes its width."""
+    a, b, c, d, _, _ = matrix.shorthand
+    width = math.hypot(a, b)
+    return abs(a * d - b * c) / width if width else 0.0
 
 
 def _runs(ops: list[ContentStreamInstruction], spaces=None) -> list[_Run]:
@@ -151,28 +162,29 @@ def _runs(ops: list[ContentStreamInstruction], spaces=None) -> list[_Run]:
     fill = "g"
     visible = True
     spacing: set[str] = set()
-    scale = 1.0
-    ctm = pikepdf.Matrix()
+    line = ctm = pikepdf.Matrix()
     in_text = False
     stack = []
     for index, op in enumerate(ops):
         key = str(op.operator)
         if key == "q":
-            stack.append((font, size, color, fill, visible, spacing.copy(), scale, ctm))
+            stack.append((font, size, color, fill, visible, spacing.copy(), ctm))
         elif key == "Q":
             if not stack:
                 raise TextUnsupported()
-            font, size, color, fill, visible, spacing, scale, ctm = stack.pop()
+            font, size, color, fill, visible, spacing, ctm = stack.pop()
         elif key == "cm":
             # A printer's coordinates can be in device dots, e.g. 1/1200 inch.
-            scale *= _scale(op.operands)
-            ctm = pikepdf.Matrix(*map(float, op.operands)) @ ctm
+            ctm = _matrix(op.operands) @ ctm
         elif key == "gs":
             font = ""
         elif key in ("BT", "ET"):
             if in_text == (key == "BT"):
                 raise TextUnsupported()
             in_text = key == "BT"
+            line = pikepdf.Matrix()
+        elif key == "Tm":
+            line = _matrix(op.operands)
         elif key == "Tf":
             if len(op.operands) != 2 or not isinstance(op.operands[1], (int, Decimal)):
                 raise TextUnsupported()
@@ -210,7 +222,7 @@ def _runs(ops: list[ContentStreamInstruction], spaces=None) -> list[_Run]:
                     in_text and visible,
                     index + 1,
                     standard_spacing=not spacing,
-                    scale=scale,
+                    scale=_scale(line @ ctm),
                     ctm=ctm.shorthand,
                 )
             )
@@ -415,6 +427,81 @@ def _check_font_encoding(font: object, run: _Run, changed: bytes) -> None:
         raise TextUnsupported()
 
 
+def _outlines(font: Dictionary, shown: str, added: str) -> bool | None:
+    """Ask the embedded font, read by Qt, whether it draws every added letter.
+
+    None when there is no usable font, or when Qt does not find in it the letters that the
+    line already shows: its answer would then prove nothing.
+    """
+    from PySide6.QtCore import QByteArray
+    from PySide6.QtGui import QFont, QRawFont
+
+    from priveopdf.engine.annotation_text import ensure_gui
+
+    descriptor = font.get("/FontDescriptor")
+    if not isinstance(descriptor, Dictionary):
+        return None
+    files = (descriptor.get(key) for key in ("/FontFile", "/FontFile2", "/FontFile3"))
+    program = next((item for item in files if isinstance(item, Stream)), None)
+    if program is None:
+        return None
+    try:
+        _decoded_length(program, _MAX_PAGE_BYTES)
+    except (TextUnsupported, zlib.error):
+        return None
+    ensure_gui()
+    raw = QRawFont(QByteArray(program.read_bytes()), 100, QFont.HintingPreference.PreferNoHinting)
+
+    def drawn(text: str) -> bool:
+        glyphs = [raw.glyphIndexesForString(c) for c in set(text) if not c.isspace()]
+        # Glyph 0 is the "missing letter" box; an emptied glyph keeps its number.
+        return all(g and g[0] and not raw.pathForGlyph(g[0]).isEmpty() for g in glyphs)
+
+    return drawn(added) if raw.isValid() and drawn(shown) else None
+
+
+def _lacks_letters(page: pikepdf.Page, runs: list[_Run], run: _Run, line: str) -> bool:
+    """Tell whether the original font prints nothing for a letter new to this run.
+
+    An embedded font often holds only the letters of its document, and its encoding does
+    not say which ones.
+    """
+    added = set(line.encode("cp1252", "ignore")) - set(run.data)
+    fonts = page.resources.get("/Font")
+    font = fonts.get(run.font) if isinstance(fonts, Dictionary) else None
+    # A new line is always redrawn. A custom encoding is refused by _check_encoding.
+    if (
+        not added
+        or "\n" in line
+        or not isinstance(font, Dictionary)
+        or isinstance(font.get("/Encoding"), Dictionary)
+    ):
+        return False
+    if "/Widths" in font:
+        first, widths = int(font.get("/FirstChar", 0)), font.Widths
+        default = font.get("/FontDescriptor", Dictionary()).get("/MissingWidth", 0)
+        if any(
+            (widths[c - first] if 0 <= c - first < len(widths) else default) <= 0 for c in added
+        ):
+            return True
+    # WinAnsi 0xAD is a visible hyphen.
+    shown, new = (
+        bytes(data).replace(b"\xad", b"-").decode("cp1252", "ignore") for data in (run.data, added)
+    )
+    outlined = _outlines(font, shown, new)
+    if outlined is not None:
+        return not outlined
+    if not re.match(r"/[A-Z]{6}\+", str(font.get("/BaseFont", ""))):
+        return False
+    # The last proof available: the letter is already shown on the page.
+    for other in runs:
+        if other.visible and other.font == run.font:
+            added -= set(other.data)
+            if other.glyphs:
+                added -= {c for glyph in other.glyphs.glyphs for c in glyph.raw}
+    return bool(added)
+
+
 def _fonts(page: pikepdf.Page, changes: list[TextChange]) -> dict[str, Name]:
     # Both dictionaries can be inherited from or shared with other pages.
     names = sorted({change.font for change in changes if change.font in TEXT_FONTS})
@@ -458,11 +545,10 @@ def _replacement(
             continue
         if change.font or change.size:
             selected = fonts[change.font] if change.font else Name(run.font)
-            result.append(
-                ContentStreamInstruction(
-                    [selected, change.size or run.size], pikepdf.Operator("Tf")
-                )
-            )
+            size = run.size
+            if change.size:
+                size = change.size / _points(run)
+            result.append(ContentStreamInstruction([selected, size], pikepdf.Operator("Tf")))
         if change.ink:
             if run.color is None:
                 raise TextUnsupported()
@@ -479,6 +565,13 @@ def _replacement(
     if offset < len(run.data):
         result.append(show(run.data[offset:]))
     return result
+
+
+def _points(run: _Run) -> float:
+    """A chosen size is in points of the page: many PDFs scale their font with a matrix."""
+    if not 1e-6 <= run.scale <= 1e6:
+        raise TextUnsupported()
+    return run.scale
 
 
 def _line_origin(ops: list[ContentStreamInstruction], run: _Run) -> tuple[float, ...]:
@@ -529,17 +622,19 @@ def _source_colour(run: _Run):
     raise TextUnsupported()
 
 
-def _style_context(doc, run: _Run, face: str, prefix: int, suffix: int, explicit_ink: bool):
+def _style_context(
+    doc, run: _Run, face: str, size: float, prefix: int, suffix: int, explicit_ink: bool
+):
     from PySide6.QtGui import QTextCursor
 
     from priveopdf.text_layout import Style
 
     if not prefix and not suffix:
         return
-    if face not in TEXT_FONTS or float(run.size) > 2000:
+    if face not in TEXT_FONTS or size > 2000:
         raise TextUnsupported()
     fmt = Style(face, 1, "black", False).format()
-    fmt.setFontPointSize(float(run.size))
+    fmt.setFontPointSize(size)
     if explicit_ink:
         fmt.setForeground(_source_colour(run))
     # The original data is WinAnsi, so one byte is exactly one UTF-16 code unit.
@@ -641,16 +736,15 @@ def _reshaped(
     text = prefix.decode("cp1252") + text + suffix.decode("cp1252")
     base = str(page.resources.Font[run.font].get("/BaseFont", "")).lstrip("/")
     font = change.font or (base if base in TEXT_FONTS else "Helvetica")
-    points = bool(change.size or any(s.size for s in change.spans))
-    scale = run.scale * _scale(matrix) if points and run.glyphs else 1.0
-    if not 1e-6 <= scale <= 1e6:
-        raise TextUnsupported()
-    size = change.size or round(float(run.size) * scale)
     if run.glyphs:
         font = change.font or (base if base in TEXT_FONTS else _local_face(base))
-        size = change.size or min(72, max(1, size))
-    if not 1 <= size <= 72:
-        raise TextUnsupported()
+    scale = _points(run)
+    source_size = float(run.size) * scale
+    size = change.size or min(72, max(1, round(source_size)))
+    # Shape in points when a size was chosen. Otherwise scale the whole points
+    # that Qt lays out to the exact original size, with the unselected words.
+    points = bool(change.size or any(s.size for s in change.spans))
+    sx = sy = 1 / scale if points else float(run.size) / size
     mark = Mark(0, "text", ((0, 0), (14400, 14400)), change.ink or "black", size, text, font=font)
     doc = layout_document(mark)
     if change.spans:
@@ -658,6 +752,12 @@ def _reshaped(
 
         from priveopdf.text_layout import apply_spans
 
+        if points and not change.size:
+            cursor = QTextCursor(doc)
+            cursor.select(QTextCursor.SelectionType.Document)
+            fmt = QTextCharFormat()
+            fmt.setFontPointSize(source_size)
+            cursor.mergeCharFormat(fmt)
         if not change.ink:
             cursor = QTextCursor(doc)
             cursor.select(QTextCursor.SelectionType.Document)
@@ -665,20 +765,17 @@ def _reshaped(
             fmt.setForeground(_source_colour(run))
             cursor.mergeCharFormat(fmt)
         apply_spans(doc, change.spans, len(prefix))
-    _style_context(doc, run, base, len(prefix), len(suffix), bool(change.ink or change.spans))
+    context_size = float(run.size) / sy
+    explicit_ink = bool(change.ink or change.spans)
+    _style_context(doc, run, base, context_size, len(prefix), len(suffix), explicit_ink)
     height = math.ceil(doc.size().height())
     width = max(2, math.ceil(doc.idealWidth()) + 2)
     if width > 14400 or height > 14400 or doc.lineCount() != doc.blockCount():
         raise TextUnsupported()
     x = 0.0
-    sx = sy = 1.0
     if run.glyphs:
         glyphs = run.glyphs.glyphs
         x = glyphs[start].x * float(run.size) / 1000
-        if points:
-            sx = sy = 1 / scale
-        else:
-            sx = sy = float(run.size) / size
         if end < len(glyphs) or run.bounded:
             right = glyphs[end - 1].x + glyphs[end - 1].advance
             if end < len(glyphs):
@@ -1291,11 +1388,21 @@ def _rewrite(pdf: pikepdf.Pdf, page: pikepdf.Page, changes: list[TextChange]) ->
             run = measured.get(run.index, run)
             if run.limit is not None:
                 raise TextAmbiguous()
-            if line and (change.spans or run.bounded) and not run.glyphs:
-                if run.index in locations or run.index in shaped:
+            missing = not run.glyphs and not change.font and _lacks_letters(page, runs, run, line)
+            if (
+                line
+                and not run.glyphs
+                and (change.spans or run.bounded or (missing and run.standard_spacing))
+            ):
+                if run.index in shaped or (run.index in locations and not missing):
                     raise TextUnsupported()
                 run = _measure(page, ops, run)
                 measured[run.index] = run
+                # Earlier corrections of this line follow it to the redrawn words.
+                mapped[run.index] = [
+                    (first, last, text.decode("cp1252"), entry)
+                    for first, last, text, entry in locations.pop(run.index, [])
+                ]
             if run.glyphs:
                 mapped.setdefault(run.index, []).append((start, end, line, change))
                 continue
@@ -1303,7 +1410,8 @@ def _rewrite(pdf: pikepdf.Pdf, page: pikepdf.Page, changes: list[TextChange]) ->
             if run.index in shaped:
                 raise TextAmbiguous()
             if (
-                change.font.startswith("@")
+                missing
+                or change.font.startswith("@")
                 or "\n" in line
                 or line.encode("cp1252", "ignore").decode("cp1252") != line
             ) and line:
@@ -1313,6 +1421,11 @@ def _rewrite(pdf: pikepdf.Pdf, page: pikepdf.Page, changes: list[TextChange]) ->
                 shaped[run.index] = change, line, start, end
                 continue
             text = line.encode("cp1252")
+            if b"\xa0" in run.data[start:end] and line != needle:
+                # Keep the no-break spaces that the reader could not show.
+                left, right, content = _changed_words(needle, line)
+                text = run.data[start : start + left] + content.encode("cp1252")
+                text += run.data[end - right : end]
             _check_encoding(page, run, b"" if change.font else text)
             locations.setdefault(run.index, []).append((start, end, text, change))
     fonts = _fonts(page, changes)

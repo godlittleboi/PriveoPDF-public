@@ -36,8 +36,7 @@ except ImportError:  # pragma: no cover - resource is POSIX-only.
 from priveopdf.domain.edits import Mark
 from priveopdf.domain.forms import MAX_FIELDS, FormField
 from priveopdf.domain.jobs import (
-    OCR_CPU_SECONDS,
-    OCR_TIMEOUT_SECONDS,
+    LONG_JOB_BUDGETS,
     PASSWORD_OPERATIONS,
     ConversionFormat,
     ConversionOptions,
@@ -645,21 +644,21 @@ def detect_source_bucket(path: Path) -> str:
 
 
 def run_isolated_job(job: JobRequest) -> JobResult:
-    """The isolated worker, with the production delay and CPU budget for OCR (OCR10)."""
+    """The isolated worker, with the production delay and CPU budget of the tool."""
 
-    if job.operation is OperationType.OCR_PDF:
+    if job.operation in LONG_JOB_BUDGETS:
+        delay, cpu_seconds = LONG_JOB_BUDGETS[job.operation]
         return ProcessSupervisor(
-            timeout_seconds=OCR_TIMEOUT_SECONDS,
-            limits=ResourceLimits(cpu_seconds=OCR_CPU_SECONDS),
+            timeout_seconds=delay, limits=ResourceLimits(cpu_seconds=cpu_seconds)
         ).run_job(job)
     return _run_isolated_default(job)
 
 
 def _case_timeout_sec(case: ToolCase, options: CorpusRunOptions) -> int | None:
-    """OCR keeps its production delay (OCR10); every other tool uses the option."""
+    """A tool with its own production delay keeps it; every other tool uses the option."""
 
-    if options.timeout_sec and case.operation is OperationType.OCR_PDF:
-        return max(options.timeout_sec, int(OCR_TIMEOUT_SECONDS))
+    if options.timeout_sec and case.operation in LONG_JOB_BUDGETS:
+        return max(options.timeout_sec, LONG_JOB_BUDGETS[case.operation][0])
     return options.timeout_sec
 
 

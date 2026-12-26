@@ -27,6 +27,7 @@ class CachedDocumentMetadata:
     page_count: int | None = None
     # Known only from a page count; an inspection leaves it unknown.
     signed: bool | None = None
+    encrypted: bool = False
 
 
 def local_file_fingerprint(path: Path) -> LocalFileFingerprint | None:
@@ -79,12 +80,13 @@ class DocumentMetadataCache:
             previous = self._entries.get(fingerprint)
             page_count = inspection.page_count
             signed: bool | None = inspection.signed
+            encrypted = inspection.is_encrypted
             if page_count is None and previous is not None:
                 page_count = previous.page_count
-                signed = previous.signed
+                signed, encrypted = previous.signed, previous.encrypted
             self._store_locked(
                 fingerprint,
-                CachedDocumentMetadata(inspection=inspection, page_count=page_count, signed=signed),
+                CachedDocumentMetadata(inspection, page_count, signed, encrypted),
             )
 
     def store_page_count(
@@ -92,6 +94,7 @@ class DocumentMetadataCache:
         fingerprint: LocalFileFingerprint,
         page_count: int,
         signed: bool | None = None,
+        encrypted: bool = False,
     ) -> None:
         if not isinstance(page_count, int) or isinstance(page_count, bool) or page_count < 0:
             raise ValueError("page_count must be a non-negative integer")
@@ -102,7 +105,7 @@ class DocumentMetadataCache:
             inspection = None if previous is None else previous.inspection
             self._store_locked(
                 fingerprint,
-                CachedDocumentMetadata(inspection=inspection, page_count=page_count, signed=signed),
+                CachedDocumentMetadata(inspection, page_count, signed, encrypted),
             )
 
     def clear(self) -> None:

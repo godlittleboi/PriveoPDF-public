@@ -14,4 +14,4 @@ Un PDF local. Le document source est conservé. Les liens et annotations PDF son
 
 ## Limites
 
-LibreOffice, python3-uno, Bubblewrap et prlimit sont nécessaires sous Linux. Les macros et la mise à jour des liens sont désactivées. La pagination et les polices peuvent varier. Jusqu’à 64 Mio en entrée.
+LibreOffice, python3-uno, Bubblewrap et prlimit sont nécessaires sous Linux. Les macros et la mise à jour des liens sont désactivées. La pagination et les polices peuvent varier. Une date automatique dont la langue n’est pas précisée suit celle de votre session. Jusqu’à 64 Mio en entrée.

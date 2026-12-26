@@ -35,10 +35,8 @@ def open_dialog_directory(settings: AppSettings) -> str:
     documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
     if documents:
         candidates.append(Path(documents))
-    for candidate in candidates:
-        if candidate.is_absolute() and candidate.is_dir():
-            return str(candidate)
-    return ""
+    # Path.is_dir raises on a lost share or a closed folder; os.path answers False.
+    return str(next(filter(os.path.isdir, filter(Path.is_absolute, candidates)), ""))
 
 
 def choose_pdf_files(

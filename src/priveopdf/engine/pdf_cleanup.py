@@ -171,10 +171,16 @@ def clean_structure(pdf: pikepdf.Pdf, size: int, *, remove_attachments: bool) ->
         _drop(page.obj, _PAGE)
     # Remove metadata from embedded images and form XObjects too, leaving
     # resource dictionaries untouched: their key names can be chosen freely.
+    # Only the values of /Properties describe a graphic placed by Adobe software.
     images = PhotoMetadata()
     for obj in _dictionaries(pdf):
         if obj.is_indirect and obj.objgen in removed:
             raise CleanupRefused()
+        properties = obj.get("/Properties")
+        if isinstance(properties, pikepdf.Dictionary):
+            for described in properties.values():
+                if isinstance(described, pikepdf.Dictionary):
+                    _drop(described, {"/Metadata", "/PieceInfo", "/Title", "/Creator"})
         if isinstance(obj, pikepdf.Stream):
             _drop(obj, {"/Metadata", "/PieceInfo", "/LastModified"})
             try:

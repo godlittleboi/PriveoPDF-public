@@ -39,14 +39,16 @@ from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.tool_specs import TOOL_SPECS_BY_KEY
 from priveopdf.ui.workspace_state import WorkspaceDocument
 from priveopdf.workers.job_runner import QtJobRunner
+from priveopdf.workers.process_supervisor import DEFAULT_TIMEOUT_SECONDS, ResourceLimits
 from priveopdf.workers.render_client import RemotePdfDocument as QPdfDocument
 
 VIEW_MIN_HEIGHT = 240
 
 
 def _identity(path: Path) -> tuple[int, ...]:
+    """Version of the file itself: a link is followed, as the job does."""
     try:
-        s = path.stat(follow_symlinks=False)
+        s = path.stat()
     except OSError:
         return ()
     return (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
@@ -131,6 +133,8 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
     READY_STATUS_KEY = ""
     FRESH_BLOCKER_KEY = ""
     ALLOW_UNSIGNED_COPY = True
+    SIGNED_HELP_KEY = "source.signed_help"
+    JOB_SECONDS = int(DEFAULT_TIMEOUT_SECONDS)
 
     def __init__(self, locale: Locale = "en", settings: AppSettings | None = None) -> None:
         super().__init__()
@@ -147,7 +151,11 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
 
         self._document = QPdfDocument(self)
         self._document.loaded.connect(self._document_loaded)
-        self._job_runner = QtJobRunner(self)
+        self._job_runner = QtJobRunner(
+            self,
+            timeout_seconds=self.JOB_SECONDS,
+            limits=ResourceLimits(cpu_seconds=self.JOB_SECONDS),
+        )
         self._job_runner.finished.connect(self._job_finished)
         self._job_runner.progress.connect(self._job_progress)
 
@@ -159,7 +167,9 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
         self._input_panel = PdfInputPanel(multiple=False, locale=locale)
         self._input_panel.paths_selected.connect(self._handle_files)
         # L4: a protected or damaged source is reported under it.
-        self._source_check = SourceCheck(locale, unsigned_copy=self.ALLOW_UNSIGNED_COPY)
+        self._source_check = SourceCheck(
+            locale, unsigned_copy=self.ALLOW_UNSIGNED_COPY, signed_help=self.SIGNED_HELP_KEY
+        )
         self._source_check.changed.connect(self._source_check_changed)
         # E2: the page names the file it will act on, with its page count.
         self._input_status = QLabel()
@@ -364,6 +374,7 @@ class ViewerToolPage(RenderedSourceMixin, QWidget):
 
     def _start(self) -> None:
         if self._job_runner.is_running() or self._blocker():
+            self._update_action_state()
             return
         try:
             job = self._build_job()

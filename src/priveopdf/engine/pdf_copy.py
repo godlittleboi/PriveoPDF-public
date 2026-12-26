@@ -22,6 +22,7 @@ from priveopdf.engine.pdf_compression import (
     _reject_signatures,
     pdf_syntax_warnings,
     reject_decompression_bombs,
+    unreadable_pdf,
 )
 from priveopdf.utils.secure_paths import atomic_write_no_replace
 from priveopdf.utils.validation import validate_pdf_inputs
@@ -108,8 +109,8 @@ def run_copy_job(
                     raise InvalidPdfError()
         except pikepdf.PasswordError:
             raise EncryptedPdfError() from None
-        except pikepdf.PdfError:
-            raise InvalidPdfError() from None
+        except pikepdf.PdfError as exc:
+            raise unreadable_pdf(exc) from None
 
         def write_and_verify(output: BinaryIO) -> None:
             if options.bookmark_pages:
@@ -120,6 +121,9 @@ def run_copy_job(
                 return
             size = expected[2]
             blocks = (size + _BLOCK - 1) // _BLOCK
+            # The progress protocol accepts at most 1,000 steps, whatever the size.
+            steps = blocks * 2
+            stride = (steps + 999) // 1000
             for verify in (False, True):
                 original.seek(0)
                 output.seek(0)
@@ -133,7 +137,9 @@ def run_copy_job(
                             raise OutputWriteError()
                     elif output.write(data) != length:
                         raise OutputWriteError()
-                    progress((blocks if verify else 0) + index + 1, blocks * 2)
+                    done = (blocks if verify else 0) + index + 1
+                    if done % stride == 0 or done == steps:
+                        progress((done + stride - 1) // stride, (steps + stride - 1) // stride)
                 if original.read(1):
                     raise InputPathError()
             if output.read(1):

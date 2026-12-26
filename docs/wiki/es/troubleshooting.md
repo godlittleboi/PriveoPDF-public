@@ -5,13 +5,16 @@
 Compruebe que el archivo exista, termine en `.pdf` y pueda leerse en otra aplicación. Al cargar un PDF inutilizable, la herramienta muestra un aviso bajo el origen y desactiva el botón de acción. Al unir o insertar páginas, el aviso identifica el archivo afectado.
 
 - Si se solicita contraseña, pulse [Desbloquear PDF](features/unlock_pdf.md). Si el PDF se abre sin contraseña pero restringe el uso, la copia puede perder esas restricciones.
+- Si el PDF está cifrado con un certificado u otro sistema y tiene la clave P12 o PFX, descifre una copia con **Más → Cifrado con certificado**.
 - Si el documento es ilegible o está dañado, seleccione otro con **Cambiar PDF**. Para algunos defectos del índice puede intentar [reparar una copia](features/compress.md).
 
 ## Una operación no empieza
 
 Revise las páginas seleccionadas, los campos destacados y el destino. Elija un nombre libre y distinto del original para la copia. Debajo del botón se indica el motivo del bloqueo.
 
-Use cifras del 0 al 9, guiones y comas para indicar los intervalos, por ejemplo `1-3,5`. Tanto los números de página como el total de una selección se limitan a 100 000.
+Use cifras del 0 al 9, guiones y comas para indicar los intervalos, por ejemplo `1-3,5`. Separe dos páginas con una coma: `1 2` se rechaza y no se lee como la página 12. Tanto los números de página como el total de una selección se limitan a 100 000.
+
+Si otro programa vuelve a guardar el PDF con la herramienta abierta, la acción se rechaza: las páginas elegidas ya no corresponden al archivo. Vuelva a cargarlo con **CAMBIAR PDF**.
 
 ## La estructura del PDF es demasiado grande
 

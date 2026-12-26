@@ -13,7 +13,7 @@ from priveopdf.utils.validation import prepare_pdf_output_path
 
 
 def _identity(path: Path) -> tuple[int, ...]:
-    info = path.stat(follow_symlinks=False)
+    info = path.stat()
     if not stat.S_ISREG(info.st_mode):
         raise InputPathError()
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)

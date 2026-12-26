@@ -28,6 +28,7 @@ from priveopdf.domain.jobs import (
     SignatureCheck,
     SignOptions,
     UnlockOptions,
+    portable_pdf_password,
     validate_pdf_password,
 )
 from priveopdf.ui.components import (
@@ -248,7 +249,7 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
         self._profile.currentIndexChanged.connect(self._destination_changed)
         self._expected.textChanged.connect(self._destination_changed)
         self._consent.toggled.connect(self._consent_changed)
-        self._password.textChanged.connect(lambda: self._consent.setChecked(False))
+        self._password.textChanged.connect(self._password_typed)
         self.set_locale(locale)
         if signatures:
             self._mode.setCurrentIndex(1)
@@ -306,6 +307,10 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
     def _verifying(self) -> bool:
         return self._protecting and self._mode.currentIndex() == 2
 
+    def _lifting(self) -> bool:
+        """Unlock a PDF that opens without password: only its owner password lifts the limits."""
+        return not self._protecting and self._source_check.restricted()
+
     def _busy(self) -> bool:
         return self._job_runner.is_running() or self._verifier.is_running()
 
@@ -329,11 +334,6 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
         if self._signing or self._verifying:
             key = "cert.sign_action" if self._signing else "cert.verify_action"
         self._action_bar.set_action_text_key(key)
-        label = "password.new" if self._protecting else "password.known"
-        self._password_label.setText(
-            tr("cert.unlock_label" if self._signing else label, self._locale)
-        )
-        self._password.setAccessibleName(self._password_label.text())
         self._cert_help.setText(
             tr("cert.sign_help" if self._signing else "extra.proof_intro", self._locale)
         )
@@ -364,8 +364,10 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
             return
         identity = _identity(path)
         if path == self._input_path and identity == self._source_identity:
-            # L4: the same file may have changed (unlocked in place): check it again.
-            self._source_check.check([path])
+            # L4: the same file may have changed (unlocked in place): check it again,
+            # but never put a warning in place of the result that replaced it (L1).
+            if self._result is None:
+                self._source_check.check([path])
             return
         self._clear_passwords()
         self._reset_permissions()
@@ -426,11 +428,19 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
         self._show_confirm.setChecked(False)
         self._clear_owner()
 
+    def _password_typed(self) -> None:
+        self._consent.setChecked(False)
+        if self._replaced_input and self._result is not None and self._result.success:
+            self._destination_changed()
+
     def _destination_changed(self) -> None:
         self._consent.setChecked(False)
         self._result = None
         self._verification = None
         self._action_bar.clear_result()
+        if self._input_path is not None and self._source_check.is_stale(self._input_path):
+            # The result of a replacement is gone: its file is now the source.
+            self._source_check.check([self._input_path])
         self._update_state()
 
     def _build_job(self) -> JobRequest:
@@ -557,6 +567,8 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
         if result.success and not self._replaced_input:
             # Next free name first: a destination change clears the displayed result.
             self._output.refresh()
+        if result.success and self._replaced_input and self._input_path is not None:
+            self._source_identity = _identity(self._input_path)
         self._result = result
         self._password.setAccessibleName(self._password_label.text())
         self._confirm.setAccessibleName(self._confirm_label.text())
@@ -609,6 +621,8 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
             return tr("password.required", self._locale)
         if not valid_password:
             return tr("password.invalid", self._locale)
+        if self._protecting and not portable_pdf_password(self._password.text()):
+            return tr("password.not_portable", self._locale)
         if not matches:
             return tr("password.mismatch", self._locale)
         if self._restricted():
@@ -619,6 +633,8 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
                 validate_pdf_password(owner)
             except (TypeError, ValueError):
                 return tr("password.invalid", self._locale)
+            if not portable_pdf_password(owner):
+                return tr("password.not_portable", self._locale)
             if owner == self._password.text():
                 return tr("password.owner_distinct", self._locale)
             if owner != self._owner_confirm.text():
@@ -711,11 +727,25 @@ class PasswordPdfPage(FormToolPageMixin, QWidget):
         self._confirm.setVisible(self._protecting and not self._signing and asks_password)
         self._confirm_label.setVisible(self._protecting and not self._signing and asks_password)
         valid_password, matches = self._password_state()
-        help_key = "password.help" if self._protecting else "password.help_known"
+        label_key, help_key = (
+            ("password.new", "password.help")
+            if self._protecting
+            else ("password.known", "password.help_known")
+        )
         if self._signing:
-            help_key = "cert.unlock_help"
+            label_key, help_key = "cert.unlock_label", "cert.unlock_help"
+        elif self._lifting():
+            label_key, help_key = "password.owner", "password.help_restricted"
+        self._password_label.setText(tr(label_key, self._locale))
+        self._password.setAccessibleName(self._password_label.text())
         if self._password.text() and not valid_password:
             help_key = "password.invalid"
+        elif (
+            self._protecting
+            and not self._signing
+            and not portable_pdf_password(self._password.text())
+        ):
+            help_key = "password.not_portable"
         elif self._protecting and self._confirm.text() and not matches:
             help_key = "password.mismatch"
         self._password_help.setText(tr(help_key, self._locale))

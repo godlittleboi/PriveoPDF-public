@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import math
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import pikepdf
@@ -15,9 +16,11 @@ from priveopdf.domain.edits import (
     MAX_MARKS,
     MAX_POINTS,
     MAX_STROKE,
+    MAX_WEIGHT,
     TEXT_FONTS,
     Mark,
     check_marks,
+    mark_weight,
 )
 from priveopdf.engine.pdf_watermark import _rotation, page_box
 
@@ -77,6 +80,36 @@ def _colour(obj: Dictionary, kind: str) -> str:
     return min(INKS, key=lambda k: math.dist(INKS[k], [x * 255 for x in rgb]))
 
 
+def _text_colour(obj: Dictionary, style: str) -> str:
+    """Letters take the last fill of /DA. The /C of a free text paints its background."""
+    words = style.split()
+    fills = [i for i, word in enumerate(words) if word in ("g", "rg", "k")]
+    if not fills:
+        return "black"
+    count = {"g": 1, "rg": 3, "k": 4}[words[fills[-1]]]
+    try:
+        fill = [min(1.0, max(0.0, float(v))) for v in words[: fills[-1]][-count:]]
+    except ValueError:
+        return "black"
+    if len(fill) != count:
+        return "black"
+    rgb = [(1 - v) * (1 - fill[3]) for v in fill[:3]] if count == 4 else fill * (3 // count)
+    if max(rgb) - min(rgb) < 0.2:
+        # By distance alone a grey would turn red or green, and a light one white.
+        ink = "white" if min(rgb) > 0.9 else "black"
+    else:
+        ink = min(INKS, key=lambda k: math.dist(INKS[k], [v * 255 for v in rgb]))
+    if (
+        ink in ("white", "yellow")
+        and len(obj.get("/C", Array()))
+        and obj.get("/PriveoNote") is not True
+        and _colour(obj, "text") != ink
+    ):
+        # A copy loses this background: the text must stay readable, and be offered for deletion.
+        return "black"
+    return ink
+
+
 def _simple_link(obj: Dictionary) -> bool:
     """Inspect the action kind only. Never follow a link or send its target to the UI."""
     from priveopdf.app.reader_portal import valid_https
@@ -129,7 +162,8 @@ def _read_one(page: pikepdf.Page, number: int, index: int, obj: Dictionary) -> M
         or (kind == "existing_stamp" and not _image_stamp(obj))
         or obj.get("/Type", Name.Annot) != Name.Annot
         or any(
-            not isinstance(obj[k], String) or len(bytes(obj[k])) > 4096
+            # The text has its own limits: mark_text and the weight of the page.
+            not isinstance(obj[k], String) or (k != "/Contents" and len(bytes(obj[k])) > 4096)
             for k in ("/NM", "/T", "/Subj", "/CreationDate", "/Contents")
             if k in obj
         )
@@ -149,7 +183,7 @@ def _read_one(page: pikepdf.Page, number: int, index: int, obj: Dictionary) -> M
     points = (display(left, top), display(right, bottom))
     if kind in ("existing_link", "existing_stamp"):
         return Mark(number, kind, points, origin=index)
-    colour = _colour(obj, kind)
+    colour = "black" if kind == "text" else _colour(obj, kind)
     size = 2
     text = ""
     font = "Helvetica-Bold"
@@ -157,18 +191,21 @@ def _read_one(page: pikepdf.Page, number: int, index: int, obj: Dictionary) -> M
     rich = ""
     if kind == "text":
         text = str(obj.Contents).replace("\r\n", "\n").replace("\r", "\n")
+        style = str(obj.get("/DA", ""))
+        if len(style) > 1024:
+            raise ValueError("annotation style")
         face = str(obj.get("/PriveoFont", "")).removeprefix("/")
         if face in TEXT_FONTS:
             font = face
+        elif not re.search(r"/\S*(?:Bold|B[oO]\b|BI\b)", style):
+            font = "Helvetica"
         for key in ("/PriveoLayout", "/PriveoFamily"):
             if key in obj and (not isinstance(obj[key], String) or len(bytes(obj[key])) > 500000):
                 raise ValueError("invalid format")
         font = str(obj.get("/PriveoFamily", font))
         rich = str(obj.get("/PriveoLayout", ""))
         underline = obj.get("/PriveoUnderline") is True
-        style = str(obj.get("/DA", ""))
-        if len(style) > 1024:
-            raise ValueError("annotation style")
+        colour = _text_colour(obj, style)
         match = re.search(r"\s([0-9.]{1,12})\s+Tf\b", style)
         size = max(5, min(72, round(float(match[1])))) if match else 12
         if obj.get("/PriveoNote") is True:
@@ -207,7 +244,7 @@ def _read_one(page: pikepdf.Page, number: int, index: int, obj: Dictionary) -> M
                 raise ValueError("unsupported arrow")
             a, b, c, d = _coords(obj.L, 4)
             points = (display(a, b), display(c, d))
-    return Mark(
+    mark = Mark(
         number,
         kind,
         points,
@@ -219,14 +256,25 @@ def _read_one(page: pikepdf.Page, number: int, index: int, obj: Dictionary) -> M
         underline=underline,
         rich=rich,
     )
+    if (
+        kind == "text"
+        and not any(k in obj for k in ("/PriveoFont", "/PriveoFamily", "/PriveoLayout"))
+        and mark.fit_text()[0] < size
+    ):
+        # Another program wrapped this text in its frame. An empty layout wraps it
+        # too, instead of shrinking it to a single line. It needs the height of a
+        # line: without that room above the edge of the page, the text shrinks.
+        x, y, r, b = mark.bounds
+        b = max(b, y + 1.25 * size)
+        if b <= (x1 - x0 if turn % 2 else y1 - y0):
+            return replace(mark, points=((x, y), (r, b)), rich="[[],[],[]]")
+    return mark
 
 
 def editable_marks(page: pikepdf.Page, number: int) -> tuple[Mark, ...]:
     annotations = page.obj.get("/Annots", Array())
     if not isinstance(annotations, Array) or len(annotations) > 10000:
         raise ValueError("invalid annotations")
-    if float(page.obj.get("/UserUnit", 1)) != 1:
-        return ()
     linked = {
         obj[k].objgen
         for obj in annotations
@@ -235,7 +283,7 @@ def editable_marks(page: pikepdf.Page, number: int) -> tuple[Mark, ...]:
         if isinstance(obj.get(k), Dictionary)
     }
     result = []
-    points = 0
+    points = weight = 0
     for index, obj in enumerate(annotations):
         if not isinstance(obj, Dictionary) or obj.objgen in linked:
             continue
@@ -243,6 +291,10 @@ def editable_marks(page: pikepdf.Page, number: int) -> tuple[Mark, ...]:
             mark = _read_one(page, number, index, obj)
         except (ValueError, TypeError, OverflowError, KeyError, AttributeError, pikepdf.PdfError):
             continue
+        cost = mark_weight(mark)
+        if weight + cost > MAX_WEIGHT:
+            continue
+        weight += cost
         points += len(mark.points)
         if points > MAX_POINTS or len(result) >= MAX_MARKS:
             break

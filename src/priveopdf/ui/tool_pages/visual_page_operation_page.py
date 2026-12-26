@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import uuid
+from collections import Counter
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -21,6 +23,7 @@ from priveopdf.domain.document_context import ToolLaunchContext
 from priveopdf.domain.errors import DangerousOutputError
 from priveopdf.domain.jobs import JobRequest, JobResult, OperationType
 from priveopdf.domain.page_plans import (
+    MAX_SPLIT_FILES,
     PageOutputGroupModel,
     PageSelectionModel,
     SplitPlanModel,
@@ -59,6 +62,7 @@ from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.ui.tool_pages.page_tool_mixin import PageToolMixin
 from priveopdf.ui.tool_specs import ToolSpec, tool_spec_for_operation
+from priveopdf.utils.secure_paths import portable_filename_stem
 from priveopdf.workers.job_runner import PageCountResult, QtJobRunner, QtPageCountRunner
 
 MAX_SPLIT_OUTPUT_GROUPS = 4
@@ -95,7 +99,7 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._split_group_counter = 0
         self._split_groups: dict[str, PageOutputGroupWidget] = {}
         self._manual_dirty = False
-        self._syncing_manual = False
+        self._following_text = False
 
         self._job_runner = QtJobRunner(self)
         self._page_count_runner = QtPageCountRunner(self)
@@ -111,7 +115,7 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._input_panel = PdfInputPanel(multiple=False, locale=locale)
         self._input_panel.paths_selected.connect(self._handle_files)
         # L4: a protected or damaged source is reported under it.
-        self._source_check = SourceCheck(locale)
+        self._source_check = SourceCheck(locale, page_plan=True)
         self._source_check.changed.connect(self._update_action_state)
         # E2: the page names the file it will act on, with its page count.
         self._input_status = QLabel()
@@ -213,6 +217,7 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._output.changed.connect(self._output_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key(self._spec.action_button_key)
+        self._action_bar.returned.connect(self._update_action_state)
         self._action_bar.action_requested.connect(self._start_operation)
         self._action_bar.cancel_requested.connect(self._job_runner.cancel)
         self._action_bar.open_pdf_requested.connect(self.output_pdf_requested.emit)
@@ -287,16 +292,20 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._refresh_split_mode_visibility()
         self._ranges_label.setText(tr(self._spec.ranges_label_key, locale).upper())
         self._add_split_group_button.setText(tr("visual.add_output_pdf", locale).upper())
-        self._sync_outputs_width()
         self._input_panel.set_locale(locale)
         self._source_check.set_locale(locale)
         self._thumbnail_grid.set_locale(locale)
         for index, group in enumerate(self._split_groups.values(), start=1):
             group.set_title(tr("visual.output_pdf_n", locale, index=index))
+            group.set_empty_text(tr("visual.drop_split", locale))
             group.set_remove_text(tr("visual.remove_from_output", locale))
+            group.set_locale(locale)
         if self._extract_group is not None:
             self._extract_group.set_title(tr("visual.extracted_pdf", locale))
+            self._extract_group.set_empty_text(tr("visual.drop_extract", locale))
             self._extract_group.set_remove_text(tr("visual.remove_from_output", locale))
+            self._extract_group.set_locale(locale)
+        self._sync_outputs_width()
         if self._input_path is None:
             self._page_count_label.setText(tr("page_count.empty", locale))
         self._output.set_locale(locale)
@@ -356,6 +365,7 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
             tr("visual.drop_split", self._locale),
             remove_text=tr("visual.remove_from_output", self._locale),
         )
+        group.set_locale(self._locale)
         group.set_thumbnail_provider(self._thumbnail_icon_for_page)
         group.pages_dropped.connect(self._split_pages_dropped)
         group.pages_changed.connect(self._split_pages_changed)
@@ -409,11 +419,11 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._output.clear()
         self._propose_output()
         self._clear_visual_outputs()
-        self._update_action_state()
         if self._page_count_runner.is_running():
             self._queued_page_count_path = path
-            return
-        self._page_count_runner.start(path)
+        else:
+            self._page_count_runner.start(path)
+        self._update_action_state()
 
     def _clear_input_path(self) -> None:
         self._input_path = None
@@ -456,6 +466,8 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
                     )
                 )
                 self._thumbnail_grid.set_document(result.pdf_path, result.page_count)
+                if self._manual_dirty:  # Typed before the pages were counted.
+                    self._show_typed_pages()
                 self._thumbnail_grid.setVisible(True)
                 self._input_panel.set_loaded(True)
                 self._split_size.blockSignals(True)
@@ -527,7 +539,6 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._action_bar.clear_result()  # rule 8: the shown result no longer matches
         self._thumbnail_grid.clear_page_marks()
         self._thumbnail_grid.set_page_marks(assigned, "assigned")
-        self._sync_advanced_from_visual("")
         self._update_action_state()
 
     def _sync_extract_state(self) -> None:
@@ -535,7 +546,7 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._action_bar.clear_result()  # rule 8
         self._thumbnail_grid.clear_page_marks()
         self._thumbnail_grid.set_page_marks(pages, "assigned")
-        self._sync_advanced_from_visual(pages_to_range_expression(pages))
+        self._sync_advanced_from_visual(pages_to_range_expression(pages, ordered=True))
         self._update_action_state()
 
     def _sync_remove_state(self) -> None:
@@ -547,11 +558,31 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._update_action_state()
 
     def _sync_advanced_from_visual(self, expression: str) -> None:
-        if self._manual_dirty:
+        if self._following_text:
             return
-        self._syncing_manual = True
+        self._manual_dirty = False
         self._ranges_input.setText(expression)
-        self._syncing_manual = False
+
+    def _show_typed_pages(self) -> None:
+        """Show the typed pages on the thumbnails: both always describe one selection.
+
+        A text that is not valid yet blocks the action and leaves the last selection.
+        """
+        text = self._ranges_input.text()
+        pages: list[int] = []
+        if text.strip():
+            try:
+                pages = parse_page_ranges(text)
+                validate_page_numbers(pages, self._page_count or 0)
+            except ValueError:
+                return
+        self._following_text = True
+        if self._extract_group is not None:
+            self._extract_group.set_pages(pages)
+        elif self._operation is OperationType.REMOVE_PAGES:
+            self._deleted_pages = set(pages)
+            self._sync_remove_state()
+        self._following_text = False
 
     def _clear_visual_outputs(self) -> None:
         for group in self._split_groups.values():
@@ -561,9 +592,8 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._sync_advanced_from_visual("")
 
     def _manual_text_edited(self) -> None:
-        if self._syncing_manual:
-            return
         self._manual_dirty = True
+        self._show_typed_pages()
         self._action_bar.clear_result()
         self._update_action_state()
 
@@ -571,14 +601,15 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         visible = not self._ranges_input.isVisible()
         self._ranges_label.setVisible(visible)
         self._ranges_input.setVisible(visible)
+        self._update_action_state()  # A hidden text no longer counts.
 
     def _build_job(self) -> JobRequest:
         if self._input_path is None or self._page_count is None:
             raise ValueError(tr("visual.error.no_pdf", self._locale))
         output_dir = self._job_output_dir()
         options = self._job_options()
-        if self._is_split() and self._output.neutral_stem():
-            options["base_name"] = self._output.neutral_stem()
+        if self._is_split():
+            options["base_name"] = self._split_stem()
         return JobRequest(
             operation=self._operation,
             input_files=(self._input_path,),
@@ -610,8 +641,7 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
             )
             return SplitPlanModel(self._page_count or 0, groups).to_job_options()
         if self._operation is OperationType.EXTRACT_PAGES:
-            pages = self._extract_group.pages() if self._extract_group is not None else ()
-            page_numbers = _unique_pages(pages)
+            page_numbers = self._extract_group.pages() if self._extract_group is not None else ()
             validate_page_numbers(page_numbers, self._page_count or 0)
             return {"page_numbers": page_numbers, "output_path": self._output.path()}
         if self._operation is OperationType.REMOVE_PAGES:
@@ -653,8 +683,10 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         problem = self._source_check.blocker_text()
         if problem:
             return problem
-        if self._page_count is None or self._page_count_runner.is_running():
+        if self._page_count_runner.is_running():
             return tr("page_count.loading", self._locale)
+        if self._page_count is None:
+            return tr("tool.required.valid_source", self._locale)
         if self._operation is OperationType.SPLIT_BY_RANGES and self._page_count < 2:
             return tr("split.required.pages", self._locale)
         if not self._has_valid_plan():
@@ -673,6 +705,14 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
             return tr(f"visual.required.{self._spec.key}", self._locale)
         if self._split_copies_whole_document():
             return tr("split.required.parts", self._locale)
+        repeated = self._repeated_split_range()
+        if repeated:
+            return tr("split.required.distinct", self._locale, label=repeated)
+        files = len(self._split_file_names())
+        if files > MAX_SPLIT_FILES:
+            return tr(
+                "split.required.fewer_files", self._locale, count=files, limit=MAX_SPLIT_FILES
+            )
         if self._output.path() is None:
             return tr("tool.required.output", self._locale)
         existing = self._existing_split_file_name()
@@ -727,6 +767,13 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._ranges_label.setVisible(mode == "ranges")
         self._ranges_input.setVisible(mode == "ranges")
 
+    def _split_stem(self) -> str:
+        """Stem of the announced names, sent with the job: a source opened through
+        a link would otherwise give its real file's name to the created files."""
+
+        source = self._input_path.stem if self._input_path is not None else ""
+        return self._output.neutral_stem() or portable_filename_stem(source)
+
     def _split_file_names(self) -> tuple[str, ...]:
         """Names the engine will write, announced before the action (contract, rule 4)."""
 
@@ -734,7 +781,7 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
             return ()
         try:
             options = self._job_options()
-            stem = self._output.neutral_stem() or self._input_path.stem
+            stem = self._split_stem()
             ranges = options.get("ranges")
             if ranges:
                 labels = tuple(page_range.label for page_range in ranges)
@@ -758,15 +805,27 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         groups = options.get("page_groups") or ()
         return len(groups) == 1 and tuple(groups[0]) == everything
 
+    def _repeated_split_range(self) -> str:
+        """Range typed twice: both files would have the same name, which the engine refuses."""
+
+        if not self._is_split() or not self._manual_range_active():
+            return ""
+        labels = Counter(item.label for item in parse_page_range_groups(self._ranges_input.text()))
+        return next((label for label, count in labels.items() if count > 1), "")
+
     def _existing_split_file_name(self) -> str:
         directory = self._output.path()
         if self._operation is not OperationType.SPLIT_BY_RANGES or directory is None:
             return ""
-        return next((name for name in self._split_file_names() if (directory / name).exists()), "")
+        # Answers "free" in a folder out of reach, where Path.exists raises.
+        return next((n for n in self._split_file_names() if os.path.lexists(directory / n)), "")
 
     def _refresh_split_announcement(self) -> None:
         names = self._split_file_names()
-        visible = bool(names) and not self._job_runner.is_running()
+        distinct = len(set(names)) == len(names)
+        visible = (
+            0 < len(names) <= MAX_SPLIT_FILES and distinct and not self._job_runner.is_running()
+        )
         self._split_announcement.setVisible(visible)
         if not visible:
             return

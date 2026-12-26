@@ -14,6 +14,7 @@ from priveopdf.engine.pdf_compression import (
     pdf_syntax_warnings,
     reject_decompression_bombs,
 )
+from priveopdf.engine.pdf_share import without_restrictions
 
 
 def _document_signals(pdf: pikepdf.Pdf) -> tuple[int, list[str]]:
@@ -48,9 +49,31 @@ def _document_signals(pdf: pikepdf.Pdf) -> tuple[int, list[str]]:
     return xmp, sorted(findings)
 
 
+def _contents(spec: pikepdf.Object) -> dict[tuple[int, int], pikepdf.Stream]:
+    """The embedded files themselves: two entries can give them different names."""
+    files = spec.get("/EF")
+    if not isinstance(files, pikepdf.Dictionary):
+        return {}
+    return {
+        stream.objgen: stream for stream in files.values() if isinstance(stream, pikepdf.Stream)
+    }
+
+
+def _digest(stream: pikepdf.Stream) -> bytes:
+    try:
+        content = stream.read_bytes()
+    except pikepdf.PdfError:  # A filter that qpdf does not decode.
+        content = stream.read_raw_bytes()
+    return hashlib.sha256(content).digest()
+
+
 def _linked_files(pdf: pikepdf.Pdf) -> set[tuple[int, int]]:
+    listed = {spec.obj.objgen: set(_contents(spec.obj)) for spec in pdf.attachments.values()}
     linked = set()
+    elsewhere = set()
     for obj in _dictionaries(pdf):
+        if obj.objgen not in listed:
+            elsewhere.update(_contents(obj))
         for entry in obj.get("/AF", []):
             if (
                 obj.objgen != pdf.Root.objgen
@@ -61,7 +84,7 @@ def _linked_files(pdf: pikepdf.Pdf) -> set[tuple[int, int]]:
         fs = obj.get("/FS")
         if isinstance(fs, pikepdf.Dictionary):
             linked.add(fs.objgen)
-    return linked
+    return linked | {spec for spec, contents in listed.items() if contents & elsewhere}
 
 
 def _display(name: str) -> str:
@@ -101,11 +124,7 @@ def _fingerprint(pdf: pikepdf.Pdf):
 
 def extract_attachment(source: Path, target: Path, index: int) -> dict:
     with pikepdf.open(source, attempt_recovery=False) as pdf:
-        if (
-            pdf.is_encrypted
-            or type(index) is not int
-            or not 0 <= index < len(pdf.attachments) <= 100
-        ):
+        if type(index) is not int or not 0 <= index < len(pdf.attachments) <= 100:
             raise ValueError("selection")
         spec = pdf.attachments[list(pdf.attachments)[index]]
         content = spec.get_file().read_bytes()
@@ -119,15 +138,20 @@ def extract_attachment(source: Path, target: Path, index: int) -> dict:
 def privacy(
     source: Path, target: Path, drop_metadata: bool, remove: list[int], addition: Path | None = None
 ) -> dict:
-    with pikepdf.open(source, attempt_recovery=False) as pdf:
-        if pdf.is_encrypted or not 1 <= len(pdf.pages) <= 500:
+    with (
+        pikepdf.open(source, attempt_recovery=False) as opened,
+        without_restrictions(opened, target.parent) as pdf,
+    ):
+        if not 1 <= len(pdf.pages) <= 500:
             raise ValueError("source")
         reject_decompression_bombs(pdf)
         report = _audit(pdf)
+        if "/Prev" in opened.trailer:  # The decrypted copy no longer says so.
+            report["document"] = sorted({*report["document"], "revisions"})
         if not drop_metadata and not remove and not addition:
             return report
         _reject_signatures(pdf)
-        if pdf_syntax_warnings(pdf):
+        if pdf_syntax_warnings(opened):
             raise ValueError("source")
         content_fingerprints(pdf)
         initial = _fingerprint(pdf)
@@ -139,10 +163,27 @@ def privacy(
         if any(type(index) is not int or not 0 <= index < len(prior) for index in remove):
             raise ValueError("selection")
         # PDF/A-3 invoices and annotation attachments can have independent references.
-        for index in set(remove):
-            if report["attachments"][index][1]:
-                raise ValueError("linked")
-            del pdf.attachments[prior[index]]
+        if any(report["attachments"][index][1] for index in remove):
+            raise ValueError("linked")
+        selected = {prior[index] for index in remove}
+        removed = {
+            objgen: _digest(stream)
+            for key in selected
+            for objgen, stream in _contents(pdf.attachments[key].obj).items()
+        }
+        # The list can give an entry another name than its file.
+        names = selected | {
+            str(pdf.attachments[key].obj.get(name, key))
+            for key in selected
+            for name in ("/F", "/UF")
+        }
+        for key in selected:
+            del pdf.attachments[key]
+        # What was asked is gone, nothing else: an entry kept can hold the same file.
+        if set(pdf.attachments) != set(prior) - selected or any(
+            obj.objgen in removed for obj in _dictionaries(pdf)
+        ):
+            raise ValueError("linked")
         payload = b""
         if addition:
             if (
@@ -169,9 +210,17 @@ def privacy(
             raise ValueError("verify")
         if addition and reopened.attachments[addition.name].get_file().read_bytes() != payload:
             raise ValueError("verify")
+        # Another version of a removed file may keep its name, and a second copy may have
+        # another name or none. Only a file still in the list is visible to the user.
+        listed = {item for spec in reopened.attachments.values() for item in _contents(spec.obj)}
         if remove and any(
-            str(o.get("/F", "")) in {prior[i] for i in remove} and "/EF" in o
-            for o in _dictionaries(reopened)
+            objgen not in listed
+            and (
+                not names.isdisjoint(str(obj.get(name, "")) for name in ("/F", "/UF"))
+                or _digest(stream) in removed.values()
+            )
+            for obj in _dictionaries(reopened)
+            for objgen, stream in _contents(obj).items()
         ):
             raise ValueError("linked")
         return after

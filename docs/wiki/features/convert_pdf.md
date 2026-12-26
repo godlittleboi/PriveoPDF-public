@@ -5,7 +5,7 @@
 Exporter les pages d'un PDF en images **JPG**, **PNG** en **texte (.txt)** ou en **ODT, ODS, ODP, DOCX, XLSX, PPTX**
 depuis un seul outil. Tout est traité localement ; le PDF reste inchangé.
 
-**PDF/A-2b** crée une archive en images avec un profil couleur sRGB. La résolution choisie détermine la netteté. Les liens sont inactifs. Par défaut, la copie ne contient que les images. Pour retrouver le texte existant, cochez **Conserver le texte sélectionnable**. Ce choix se désactive à chaque changement de PDF. Attention, du texte masqué peut redevenir lisible. Les pages scannées sans texte restent des images. Si aucune page choisie ne contient de texte, effectuez d’abord une reconnaissance de texte. Les mots sont comptés et comparés page par page après réouverture. Toute différence bloque la copie. L’ordre de lecture et la position des sélections peuvent varier. Aplatissez les formulaires avant l'export. Chaque page est contrôlée puis veraPDF vérifie la copie complète hors ligne. Un échec ou un vérificateur absent empêche la création du fichier. Cette vérification concerne le profil PDF/A-2b, sans authentifier le contenu. La DEV cherche OpenJDK 21 dans `.venv/opt/archival/jre` et le fichier CLI de veraPDF 1.30.4 dans `.venv/opt/archival/vera/bin/cli.jar`. Ces composants distincts sont à préparer avant l'utilisation.
+**PDF/A-2b** crée une archive en images avec un profil couleur sRGB. La résolution choisie détermine la netteté. Les liens sont inactifs. Par défaut, la copie ne contient que les images. Pour retrouver le texte existant, cochez **Conserver le texte sélectionnable**. Ce choix se désactive à chaque changement de PDF. Attention, du texte masqué peut redevenir lisible. Les pages scannées sans texte restent des images. Si aucune page choisie ne contient de texte, effectuez d’abord une reconnaissance de texte. Les mots sont comptés et comparés page par page après réouverture. Toute différence bloque la copie. L’ordre de lecture et la position des sélections peuvent varier. Aplatissez les formulaires avant l'export. Chaque page est contrôlée puis veraPDF vérifie la copie complète hors ligne. Un échec empêche la création du fichier. Cette vérification concerne le profil PDF/A-2b, sans authentifier le contenu. Ce format apparaît dans la liste seulement si le vérificateur est installé. Le paquet `.deb` ne le contient pas. Avec le code source, placez OpenJDK 21 dans `.venv/opt/archival/jre` et le fichier CLI de veraPDF 1.30.4 dans `.venv/opt/archival/vera/bin/cli.jar`.
 
 ## Comment faire
 
@@ -63,4 +63,7 @@ des scans. Si aucun texte sélectionnable n'est trouvé, aucun fichier n'est
 créé : utilisez [Reconnaître le texte (OCR)](ocr_pdf.md), puis convertissez la
 copie obtenue. Déverrouillez d’abord les PDF qui demandent un mot de passe à l’ouverture.
 Les documents portant une signature numérique détectée et les contenus
-interactifs dont l’apparence ne peut être conservée sont refusés.
+interactifs dont l’apparence ne peut être conservée sont refusés. Pour un
+formulaire rempli, créez d’abord une copie aplatie avec
+[Formulaires PDF](pdf_forms.md) ou, s'il le refuse, imprimez-le en PDF depuis
+votre lecteur habituel.

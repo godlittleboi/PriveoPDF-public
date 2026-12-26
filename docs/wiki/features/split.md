@@ -32,5 +32,7 @@ inchangé.
 
 Les groupes vides sont ignorés. Un document d’une page ne peut pas être divisé,
 et un découpage qui recopierait tout le document dans un seul fichier est
-refusé. Si un fichier portant un nom prévu existe déjà dans le dossier, le
-bouton reste grisé : choisissez un autre dossier.
+refusé. Le maximum est de 900 fichiers à la fois : au-delà, mettez plus de pages
+par fichier ou choisissez **Par plages** pour procéder en plusieurs fois. Si un
+fichier portant un nom prévu existe déjà dans le dossier, le bouton reste grisé :
+choisissez un autre dossier.

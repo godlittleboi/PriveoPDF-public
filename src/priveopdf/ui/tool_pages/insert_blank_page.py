@@ -77,7 +77,7 @@ class InsertBlankPage(QWidget):
         self._input_status = QLabel()
         self._input_status.setObjectName("HelpText")
         # L4: a protected or damaged source is reported under it.
-        self._source_check = SourceCheck(locale)
+        self._source_check = SourceCheck(locale, page_plan=True)
         self._source_check.changed.connect(self._update_state)
         self._format = QComboBox()
         for key in (*PAPER_SIZES_MM, "custom"):
@@ -319,6 +319,7 @@ class InsertBlankPage(QWidget):
 
     def _start(self) -> None:
         if self._job_runner.is_running() or self._blocker():
+            self._update_state()
             return
         try:
             job = self._build_job()

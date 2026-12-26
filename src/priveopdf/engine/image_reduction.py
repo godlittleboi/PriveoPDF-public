@@ -12,6 +12,7 @@ from PIL import Image
 
 from priveopdf.domain.errors import PdfStructureTooComplexError
 from priveopdf.domain.jobs import CompressionOptions
+from priveopdf.engine.pdf_compression import page_resources
 
 # Do not rewrite images with masks, custom colour decoding, metadata, or external data.
 _SIMPLE_IMAGE_KEYS = frozenset(
@@ -107,9 +108,11 @@ def reduce_images(pdf: pikepdf.Pdf, options: CompressionOptions) -> None:
         replacements = {}
         for key, (width, height) in _placements(page, options.dpi).items():
             image = images.get(key)
-            if not isinstance(image, pikepdf.Stream) or not _eligible(
-                image, options.large_images_only
-            ):
+            if not isinstance(image, pikepdf.Stream):
+                continue
+            if "/Length" not in image:
+                image.read_raw_bytes()  # qpdf then writes the length of what it recompressed
+            if not _eligible(image, options.large_images_only):
                 continue
             ratio = max(width / image.Width, height / image.Height)
             if ratio >= 1:
@@ -124,7 +127,7 @@ def reduce_images(pdf: pikepdf.Pdf, options: CompressionOptions) -> None:
             if cache[identity] is not None:
                 replacements[key] = cache[identity]
         if replacements:
-            resources = copy.copy(page.resources)
+            resources = copy.copy(page_resources(page))
             objects = copy.copy(resources.XObject)
             for key, new in replacements.items():
                 objects[key] = new

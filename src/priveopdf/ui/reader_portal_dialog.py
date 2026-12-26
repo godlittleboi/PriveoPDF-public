@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QDialog, QLabel, QPlainTextEdit, QVBoxLayout, QWid
 
 from priveopdf.app.reader_portal import MAX_BYTES, SPOOL, valid_https
 from priveopdf.domain.jobs import CopyPdfOptions, JobRequest, JobResult, OperationType
+from priveopdf.domain.links import plain_line
 from priveopdf.ui.components import GhostButton, PrimaryButton
 from priveopdf.ui.components.feedback import announce
 from priveopdf.ui.i18n import Locale, tr
@@ -77,7 +78,7 @@ class ReaderPortalDialog(QDialog):
             self._finish("failed")
         elif not self._fresh():
             self._finish("stale")
-        elif url is None and (identity[2] > MAX_BYTES or not source.name.isprintable()):
+        elif url is None and (identity[2] > MAX_BYTES or not plain_line(source.name)):
             self._finish("limit")
 
     def _fresh(self) -> bool:
@@ -133,7 +134,9 @@ class ReaderPortalDialog(QDialog):
     def _check(self) -> None:
         for result in ("ok", "failed", "unknown", "cancel"):
             if (SPOOL / (self._nonce + "." + result)).is_file():
-                self._finish(result)
+                # Accepted is all PriveoPDF knows: the app may have left the copy out.
+                accepted_mail = result == "ok" and self._kind == "mail"
+                self._finish("mail_ok" if accepted_mail else result)
                 return
         if time.monotonic() > self._deadline:
             self._finish("unknown")

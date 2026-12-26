@@ -15,7 +15,7 @@ from PySide6.QtPdf import QPdfDocument
 from priveopdf.domain.errors import PdfModError
 from priveopdf.domain.jobs import CONVERSION_MAX_TEXT_BYTES
 from priveopdf.engine.pdf_photocopy import open_renderer
-from priveopdf.engine.text_layout import TextRows, layout_text, page_text
+from priveopdf.engine.text_layout import TextRows, layout_text, page_text, read_page
 
 
 class TextLayerError(PdfModError):
@@ -61,7 +61,7 @@ def add_archive_text(pdf: pikepdf.Pdf, renderer: QPdfDocument, numbers: tuple[in
                 raise TextLayerError()
             if not (writer.newPage() if index else painter.begin(writer)):
                 raise TextLayerError()
-            text = renderer.getAllText(number - 1).text()
+            text = read_page(renderer, number - 1)
             total += len(text.encode("utf-8"))
             if total > CONVERSION_MAX_TEXT_BYTES or buffer.size() > CONVERSION_MAX_TEXT_BYTES:
                 raise TextLayerError()
@@ -94,7 +94,7 @@ def check_archive_text(path: Path, renderer: QPdfDocument, numbers: tuple[int, .
         if copy.pageCount() != len(numbers):
             raise TextLayerError()
         for index, number in enumerate(numbers):
-            source = normalize("NFC", page_text(renderer.getAllText(number - 1).text()))
+            source = normalize("NFC", page_text(read_page(renderer, number - 1)))
             exported = normalize("NFC", copy.getAllText(index).text())
             if Counter(source.split()) != Counter(exported.split()):
                 raise TextLayerError()

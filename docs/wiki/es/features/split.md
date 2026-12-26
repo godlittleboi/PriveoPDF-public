@@ -21,4 +21,4 @@ Cada grupo con páginas produce un nuevo PDF local. Aparecen el número de archi
 
 ## Límites
 
-No se puede dividir una sola página ni copiar todo el documento en un único archivo. Si algún nombre previsto ya está en uso, elija otra carpeta. El motivo del bloqueo se muestra debajo del botón.
+No se puede dividir una sola página ni copiar todo el documento en un único archivo. El máximo es de 900 archivos a la vez: si necesita más, ponga más páginas en cada archivo o elija **Por intervalos** para hacerlo en varias veces. Si algún nombre previsto ya está en uso, elija otra carpeta. El motivo del bloqueo se muestra debajo del botón.

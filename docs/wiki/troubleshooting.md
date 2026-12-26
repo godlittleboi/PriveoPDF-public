@@ -12,6 +12,9 @@ source, et le bouton d’action reste inactif :
   Déverrouiller un PDF sur ce fichier. Un PDF qui s'ouvre sans mot de passe
   mais porte des restrictions d'usage est traité normalement ; la copie
   produite n'a plus ces restrictions ;
+- « Ce PDF est chiffré par certificat ou par un autre système… » : si vous avez
+  la clé P12 ou PFX, déchiffrez-en une copie avec
+  **Plus → Chiffrer par certificat** ;
 - « Ce PDF est illisible ou endommagé. » : choisissez un autre fichier avec
   **CHANGER PDF**.
 
@@ -23,9 +26,15 @@ Vérifiez la sélection de pages, les champs signalés et la destination. La sor
 doit être différente de la source et ne doit pas déjà exister. La raison du
 blocage s’affiche sous le bouton.
 
+Si un autre logiciel enregistre à nouveau le PDF pendant que l’outil est ouvert,
+l’action est refusée : les pages choisies ne correspondent plus au fichier.
+Rechargez-le avec **CHANGER PDF**.
+
 Les plages de pages saisies au clavier n’acceptent que les chiffres 0 à 9, des
-tirets et des virgules (par exemple `1-3,5`). Un numéro de page ne peut pas
-dépasser 100 000, ni une expression compter plus de 100 000 pages au total.
+tirets et des virgules (par exemple `1-3,5`). Séparez deux pages par une
+virgule : `1 2` est refusé, sans être lu comme la page 12. Un numéro de page
+ne peut pas dépasser 100 000, ni une expression compter plus de 100 000 pages
+au total.
 
 ## « La structure de ce PDF est trop volumineuse pour cet outil »
 

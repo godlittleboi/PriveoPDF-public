@@ -475,6 +475,18 @@ class DocumentWorkspace(QWidget):
             self._known_page_count = page_count
         self._refresh_document_labels()
 
+    def read_again_if_needed(self) -> None:
+        """The user opened the shown PDF again, as the messages about a changed file
+        or a page not drawn ask. A mere refresh of the views never comes here."""
+        path = self._current_path
+        identity = reader_source_identity(path) if path is not None else ()
+        if (
+            path is not None
+            and identity
+            and (identity != self._source_identity or self._pdf_view._failed)
+        ):
+            self.load_document(path)
+
     def load_document(self, path: Path, *, page_count: int | None = None) -> None:
         candidate = Path(path)
         if self._context is None or self._context.source_path != candidate:

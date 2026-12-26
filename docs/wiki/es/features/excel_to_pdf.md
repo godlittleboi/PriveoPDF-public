@@ -21,4 +21,4 @@ Un PDF local. Se conserva el original y se eliminan los enlaces y las anotacione
 
 ## Límites
 
-Requiere LibreOffice, python3-uno, Bubblewrap y prlimit en Linux. Se desactivan las macros y la actualización de enlaces. Las fuentes y los saltos pueden variar. Hasta 64 MiB de entrada.
+Requiere LibreOffice, python3-uno, Bubblewrap y prlimit en Linux. Se desactivan las macros y la actualización de enlaces. Las fuentes y los saltos pueden variar. Una fecha o un importe sin formato preciso en el libro sigue el idioma de su sesión, como en LibreOffice: el 12 de marzo se escribe 12/03 en España y 3/12 en Estados Unidos. La moneda no indicada y los cálculos con fechas o números escritos como texto también lo siguen. Sin configuración de página guardada, el papel es el de esa región: A4 en España, Letter en Estados Unidos. Hasta 64 MiB de entrada.

@@ -20,6 +20,24 @@ class _InvalidDocument(PdfModError):
     user_message = "Choisissez un document simple avec des paragraphes de texte."
 
 
+class _UnreadText(PdfModError):
+    """Displayed text sits in an element this reader cannot place: never drop it in silence."""
+
+    technical_code = "create_unread_text"
+    user_message = "Une partie du texte de ce document ne peut pas etre reprise."
+
+
+UNREADABLE = (
+    zipfile.BadZipFile,
+    RuntimeError,
+    ValueError,
+    expat.ExpatError,
+    zlib.error,
+    EOFError,
+    LookupError,
+)
+
+
 @contextmanager
 def office_package(data: bytes, kind: str) -> Iterator[zipfile.ZipFile]:
     """Read only explicit in-memory members. Never extract to a filesystem."""
@@ -44,15 +62,7 @@ def office_package(data: bytes, kind: str) -> Iterator[zipfile.ZipFile]:
             elif "[Content_Types].xml" not in names:
                 raise _InvalidDocument()
             yield package
-    except (
-        zipfile.BadZipFile,
-        RuntimeError,
-        ValueError,
-        expat.ExpatError,
-        zlib.error,
-        EOFError,
-        LookupError,
-    ):
+    except UNREADABLE:
         raise _InvalidDocument() from None
 
 

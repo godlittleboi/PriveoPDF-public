@@ -6,7 +6,7 @@ Obtenga una copia sin las páginas seleccionadas.
 
 ## Cómo usarlo
 
-Marque las miniaturas de las páginas que desea quitar o indique los intervalos en las opciones avanzadas. Confirme el destino o pulse **Cambiar…** y luego **Crear PDF sin estas páginas**.
+Marque las miniaturas de las páginas que desea quitar o indique los intervalos en las opciones avanzadas: ambos muestran siempre la misma selección. Confirme el destino o pulse **Cambiar…** y luego **Crear PDF sin estas páginas**.
 
 ## Resultado
 

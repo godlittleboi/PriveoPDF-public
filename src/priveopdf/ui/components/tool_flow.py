@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import contextlib
+import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal
 
-from PySide6.QtCore import QStandardPaths, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QAbstractSpinBox,
+    QApplication,
     QBoxLayout,
     QCheckBox,
     QDialog,
@@ -42,6 +45,9 @@ FILE_EXTENSIONS = frozenset({".pdf", ".txt", ".odt", ".ods", ".odp", ".docx", ".
 OutputTargetMode = Literal["file", "directory"]
 MAX_OUTPUT_NAME_ATTEMPTS = 999
 NEUTRAL_OUTPUT_STEM = "document"
+# Path.exists raises on a lost share or a closed folder; os.path answers False.
+_exists: Callable[[Path], bool] = os.path.exists
+_is_dir: Callable[[str], bool] = os.path.isdir
 
 
 def suggest_output_path(
@@ -49,7 +55,7 @@ def suggest_output_path(
     stem: str,
     suffix: str,
     *,
-    exists: Callable[[Path], bool] = Path.exists,
+    exists: Callable[[Path], bool] = _exists,
     extension: str = ".pdf",
     neutral_names: bool = False,
 ) -> Path:
@@ -68,6 +74,13 @@ def suggest_output_path(
     return candidate
 
 
+def documents_directory() -> Path:
+    """Documents, else the home folder when it is missing or out of reach."""
+
+    documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    return Path(documents) if _is_dir(documents) else Path.home()
+
+
 def proposed_output_directory(source: Path, settings: AppSettings) -> Path:
     """Default output folder: the setting, else the source folder (UX contract, rule 4).
 
@@ -80,10 +93,7 @@ def proposed_output_directory(source: Path, settings: AppSettings) -> Path:
         return configured
     directory = source.parent
     if (is_dev_runtime() or is_beta_runtime()) and "dev_corpus" in directory.parts:
-        documents = QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.DocumentsLocation
-        )
-        return Path(documents) if documents and Path(documents).is_dir() else Path.home()
+        return documents_directory()
     return directory
 
 
@@ -320,7 +330,7 @@ class OutputTargetField(QWidget):
     def refresh(self) -> None:
         """Move to the next free name when the current destination was taken meanwhile."""
 
-        if self._mode == "file" and self._path is not None and self._path.exists():
+        if self._mode == "file" and self._path is not None and _exists(self._path):
             self._apply_base()
 
     def set_locale(self, locale: Locale) -> None:
@@ -416,6 +426,7 @@ class ToolActionBar(QWidget):
     """Action zone: one primary button, its blocker, progress with cancel, then the result."""
 
     state_changed = Signal()
+    returned = Signal()
     action_requested = Signal()
     cancel_requested = Signal()
     open_pdf_requested = Signal(object)
@@ -489,6 +500,14 @@ class ToolActionBar(QWidget):
         feedback.addWidget(self._error_label)
         feedback.addWidget(self._result_actions)
         self.set_locale(locale)
+
+    def event(self, event: QEvent) -> bool:
+        handled = super().event(event)
+        # The user may come back from the file manager, where the file that
+        # blocked the action was removed.
+        if event.type() in (QEvent.Type.WindowActivate, QEvent.Type.Show):
+            self.returned.emit()
+        return handled
 
     def place_feedback_in(self, destination: QVBoxLayout) -> None:
         """Keep the shared action in a document header, with feedback below the page."""
@@ -602,7 +621,7 @@ class ToolActionBar(QWidget):
         if result is None or not result.success or len(result.output_files) != 1:
             return None
         path = result.output_files[0]
-        return path if path.suffix.lower() == ".pdf" and path.is_file() else None
+        return path if path.suffix.lower() == ".pdf" and _exists(path) else None
 
     def set_locale(self, locale: Locale) -> None:
         self._locale: Locale = locale
@@ -680,6 +699,10 @@ class ToolActionBar(QWidget):
     def request_action(self) -> None:
         """Click or Ctrl+Enter: emits only while the action is allowed."""
 
+        # A click commits the number being typed by taking the focus; a shortcut does not.
+        field = QApplication.focusWidget()
+        if isinstance(field, QAbstractSpinBox):
+            field.interpretText()
         if self._action.isEnabled():
             self.action_requested.emit()
 

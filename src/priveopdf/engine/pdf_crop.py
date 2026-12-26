@@ -25,6 +25,7 @@ from priveopdf.engine.pdf_compression import (
     SignedPdfError,
     _geometry,
     _reject_signatures,
+    page_boxes,
     pdf_syntax_warnings,
     reject_decompression_bombs,
 )
@@ -45,8 +46,8 @@ def _crop_box(page: pikepdf.Page, margins: CropMargins) -> list[float]:
         raise InvalidPdfError()
     turns = (rotation // 90) % 4
     left, top, right, bottom = margins[turns:] + margins[:turns]
-    media, crop = tuple(map(float, page.mediabox)), tuple(map(float, page.cropbox))
-    if len(media) != 4 or len(crop) != 4 or not all(math.isfinite(v) for v in media + crop):
+    media, crop = page_boxes(page)
+    if not all(math.isfinite(v) for v in media + crop):
         raise InvalidPdfError()
     x0, y0 = max(media[0], crop[0]), max(media[1], crop[1])
     x1, y1 = min(media[2], crop[2]), min(media[3], crop[3])

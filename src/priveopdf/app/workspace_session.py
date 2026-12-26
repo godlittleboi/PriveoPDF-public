@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -205,12 +206,11 @@ def _restore_documents(
         if not isinstance(raw_path, str) or not raw_path.strip() or len(raw_path) > MAX_PATH_CHARS:
             continue
         candidate = Path(raw_path)
-        if candidate.suffix.lower() != ".pdf" or not candidate.exists() or not candidate.is_file():
-            missing_paths.append(candidate)
-            continue
-        try:
-            resolved = candidate.resolve(strict=True)
-        except OSError:
+        resolved = None
+        with suppress(OSError):  # is_file raises too, on a lost share or a closed folder.
+            if candidate.suffix.lower() == ".pdf" and candidate.is_file():
+                resolved = candidate.resolve(strict=True)
+        if resolved is None:
             missing_paths.append(candidate)
             continue
         if resolved in seen:

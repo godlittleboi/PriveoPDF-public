@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess  # nosec B404
 import tempfile
@@ -15,6 +16,7 @@ from threading import Event
 from typing import Literal
 
 from priveopdf.domain.jobs import JobRequest, JobResult, OperationType, RemoveMetadataOptions
+from priveopdf.domain.links import plain_line
 from priveopdf.workers.process_supervisor import ProcessSupervisor
 
 type OfficeKind = Literal["word", "excel", "powerpoint"]
@@ -59,11 +61,8 @@ def _selection(request: OfficeRequest) -> str:
         if request.kind != "excel":
             raise OfficeError("invalid")
         return "inspect"
-    if (
-        request.output.suffix.lower() != ".pdf"
-        or request.output.is_symlink()
-        or request.output.exists()
-    ):
+    # Answers "free" in a folder out of reach, where Path.exists raises: the job refuses it.
+    if request.output.suffix.lower() != ".pdf" or os.path.lexists(request.output):
         raise OfficeError("output")
     if request.kind != "excel":
         return "all"
@@ -96,6 +95,15 @@ def _stage(path: Path, copy: Path) -> bytes:
     return digest.digest()
 
 
+def _region() -> str:
+    """Regional formats of the session, such as fr-FR. Empty keeps LibreOffice's en-US."""
+    # The launcher sets LC_ALL to C.UTF-8 when the session leaves it unset.
+    for name in ("LC_ALL", "LANG"):
+        if found := re.match(r"([a-z]{2,3})_([A-Z]{2})(?![^.@])", os.environ.get(name, "")):
+            return "-".join(found.groups())
+    return ""
+
+
 def _command(source: Path, result: Path, selection: str) -> tuple[str, ...]:
     # No host home, IPC sockets, display, user configuration or destination mount.
     # /tmp and the office profile live inside the namespace only. The result
@@ -116,13 +124,17 @@ def _command(source: Path, result: Path, selection: str) -> tuple[str, ...]:
         "--bind", str(result), _SANDBOX + "/result",
         "--setenv", "HOME", _SANDBOX + "/home", "--setenv", "TMPDIR", _SANDBOX,
         "--setenv", "PATH", "/usr/bin:/bin", "--setenv", "LANG", "C.UTF-8",
-        "--setenv", "SAL_USE_VCLPLUGIN", "svp",
+        "--setenv", "SAL_USE_VCLPLUGIN", "svp", "--setenv", "PRIVEOPDF_REGION", _region(),
         "--", "/usr/bin/prlimit", "--as=3221225472", "--cpu=55",
         f"--fsize={_MAX_PDF}", "--nofile=1024", "--core=0",
         "--", "/usr/bin/python3", "-I", "-B", _SANDBOX + "/office_export.py",
         source.suffix[1:], selection,
     )
     # fmt: on
+
+
+def valid_sheet_name(name: object) -> bool:
+    return isinstance(name, str) and 0 < len(name) <= 255 and plain_line(name)
 
 
 def _inventory(path: Path, digest: bytes) -> SheetInventory:
@@ -132,9 +144,7 @@ def _inventory(path: Path, digest: bytes) -> SheetInventory:
     if (
         type(names) is not list
         or not 0 < len(names) <= 256
-        or any(
-            not isinstance(n, str) or not n.isprintable() or not 0 < len(n) <= 255 for n in names
-        )
+        or not all(map(valid_sheet_name, names))
         or len(set(names)) != len(names)
     ):
         raise OfficeError("invalid")

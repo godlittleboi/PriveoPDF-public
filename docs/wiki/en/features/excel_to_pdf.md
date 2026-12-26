@@ -21,4 +21,4 @@ One local PDF. The source is preserved. PDF links and annotations are removed.
 
 ## Limits
 
-Requires LibreOffice, python3-uno, Bubblewrap and prlimit on Linux. Macros and link updates are disabled. Fonts and page breaks can vary. Input limit of 64 MiB.
+Requires LibreOffice, python3-uno, Bubblewrap and prlimit on Linux. Macros and link updates are disabled. Fonts and page breaks can vary. A date or amount without a precise format in the workbook follows your session language, as in LibreOffice: 12 March reads 12/03 in the United Kingdom and 3/12 in the United States. An unspecified currency and calculations on dates or numbers typed as text follow it too. Without a saved page setup, the paper is that region's: A4 in the United Kingdom, Letter in the United States. Input limit of 64 MiB.

@@ -98,6 +98,7 @@ class PageCountResponse:
     user_message: str
     technical_code: str
     signed: bool = False
+    encrypted: bool = False
 
 
 @dataclass(frozen=True)
@@ -212,9 +213,10 @@ def encode_page_count_response(
     user_message: str,
     technical_code: str = "",
     signed: bool = False,
+    encrypted: bool = False,
 ) -> bytes:
-    if type(signed) is not bool:
-        raise ProtocolError("signed must be a boolean")
+    if type(signed) is not bool or type(encrypted) is not bool:
+        raise ProtocolError("source flags must be boolean")
     if success:
         if not _is_bounded_positive_int(page_count):
             raise ProtocolError("successful page counts require a positive integer")
@@ -222,8 +224,8 @@ def encode_page_count_response(
     else:
         if page_count is not None:
             raise ProtocolError("failed page counts cannot include a count")
-        if signed:
-            raise ProtocolError("failed page counts cannot report a signature")
+        if signed or encrypted:
+            raise ProtocolError("failed page counts cannot report source flags")
         clean_code = _safe_code(technical_code, "pdf_error")
     response = {
         "success": success,
@@ -231,6 +233,7 @@ def encode_page_count_response(
         "user_message": _bounded_user_message(user_message),
         "technical_code": clean_code,
         "signed": signed,
+        "encrypted": encrypted,
     }
     return _encode_response(request_id, "page_count", response)
 
@@ -941,10 +944,11 @@ def _decode_job_response(result: dict[str, object]) -> JobResult:
 def _decode_page_count_response(result: dict[str, object]) -> PageCountResponse:
     _require_exact_keys(
         result,
-        {"success", "page_count", "user_message", "technical_code", "signed"},
+        {"success", "page_count", "user_message", "technical_code", "signed", "encrypted"},
     )
     success = _required_bool(result, "success")
     signed = _required_bool(result, "signed")
+    encrypted = _required_bool(result, "encrypted")
     page_count_value = result.get("page_count")
     page_count = (
         None
@@ -964,9 +968,9 @@ def _decode_page_count_response(result: dict[str, object]) -> PageCountResponse:
         raise ProtocolError("incoherent page count result")
     if not success and not technical_code:
         raise ProtocolError("failed page count requires a technical code")
-    if signed and not success:
+    if (signed or encrypted) and not success:
         raise ProtocolError("incoherent page count result")
-    return PageCountResponse(success, page_count, user_message, technical_code, signed)
+    return PageCountResponse(success, page_count, user_message, technical_code, signed, encrypted)
 
 
 def _decode_inspection_response(result: dict[str, object]) -> InspectionResponse:

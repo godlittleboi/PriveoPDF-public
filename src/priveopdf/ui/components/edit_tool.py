@@ -45,6 +45,11 @@ def _rect(mark: Mark) -> QRectF:
     return QRectF(x, y, r - x, b - y)
 
 
+def _misfit(mark: Mark) -> str:
+    table = mark.rich and rich_parts(mark.rich, mark.text)[2]
+    return "edit.table_overflow" if table else "edit.too_small"
+
+
 class EditTool(ViewerTool):
     cleared = Signal()
     edited = Signal()
@@ -113,12 +118,13 @@ class EditTool(ViewerTool):
             and rich_parts(mark.rich, mark.text)[2]
         )
 
-    def table_overflow(self) -> bool:
+    def layout_problem(self) -> str:
+        """Message key of the first text that cannot be laid out in the copy, or ""."""
         # The live draft replaces its stored version until editing ends.
-        return any(
-            i != self.inline_index and mark in self.flows and not self.flows[mark]
-            for i, mark in enumerate(self.marks)
-        )
+        for i, mark in enumerate(self.marks):
+            if i != self.inline_index and mark in self.flows and not self.flows[mark]:
+                return _misfit(mark)
+        return ""
 
     def _flow(self, mark: Mark) -> dict[int, Mark]:
         def size(number: int) -> tuple[float, float]:
@@ -130,12 +136,9 @@ class EditTool(ViewerTool):
         try:
             return {piece.page: piece for piece in flow_pages(mark, size)}
         except (IndexError, ValueError):
-            if mark.rich and rich_parts(mark.rich, mark.text)[2]:
-                # Retain a selectable block for correction, without an exportable layout.
-                self.invalid.emit("edit.table_overflow")
-                return {}
-            self.invalid.emit("edit.too_small")
-            return {mark.page: mark}
+            # Retain a selectable block for correction, without an exportable layout.
+            self.invalid.emit(_misfit(mark))
+            return {}
 
     def _restore(self, state: State) -> None:
         self.marks, index = state

@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from priveopdf.domain.forms import MAX_OPTIONS, FieldArea, FormField
+from priveopdf.domain.forms import MAX_OPTIONS, FieldArea, FormField, drawn_text
 from priveopdf.domain.watermark_layout import text_width
 
 
@@ -10,7 +10,7 @@ def value_size(item: FormField) -> float:
     if item.kind in ("check", "radio") or not item.value:
         return 0
     width, height = item.area[3:]
-    lines = item.value.split("\n")
+    lines = drawn_text(item.value).split("\n")
     longest = max((text_width(s) for s in lines if s.strip()), default=1)
     size = min(12, (height - 2) * 0.8 / len(lines), (width - 5) / longest)
     if size < 6:

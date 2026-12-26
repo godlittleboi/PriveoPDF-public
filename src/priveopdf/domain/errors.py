@@ -54,6 +54,13 @@ class UnsupportedPdfFeatureError(PdfModError):
     technical_code = "unsupported_pdf_feature"
 
 
+class UnsupportedEncryptionError(UnsupportedPdfFeatureError):
+    """Encrypted without a password: for a certificate, or by a rights system."""
+
+    user_message = "Ce PDF est chiffre pour un certificat ou par un autre systeme."
+    technical_code = "unsupported_encryption"
+
+
 class PdfStructureTooComplexError(UnsupportedPdfFeatureError):
     """The page resources exceed the bounded walk of the engine (F07)."""
 

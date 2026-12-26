@@ -34,16 +34,14 @@ sudo apt install tesseract-ocr tesseract-ocr-fra
 ```
 
 Pour ajouter une langue, cliquez sur **AJOUTER UNE LANGUE…**, choisissez-la
-dans la liste (recherche par nom) et cliquez sur **INSTALLER** : le programme
-d'installation du système demande votre mot de passe et installe le modèle ;
-PriveoPDF ne télécharge rien lui-même. La langue est cochée dès que le modèle
-est présent. Sans programme d'installation graphique, **COPIER LA COMMANDE**
-donne la commande à coller dans un terminal (`sudo apt install
-tesseract-ocr-<code>`). Codes des langues courantes : `deu` allemand, `ita` italien,
+dans la liste (recherche par nom), cliquez sur **Copier la commande** et
+collez-la dans un terminal (`sudo apt install tesseract-ocr-<code>`).
+PriveoPDF ne télécharge rien lui-même. Gardez la fenêtre ouverte : la langue
+est cochée dès que le modèle est présent. Codes des langues courantes : `deu` allemand, `ita` italien,
 `por` portugais, `nld` néerlandais, `pol` polonais, `ron` roumain, `rus` russe,
 `ara` arabe, `tur` turc, `ell` grec, `swe` suédois, `dan` danois, `nor`
 norvégien, `fin` finnois, `ces` tchèque, `hun` hongrois, `ukr` ukrainien, `heb`
-hébreu, `jpn` japonais, `kor` coréen, `chi_sim` chinois simplifié, `chi_tra`
+hébreu, `jpn` japonais, `kor` coréen, `chi-sim` chinois simplifié, `chi-tra`
 chinois traditionnel, `hin` hindi, `vie` vietnamien, `cat` catalan, `eus`
 basque, `bre` breton, `lat` latin. La liste complète : `apt search
 tesseract-ocr-`. Une langue inconnue de PriveoPDF s'affiche par son code.

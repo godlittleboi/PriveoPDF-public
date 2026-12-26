@@ -89,7 +89,7 @@ class InsertPdfPagesPage(QWidget):
         )
         self._primary_grid.setVisible(False)
         # L4: each source is checked on load; the message names the file.
-        self._primary_check = SourceCheck(locale, name_files=True)
+        self._primary_check = SourceCheck(locale, name_files=True, page_plan=True)
         self._primary_check.changed.connect(self._update_action_state)
 
         self._inserted_title = QLabel()
@@ -106,7 +106,7 @@ class InsertPdfPagesPage(QWidget):
         )
         self._inserted_grid.selection_changed.connect(self._selection_changed)
         self._inserted_grid.setVisible(False)
-        self._inserted_check = SourceCheck(locale, name_files=True)
+        self._inserted_check = SourceCheck(locale, name_files=True, page_plan=True)
         self._inserted_check.changed.connect(self._update_action_state)
 
         self._position_label = QLabel()
@@ -317,6 +317,7 @@ class InsertPdfPagesPage(QWidget):
 
     def _start_operation(self) -> None:
         if self._job_runner.is_running() or self._blocker():
+            self._update_action_state()
             return
         try:
             job = self._build_job()
@@ -459,7 +460,9 @@ class InsertPdfPagesPage(QWidget):
         if self._primary_path != primary_path or self._primary_check.is_stale(primary_path):
             self._set_primary_path(primary_path)
         secondary_path = next((path for path in context.input_files if path != primary_path), None)
-        if secondary_path is not None and self._inserted_path != secondary_path:
+        if secondary_path is not None and (
+            self._inserted_path != secondary_path or self._inserted_check.is_stale(secondary_path)
+        ):
             self._set_inserted_path(secondary_path)
 
     def busy_document_paths(self) -> tuple[Path, ...]:

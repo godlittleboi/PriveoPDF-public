@@ -19,7 +19,9 @@ Utilisez **Afficher/Masquer** pour vérifier votre saisie.
 Depuis un autre outil, **DÉVERROUILLER PDF**, affiché sous un PDF protégé,
 ouvre directement cet outil sur ce fichier. Un PDF qui n’est pas protégé est
 signalé dès son chargement (« Ce PDF n'est pas protégé : rien à
-déverrouiller. ») : aucun mot de passe n’est demandé.
+déverrouiller. ») : aucun mot de passe n’est demandé. Pour un PDF qui s’ouvre
+sans mot de passe mais limite son usage (impression, copie ou modifications),
+saisissez son **mot de passe propriétaire**.
 
 Pour conserver un seul fichier, cochez **Remplacer ce PDF**, puis confirmez au
 lancement. Le fichier garde son nom et devient lisible sans mot de passe ; la

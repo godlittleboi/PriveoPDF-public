@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 # Upper bound for one page number and for a whole expanded expression (B27):
@@ -54,6 +55,9 @@ def parse_page_order(expression: str) -> list[int]:
 
 def parse_page_range_groups(expression: str) -> tuple[PageRange, ...]:
     """Parse 1-based page ranges into comma-separated groups for split jobs."""
+    # "1 2" is a missing comma, not page 12.
+    if re.search(r"\d +\d", expression):
+        raise ValueError("page numbers must be separated by commas")
     cleaned = expression.replace(" ", "")
     if not cleaned:
         raise ValueError("page range is empty")

@@ -171,6 +171,14 @@ class ThumbnailListModel(QAbstractListModel):
         if self._pages:
             self.dataChanged.emit(self.index(0, 0), self.index(len(self._pages) - 1, 0), [])
 
+    def set_page_order(self, pages: tuple[int, ...] | list[int]) -> None:
+        """Another order of the pages already shown: their images and states are kept."""
+
+        self.beginResetModel()
+        self._pages = list(pages)
+        self._reindex()
+        self.endResetModel()
+
     def reset_pages(self, count: int) -> None:
         self.beginResetModel()
         self._pages = list(range(1, max(0, count) + 1))
@@ -1031,6 +1039,17 @@ class PdfPageThumbnailGrid(QWidget):
     def page_order(self) -> tuple[int, ...]:
         return self._model.page_order()
 
+    def set_page_order(self, pages: tuple[int, ...] | list[int]) -> None:
+        """Show an order typed by the user; `order_changed` is not emitted."""
+
+        shown = self.page_order()
+        if tuple(pages) == shown or set(pages) != set(shown):
+            return
+        current = self.active_page()
+        self._model.set_page_order(pages)
+        self._list.setCurrentRow(self._model.row_for_page(current or pages[0]))
+        self._schedule_visible_thumbnails()
+
     def range_expression(self) -> str:
         return pages_to_range_expression(self.selected_pages())
 
@@ -1341,8 +1360,9 @@ class PdfPageThumbnailGrid(QWidget):
         )
 
 
-def pages_to_range_expression(pages: tuple[int, ...] | list[int]) -> str:
-    groups = _contiguous_groups(tuple(sorted(set(pages))))
+def pages_to_range_expression(pages: tuple[int, ...] | list[int], *, ordered: bool = False) -> str:
+    """Write pages as ranges, sorted once each, or exactly as listed when `ordered`."""
+    groups = _contiguous_groups(tuple(pages) if ordered else tuple(sorted(set(pages))))
     return ",".join(
         str(group[0]) if group[0] == group[-1] else f"{group[0]}-{group[-1]}" for group in groups
     )
@@ -1523,19 +1543,8 @@ def _compose_on_paper(image: QImage) -> QImage:
 
 
 def _image_is_invalid_thumbnail(image: QImage) -> bool:
-    if image.isNull() or image.width() <= 1 or image.height() <= 1:
-        return True
-    sample_count = 0
-    black_count = 0
-    step_x = max(1, image.width() // 8)
-    step_y = max(1, image.height() // 8)
-    for y in range(0, image.height(), step_y):
-        for x in range(0, image.width(), step_x):
-            color = image.pixelColor(x, y)
-            sample_count += 1
-            if color.alpha() > 0 and color.red() < 4 and color.green() < 4 and color.blue() < 4:
-                black_count += 1
-    return sample_count > 0 and black_count == sample_count
+    # A failed render comes back as a null image: dark pixels are the page itself.
+    return image.isNull() or image.width() <= 1 or image.height() <= 1
 
 
 def _new_document_debug_id() -> str:

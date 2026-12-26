@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+
+import pytest
 
 from priveopdf.app.workspace_session import (
     MAX_SESSION_PAYLOAD_BYTES,
@@ -107,6 +110,28 @@ def test_workspace_session_ignores_missing_files_and_keeps_session_name(
     assert [document.path for document in restored.workspace_state.documents()] == [existing]
     assert restored.workspace_state.selected_document() is not None
     assert restored.workspace_state.selected_document().path == existing
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores the folder mode")
+def test_a_remembered_pdf_out_of_reach_is_missing_and_never_stops_the_start(tmp_path: Path) -> None:
+    folder = tmp_path / "share"
+    folder.mkdir()
+    lost, local = _write_pdf(folder / "lost.pdf"), _write_pdf(tmp_path / "local.pdf")
+    state = WorkspaceState()
+    state.add_documents((lost, local))
+    payload = serialize_workspace_session(
+        state.workspaces(), state.active_workspace_id(), remember_open_documents=True
+    )
+
+    folder.chmod(0)
+    try:
+        restored = restore_workspace_session(payload)
+    finally:
+        folder.chmod(0o700)
+
+    assert restored.missing_paths == (lost,)
+    assert restored.workspace_state is not None
+    assert [document.path for document in restored.workspace_state.documents()] == [local]
 
 
 def test_workspace_session_does_not_restore_removed_session(tmp_path: Path) -> None:

@@ -2,8 +2,8 @@
 
 Each tool checks its source as soon as it is loaded, with the existing isolated
 worker (page count). An unusable PDF is reported under the source, before any
-click: protected by a password, or unreadable and damaged. The tool keeps its
-action disabled with the same reason.
+click: protected by a password, encrypted for a certificate, or unreadable and
+damaged. The tool keeps its action disabled with the same reason.
 
 A digitally signed PDF is reported the same way by the tools that can produce
 a copy without its signatures (`unsigned_copy=True`): the action stays
@@ -19,13 +19,17 @@ from typing import Literal
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
-from priveopdf.domain.errors import EncryptedPdfError, InvalidPdfError
+from priveopdf.domain.errors import (
+    EncryptedPdfError,
+    InvalidPdfError,
+    UnsupportedEncryptionError,
+)
 from priveopdf.ui.components.buttons import SecondaryButton
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.theme.tokens import SPACING
 from priveopdf.workers.job_runner import PageCountResult, QtPageCountRunner
 
-SourceProblem = Literal["", "protected", "invalid", "not_protected"]
+SourceProblem = Literal["", "protected", "unsupported", "invalid", "not_protected"]
 
 # A missing or inaccessible file (`input_path_error`) is not a damaged PDF: the
 # job reports it with its own message.
@@ -36,18 +40,20 @@ _Signature = tuple[int, int, int, int, int] | None
 def source_problem(result: PageCountResult, *, unlock_tool: bool = False) -> SourceProblem:
     """Problem shown for a page-count result.
 
-    The count opens the PDF without password: success means "not encrypted",
-    `encrypted_pdf` means a password is needed (an empty user password, with
-    usage restrictions only, opens and is processed).
+    The count opens the PDF without any password; `encrypted_pdf` means that one
+    is needed. A PDF with usage restrictions only opens, is processed, and
+    leaves something to unlock: its answer is a success with `encrypted`.
     Other failures (sandbox, timeout) are not the PDF's fault: no problem is
     shown and the job reports its own error.
     """
 
     if result.success:
-        return "not_protected" if unlock_tool else ""
+        return "not_protected" if unlock_tool and not result.encrypted else ""
     code = result.technical_detail
     if code == EncryptedPdfError.technical_code:
         return "" if unlock_tool else "protected"
+    if code == UnsupportedEncryptionError.technical_code:
+        return "unsupported"
     if code in _INVALID_CODES:
         return "invalid"
     return ""
@@ -58,7 +64,7 @@ def source_problem_text(problem: SourceProblem, locale: Locale, name: str = "") 
 
     if not problem:
         return ""
-    if name and problem in {"protected", "invalid"}:
+    if name and problem in {"protected", "unsupported", "invalid"}:
         return tr(f"source.{problem}_named", locale, name=name)
     return tr(f"source.{problem}", locale)
 
@@ -68,7 +74,7 @@ def _signature(path: Path) -> _Signature:
         status = path.stat()
     except OSError:
         return None
-    return (status.st_dev, status.st_ino, status.st_mtime_ns, status.st_ctime_ns, status.st_size)
+    return (status.st_dev, status.st_ino, status.st_mtime_ns, status.st_size, status.st_ctime_ns)
 
 
 class SourceCheck(QWidget):
@@ -87,20 +93,27 @@ class SourceCheck(QWidget):
         self,
         locale: Locale = "en",
         *,
+        page_plan: bool = False,
         unlock_tool: bool = False,
         name_files: bool = False,
         unsigned_copy: bool = False,
+        signed_help: str = "source.signed_help",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("SourceCheck")
         self._locale = locale
+        # The tool sends page numbers: they only fit the version it counted.
+        self._page_plan = page_plan
+        self._selected: dict[Path, _Signature] = {}
         self._unlock_tool = unlock_tool
         self._name_files = name_files
         self._unsigned_copy = unsigned_copy
+        self._signed_help_key = signed_help
         self._sources: tuple[Path, ...] = ()
         self._problems: dict[Path, tuple[_Signature, SourceProblem]] = {}
         self._signed: dict[Path, bool] = {}
+        self._restricted: dict[Path, bool] = {}
         self._queue: list[Path] = []
         self._runner: QtPageCountRunner | None = None
         self._running_path: Path | None = None
@@ -168,8 +181,9 @@ class SourceCheck(QWidget):
         return known is not None and known[0] != _signature(Path(path))
 
     def blocker_text(self) -> str:
-        """Reason that keeps the action disabled: the problem, the signed PDF
-        without the user's choice, or the check in progress."""
+        """Reason that keeps the action disabled: the problem, the check in
+        progress, the signed PDF without the user's choice, or a page plan made
+        on an older version of the file."""
 
         problem = self.problem_text()
         if problem:
@@ -180,7 +194,24 @@ class SourceCheck(QWidget):
             return tr("source.reopen", self._locale)
         if self.signed() and not self._unsigned_choice.isChecked():
             return tr("source.signed_blocker", self._locale)
+        return self.page_plan_blocker() if self._page_plan else ""
+
+    def page_plan_blocker(self) -> str:
+        """Message when the chosen page numbers were made on an older version."""
+
+        for path in self._sources:
+            if self._rewritten(path):
+                text = tr("redact.required.fresh", self._locale)
+                return f"{path.name}\n{text}" if self._name_files else text
         return ""
+
+    def _rewritten(self, path: Path) -> bool:
+        """True when the content of a checked file has changed since."""
+
+        known, current = self._problems.get(path), _signature(path)
+        # The job reports a missing file. A backup or new access rights only
+        # move the last date.
+        return bool(known and known[0] and current and known[0][:-1] != current[:-1])
 
     def signed(self) -> bool:
         """True when a current source carries a digital signature (tools with
@@ -192,6 +223,18 @@ class SourceCheck(QWidget):
         """Source status, including tools which always refuse signed input."""
 
         return any(self._signed.get(path, False) for path in self._sources)
+
+    def restricted(self) -> bool:
+        """True when a current source opens without password but may limit its use.
+
+        The answer is only about the version checked: a PDF unlocked in place
+        no longer has these limits.
+        """
+
+        return any(
+            self._restricted.get(path, False) and not self._rewritten(path)
+            for path in self._sources
+        )
 
     def unsigned_copy_allowed(self) -> bool:
         """The user's choice to produce the copy without its signatures."""
@@ -206,12 +249,21 @@ class SourceCheck(QWidget):
         """Sources currently used by the tool; results for others are ignored."""
 
         self._select_sources(sources)
+        # Taken before the tool counts, and kept until that count answers: a file
+        # rewritten meanwhile is stale, even when it is chosen again.
+        # Counts run one at a time, and a waiting one may be replaced: its version
+        # is forgotten, only the oldest entry is under way.
+        kept = dict(list(self._selected.items())[:1])
+        for path in self._sources:
+            kept[path] = self._selected.get(path) or _signature(path)
+        self._selected = kept
         self._render()
 
     def record(self, result: PageCountResult) -> None:
         """Page-count result obtained by the tool itself."""
 
-        self._store(result, _signature(result.pdf_path))
+        path = result.pdf_path
+        self._store(result, self._selected.pop(path, None) or _signature(path))
         self._render()
 
     def record_problem(self, path: Path, problem: SourceProblem) -> None:
@@ -257,7 +309,7 @@ class SourceCheck(QWidget):
         self._unlock.setText(tr("source.unlock", locale))
         self._signed_message.setText(tr("source.signed", locale))
         self._unsigned_choice.setText(tr("source.signed_choice", locale))
-        self._unsigned_help.setText(tr("source.signed_help", locale))
+        self._unsigned_help.setText(tr(self._signed_help_key, locale))
         self._render()
 
     def shutdown(self) -> bool:
@@ -310,6 +362,7 @@ class SourceCheck(QWidget):
         )
         previous = self._signed.get(result.pdf_path, False)
         self._signed[result.pdf_path] = result.success and result.signed
+        self._restricted[result.pdf_path] = result.success and result.encrypted
         if result.pdf_path in self._sources and (
             previous != self._signed[result.pdf_path]
             or (prior is not None and prior[0] != signature)

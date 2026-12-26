@@ -106,6 +106,10 @@ including accented and Cyrillic words. The embedded font must provide
 character mappings and widths. A single part of a ligature cannot be
 changed separately.
 
+A PDF often carries only the letters it uses. If your correction needs another
+one, the word is redrawn with a similar font from your PC. If that is not
+possible, the correction is refused.
+
 ### Add text, images and annotations
 
 - Click on the page to type. Double-click a new label to edit it again.
@@ -287,7 +291,8 @@ Undo history is not restored.
 
 If your current edits are unavailable, PriveoPDF opens the latest available
 verified PDF draft. Turn drafts back on in **File** to continue. If nothing
-opens, look for the copies in your chosen folder.
+opens, look for the copies in your chosen folder. After several interruptions,
+your latest work comes back first, then another one at each start.
 
 Turning drafts off, saving a copy or discarding changes removes the active
 JSON file if it is unchanged. PDF drafts remain on disk, even if you undo

@@ -53,8 +53,11 @@ incompatible, la création est refusée.
 Le [HTML](html_to_pdf.md) (UTF-8, 1 Mio) accepte listes, styles, tableaux et images PNG ou JPEG intégrées en Base64. Les fichiers
 DOCX et ODT sont limités à 16 Mio, avec un XML principal de 2 Mio et 12 cellules
 par ligne de tableau. Les colonnes ont une largeur uniforme. Les images
-flottantes, celles des tableaux, les styles d’origine, les en-têtes et les
-structures complexes sont ignorés ou peuvent provoquer un refus. Jusqu’à
+flottantes, celles des tableaux, les styles d’origine, les en-têtes, les notes
+et les numéros de liste ne sont pas repris. Un graphique est ignoré dans un
+DOCX et bloque un ODT. Une zone de texte, un objet inséré, une liste ou une
+case de formulaire, un tableau imbriqué, un SmartArt ou une équation bloque
+la création : utilisez [Word vers PDF](word_to_pdf.md). Jusqu’à
 100 images intégrées, avec les mêmes limites de pixels. Les images liées
 ou recadrées peuvent bloquer la création. La pagination peut changer et du
 contenu masqué peut apparaître. Relisez le PDF avant partage. Aucune ressource
@@ -66,10 +69,14 @@ montants peuvent apparaître en chiffres bruts. Graphiques, styles et images
 sont ignorés. Une formule sans résultat enregistré peut bloquer l’import.
 Vérifiez les valeurs avant partage, notamment celles masquées par le format.
 Limites par feuille : 52 colonnes, 10 000 lignes non vides, 100 000 cases
-au total. Le fichier est limité à 16 Mio et chaque partie XML à 2 Mio.
+au total, dont environ 35 000 remplies dans un XLSX ou 12 000 dans un ODS,
+moins avec des formules. Le fichier est limité à 16 Mio et chaque partie XML à 2 Mio.
 
-Jusqu’à 100 diapositives et quatre images par page. Les groupes, graphiques et
-objets complexes sont ignorés ou refusés. Une diapositive trop dense, vide ou
-sans contenu reconnu bloque la création. Les mêmes limites de taille de
+Jusqu’à 100 diapositives et quatre images par page. Le texte des tableaux et
+des groupes est repris. Un SmartArt, une équation ou un objet inséré bloque
+la création. Un graphique est ignoré dans un PPTX et bloque un ODP. Dans un
+PPTX, les modèles 3D et les contrôles de formulaire sont ignorés. Le numéro de
+diapositive n’est repris que si le fichier l’enregistre. Une diapositive trop
+dense, vide ou sans contenu reconnu bloque la création. Les mêmes limites de taille de
 fichier, de XML et de pixels s’appliquent. Le texte doit utiliser des caractères
 occidentaux. Les macros et les liens ne sont jamais exécutés.

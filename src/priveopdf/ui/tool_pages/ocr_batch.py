@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -36,11 +38,13 @@ class BatchItem:
     output: Path
 
     def issue(self) -> str:
-        if self.source.is_symlink() or local_file_fingerprint(self.source) != self.fingerprint:
+        # A source out of reach has no fingerprint; Path would raise for it.
+        if local_file_fingerprint(self.source) != self.fingerprint or self.source.is_symlink():
             return "input_path_error"
-        if self.output.exists() or self.output.is_symlink() or not self.output.parent.is_dir():
-            return "dangerous_output"
-        return ""
+        with suppress(OSError):  # Raised by a destination out of reach.
+            if not os.path.lexists(self.output) and self.output.parent.is_dir():
+                return ""
+        return "dangerous_output"
 
     def request(self, languages: tuple[str, ...]) -> JobRequest:
         return JobRequest(
@@ -63,7 +67,7 @@ def plan_batch(
     items: list[BatchItem] = []
 
     def taken(path: Path) -> bool:
-        return path.name.casefold() in reserved or path.exists() or path.is_symlink()
+        return path.name.casefold() in reserved or os.path.lexists(path)
 
     for source in sources:
         fingerprint = local_file_fingerprint(source)

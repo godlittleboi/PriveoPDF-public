@@ -71,7 +71,7 @@ appears.
 
 ### Local printing
 
-Open **More → Print** or press **Ctrl+P**. Choose pages, copies and a local queue already configured in CUPS. Only recognised USB, parallel and serial connections are available. Confirm the destination in the second window. The job is a 200 dpi image copy, limited to 256 MiB of pixel data. Signed and protected documents are refused. The system print service may keep copies. Acceptance does not guarantee printed pages. Check the queue before retrying after an interruption.
+Open **More → Print** or press **Ctrl+P**. Choose pages, copies and a local queue already configured in CUPS. Only recognised USB, parallel and serial connections are available. Confirm the destination in the second window. The job is a 200 dpi image copy, limited to 256 MiB of pixel data. Signed and protected documents and filled forms are refused. The system print service may keep copies. Acceptance does not guarantee printed pages. Check the queue before retrying after an interruption.
 
 ### Saved bookmarks
 
@@ -125,11 +125,13 @@ then contact the site.
 
 To attach the PDF, choose **More → Draft an email with this PDF…**. Check
 the filename and confirm in the separate window. PriveoPDF offers your email
-app an exact copy of the saved file named **document.pdf**. It sets no
-recipient and sends no email. The attachment retains metadata and other
-private content. Your email app may sync drafts. Check the attachment before
-closing PriveoPDF, which removes its temporary copies on exit. Limits are
-25 MiB per PDF and 100 MiB per session.
+app **document.pdf**, an exact copy of the saved file with its private data.
+It sets no recipient and sends no email. Thunderbird installed as a .deb
+package, as on Linux Mint, attaches the copy to the draft. Its snap and Flatpak
+versions and other email apps may ignore it. If it is not among the
+attachments, add the PDF yourself. Your email app may sync drafts. Keep
+PriveoPDF open until the message is sent, because it removes its temporary
+copies on exit. Limits are 25 MiB per PDF and 100 MiB per session.
 
 Both actions require the Linux launcher, GTK 3, Python GI, xdg-dbus-proxy
 and a compatible desktop portal. Choose **Cancel** before confirming to stop

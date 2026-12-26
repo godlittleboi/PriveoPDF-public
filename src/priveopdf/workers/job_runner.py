@@ -38,6 +38,7 @@ class PageCountResult:
     technical_detail: str = ""
     from_cache: bool = False
     signed: bool = False
+    encrypted: bool = False
 
 
 def _preview_pages(job: JobRequest) -> tuple[tuple[int, ...], ...]:
@@ -135,6 +136,7 @@ class PageCountWorker(QObject):
                         page_count=cached.page_count,
                         from_cache=True,
                         signed=cached.signed,
+                        encrypted=cached.encrypted,
                     )
                 )
                 return
@@ -155,7 +157,7 @@ class PageCountWorker(QObject):
                 and self._metadata_cache.fingerprint(self._pdf_path) == fingerprint
             ):
                 self._metadata_cache.store_page_count(
-                    fingerprint, response.page_count, response.signed
+                    fingerprint, response.page_count, response.signed, response.encrypted
                 )
             self.finished.emit(
                 PageCountResult(
@@ -164,6 +166,7 @@ class PageCountWorker(QObject):
                     page_count=response.page_count,
                     user_message=response.user_message,
                     signed=response.signed,
+                    encrypted=response.encrypted,
                 )
             )
         except ProcessSupervisorError as exc:
@@ -174,6 +177,11 @@ class PageCountWorker(QObject):
                     user_message=exc.user_message,
                     technical_detail=exc.code,
                 )
+            )
+        except Exception as exc:  # noqa: BLE001 - last boundary, as in JobWorker
+            record_diagnostic_event("job_internal_error", exception=type(exc).__name__)
+            self.finished.emit(
+                PageCountResult(False, self._pdf_path, technical_detail="internal_error")
             )
 
 

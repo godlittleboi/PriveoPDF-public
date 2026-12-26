@@ -127,11 +127,12 @@ class DocumentInspectionWorker(QObject):
                     self._supervisor,
                     self._metadata_cache,
                 )
-        except ProcessSupervisorError as exc:
+        except Exception as exc:  # noqa: BLE001 - always release the inspection thread
+            code = exc.code if isinstance(exc, ProcessSupervisorError) else "internal_error"
             inspection = (
-                ShareInspection(warnings=(exc.code,))
+                ShareInspection(warnings=(code,))
                 if self._deep
-                else unavailable_inspection(_size_bytes(self._pdf_path), exc.code)
+                else unavailable_inspection(_size_bytes(self._pdf_path), code)
             )
         self.finished.emit(DocumentInspectionResult(self._pdf_path, inspection, from_cache))
 
@@ -169,8 +170,7 @@ class InitialDocumentClassificationWorker(QObject):
                 break
             if (
                 candidate.suffix.lower() != ".pdf"
-                or not candidate.exists()
-                or not candidate.is_file()
+                or self._metadata_cache.fingerprint(candidate) is None
             ):
                 invalid_count += 1
                 self.progress.emit(index, total)
@@ -181,8 +181,8 @@ class InitialDocumentClassificationWorker(QObject):
                     self._supervisor,
                     self._metadata_cache,
                 )
-            except ProcessSupervisorError as exc:
-                if exc.code == "user_cancelled":
+            except Exception as exc:  # noqa: BLE001 - one file never hides the others
+                if isinstance(exc, ProcessSupervisorError) and exc.code == "user_cancelled":
                     self._cancel_requested.set()
                     break
                 invalid_count += 1

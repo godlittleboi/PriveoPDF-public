@@ -214,6 +214,7 @@ class OcrPdfPage(FormToolPageMixin, QWidget):
         self._output.changed.connect(self._destination_changed)
         self._action_bar = ToolActionBar(locale)
         self._action_bar.set_action_text_key("ocr.action")
+        self._action_bar.returned.connect(self._update_state)
         self._action_bar.action_requested.connect(self._start)
         self._action_bar.cancel_requested.connect(self._cancel)
         self._action_bar.open_pdf_requested.connect(self.output_pdf_requested.emit)
@@ -402,6 +403,8 @@ class OcrPdfPage(FormToolPageMixin, QWidget):
     def _pages_blocker(self) -> str:
         if not self._pages_input.text().strip():
             return ""
+        if changed := self._source_check.page_plan_blocker():
+            return changed
         try:
             numbers = self.page_numbers()
         except ValueError:

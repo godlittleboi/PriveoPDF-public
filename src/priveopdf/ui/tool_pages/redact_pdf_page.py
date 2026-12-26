@@ -10,7 +10,12 @@ from __future__ import annotations
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QLabel, QVBoxLayout
 
-from priveopdf.domain.jobs import REDACTION_MAX_AREAS, JobResult, OperationType
+from priveopdf.domain.jobs import (
+    REDACTION_MAX_AREAS,
+    REDACTION_TIMEOUT_SECONDS,
+    JobResult,
+    OperationType,
+)
 from priveopdf.ui.components import SecondaryButton, job_result_message, page_count_text
 from priveopdf.ui.components.cards import _current_tokens
 from priveopdf.ui.components.viewer_tools import RedactionOverlay, RedactionTool
@@ -38,6 +43,8 @@ class RedactPdfPage(ViewerToolPage):
     OPERATION = OperationType.REDACT_PDF
     READY_STATUS_KEY = "redact.status.ready"
     FRESH_BLOCKER_KEY = "redact.required.fresh"
+    SIGNED_HELP_KEY = "redact.signed_help"
+    JOB_SECONDS = REDACTION_TIMEOUT_SECONDS
 
     def _build_settings(self, layout: QVBoxLayout) -> None:
         # The output prints annotation appearances (stamps, filled fields):

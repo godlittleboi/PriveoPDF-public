@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from priveopdf.ui.components import ElidedLabel, GhostButton, PrimaryButton, SecondaryButton
 from priveopdf.ui.i18n import Locale, tr
 from priveopdf.ui.local_dialog import LocalThread
-from priveopdf.workers.local_tasks import LocalError, Task, fingerprint
+from priveopdf.workers.local_tasks import LocalError, Task, fingerprint, refusal
 
 
 class ProofDialog(QDialog):
@@ -150,8 +150,8 @@ class ProofDialog(QDialog):
             known = tuple(s for batch in self._snapshots.values() for s in batch)
             if task.identities != (self._identity, *known):
                 raise LocalError("changed")
-        except (LocalError, OSError):
-            self._report.setPlainText(tr("extra.changed", self._locale))
+        except (LocalError, OSError) as exc:
+            self._report.setPlainText(tr("extra." + refusal(exc), self._locale))
             return
         self._report.setPlainText(tr("job.running", self._locale))
         thread = self._thread = LocalThread(self, task)

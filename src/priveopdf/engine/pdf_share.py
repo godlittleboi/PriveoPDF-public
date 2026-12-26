@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 import stat
+import tempfile
 import time
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
 
@@ -39,6 +41,7 @@ from priveopdf.engine.pdf_compression import (
     pdf_syntax_warnings,
     reject_decompression_bombs,
     strip_signatures,
+    unreadable_pdf,
 )
 from priveopdf.engine.share_inspection import MAX_PROPERTIES, _bounded_xmp
 from priveopdf.utils.validation import prepare_pdf_output_path, validate_pdf_inputs
@@ -106,6 +109,21 @@ def _save_raw_streams(source: pikepdf.Pdf, output: BinaryIO) -> None:
         stream_decode_level=pikepdf.StreamDecodeLevel.none,
         object_stream_mode=pikepdf.ObjectStreamMode.disable,
     )
+
+
+@contextmanager
+def without_restrictions(pdf: pikepdf.Pdf, folder: Path) -> Iterator[pikepdf.Pdf]:
+    """The PDF itself or, if it opens without a password but is encrypted, a decrypted copy.
+
+    Its raw streams can then be compared. The copy in the private `folder` has no name.
+    """
+    if not pdf.is_encrypted:
+        yield pdf
+        return
+    with tempfile.TemporaryFile(dir=folder) as plain:
+        _save_raw_streams(pdf, plain)
+        with pikepdf.open(plain, attempt_recovery=False, suppress_warnings=True) as copy:
+            yield copy
 
 
 def run_share_job(
@@ -187,16 +205,17 @@ def run_share_job(
             except CompressionIntegrityError:
                 raise ShareIntegrityError() from None
             if isinstance(options, RemoveMetadataOptions) and options.deep_clean:
-                # The last geometry component is the annotation count, deliberately reset.
-                geometry = tuple((*page[:-1], 0) for page in _geometry(source))
-                fingerprints = content_fingerprints(source)
-                clean_structure(
-                    source, before.st_size, remove_attachments=options.remove_attachments
-                )
-                output_fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                created = True
-                with os.fdopen(output_fd, "wb") as output:
-                    _save_raw_streams(source, output)
+                with without_restrictions(source, candidate.parent) as plain:
+                    # The last geometry component is the annotation count, deliberately reset.
+                    geometry = tuple((*page[:-1], 0) for page in _geometry(plain))
+                    fingerprints = content_fingerprints(plain)
+                    clean_structure(
+                        plain, before.st_size, remove_attachments=options.remove_attachments
+                    )
+                    output_fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                    created = True
+                    with os.fdopen(output_fd, "wb") as output:
+                        _save_raw_streams(plain, output)
                 progress(1, 2)
                 with pikepdf.open(
                     candidate, attempt_recovery=False, suppress_warnings=True
@@ -372,11 +391,13 @@ def run_share_job(
                 from priveopdf.engine.pdf_photocopy import (
                     build_image_pdf,
                     open_renderer,
+                    refuse_filled_fields,
                     render_pixels,
                     source_geometry,
                     verify_image_pdf,
                 )
 
+                refuse_filled_fields(source)
                 # Both libraries read the same held inode, even if the pathname is changed.
                 renderer = open_renderer(Path(f"/proc/self/fd/{fd}"))
                 document = renderer
@@ -424,10 +445,10 @@ def run_share_job(
         if created:
             candidate.unlink(missing_ok=True)
         raise EncryptedPdfError() from None
-    except pikepdf.PdfError:
+    except pikepdf.PdfError as exc:
         if created:
             candidate.unlink(missing_ok=True)
-        raise InvalidPdfError() from None
+        raise unreadable_pdf(exc) from None
     except BaseException:
         if created:
             candidate.unlink(missing_ok=True)

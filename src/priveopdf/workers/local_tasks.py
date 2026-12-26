@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
-from priveopdf.domain.jobs import CONVERSION_MAX_TXT_PAGES
+from priveopdf.domain.jobs import CONVERSION_MAX_TXT_PAGES, OPTIONAL_COMPONENTS
 from priveopdf.utils.secure_paths import atomic_write_no_replace
 from priveopdf.workers.network_isolation import document_namespace_verified
 
@@ -25,12 +25,8 @@ if TYPE_CHECKING:
     from priveopdf.workers.object_check import ObjectChange
 
 
-# Public SHA-256 content address of the local Qwen model, not a credential.
-_MODEL_HASH = (
-    "c7ba7615f264a88de19b56663db267ca93af146e89aee704b062e981581015f0"  # pragma: allowlist secret  # noqa: E501
-)
-_MODEL = Path("/usr/share/ollama/.ollama/models/blobs") / ("sha256-" + _MODEL_HASH)
-_RUNTIME = Path(sys.prefix) / "opt" / "inference"
+_RUNTIME = OPTIONAL_COMPONENTS["ai"][0].parent
+_MODEL = OPTIONAL_COMPONENTS["ai"][1]
 _LANGUAGES = {
     "fr": "French",
     "en": "English",
@@ -89,6 +85,11 @@ class LocalError(Exception):
     """Only fixed message identifiers cross the thread boundary."""
 
 
+def refusal(error: Exception) -> str:
+    """Message of a file refused before any work: choosing a too large one again is no help."""
+    return "too_large" if str(error) == "too_large" else "changed"
+
+
 def parse_glossary(value: str) -> tuple[tuple[str, str], ...]:
     """Read source=target pairs or names to keep, scoped to one document."""
     if not value.strip():
@@ -120,8 +121,10 @@ def _term_count(text: str, term: str) -> int:
 
 def fingerprint(p: Path) -> tuple[int, ...]:
     st = p.stat(follow_symlinks=False)
-    if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= 128 * 1024**2:
+    if not stat.S_ISREG(st.st_mode) or not st.st_size:
         raise LocalError("source")
+    if st.st_size > 128 * 1024**2:
+        raise LocalError("too_large")
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
 
 
@@ -536,7 +539,9 @@ def execute(
         if ai:
             return _language_result(task, work, stop, progress)
         response = _communicate(
-            [sys.executable, "-I", "-B", "-m", "priveopdf.workers.local_pdf_task"],
+            [sys.executable, "--pdf-task"]
+            if getattr(sys, "frozen", False)
+            else [sys.executable, "-I", "-B", "-m", "priveopdf.workers.local_pdf_task"],
             payload,
             work,
             stop,

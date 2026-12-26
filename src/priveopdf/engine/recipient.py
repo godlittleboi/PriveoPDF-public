@@ -12,6 +12,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from pyhanko.pdf_utils import crypt, reader, writer
 from pyhanko.pdf_utils.crypt.pubkey import RecipientEncryptionPolicy
 
+from priveopdf.domain.errors import PdfModError
 from priveopdf.engine.pdf_signing import _validate_document
 
 
@@ -42,7 +43,12 @@ def recipient_copy(
         raise ValueError("recipient")
     with source.open("rb") as original:
         if not decrypt:
-            _validate_document(original)
+            try:
+                _validate_document(original)
+            except PdfModError as error:
+                if error.technical_detail != "signature_already_signed":
+                    raise
+                raise ValueError("signed") from None
         pdf = reader.PdfFileReader(original, strict=True)
         if decrypt:
             if len(keys) != 1 or not isinstance(pdf.security_handler, crypt.PubKeySecurityHandler):

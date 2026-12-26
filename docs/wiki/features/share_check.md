@@ -58,7 +58,9 @@ d’une copie. Le nettoyage peut retirer une annotation et révéler le texte.
 
 **Photos JPEG.** Seul le nettoyage en profondeur retire les balises APP1
 (EXIF, XMP), APP13 et les commentaires repérés dans les en-têtes des images
-JPEG séparées. Il conserve le profil couleur ICC et vérifie les pixels décodés.
+JPEG séparées. Il retire aussi la seconde image ou la vidéo qu’un téléphone
+range après la photo affichée ; l’image visible ne change pas. Il conserve le
+profil couleur ICC et vérifie les pixels décodés.
 D’autres données peuvent subsister, notamment dans les images intégrées
 directement aux instructions de la page. Le bilan examine jusqu’à 500 pages
 et 64 Mio de JPEG à filtre unique. Les photos à nettoyer sont limitées à
@@ -76,7 +78,7 @@ Aucun fichier joint n'est ouvert. L'original reste intact.
 Après vérification de la copie, la colonne **Après** indique le nombre de pages,
 l'état d'Info et de XMP et les résultats des catégories contrôlées.
 Un tiret signale une mesure indisponible. Une analyse incomplète, une source
-modifiée, un PDF chiffré, des calques, une marque de caviardage en attente ou
+modifiée, un PDF protégé par mot de passe, des calques, une marque de caviardage en attente ou
 des résidus détectés bloquent la création de la copie. Le contrôle parcourt
 au plus 50 000 éléments et compare jusqu'à 64 Mio d'instructions de page brutes.
 
@@ -92,7 +94,9 @@ Tant que l'aperçu n'est pas prêt, le bouton reste grisé et la raison s'affich
 dessous. Une copie `<nom>_photocopie.pdf` est proposée ; cliquez sur
 **CRÉER LA PHOTOCOPIE**.
 Vous pouvez annuler le rendu ou la vérification. Un document modifié exige
-un nouvel aperçu. Les formulaires non rendables produisent un refus.
+un nouvel aperçu. Un formulaire rempli est refusé : créez d'abord une
+copie aplatie avec [Formulaires PDF](pdf_forms.md) ou, s'il le refuse,
+imprimez-le en PDF depuis votre lecteur habituel.
 
 Seules la suppression globale et la photocopie proposent **Remplacer ce PDF**.
 Vous devez confirmer à chaque traitement. Pour la photocopie, la confirmation
@@ -122,7 +126,7 @@ et la netteté diminuer au zoom. Limites : 500 pages, 20 millions de pixels par
 page, 256 Mio de pixels cumulés, 1,5 Gio de mémoire du groupe, swap interdit et
 120 secondes par opération. Une limite dépassée ne réduit jamais silencieusement
 la qualité. Les signatures apposées interdisent les transformations ; l'inspection
-reste possible. Déverrouillez les PDF chiffrés avec l'outil existant.
+reste possible. Déverrouillez d'abord un PDF protégé par mot de passe.
 Aucune conformité PDF/A ou PDF/UA, sûreté générale ou anonymat n'est certifié.
 Les temporaires privés sont nettoyés ; cela ne promet pas un effacement physique
 sécurisé sur le disque ou dans les sauvegardes.

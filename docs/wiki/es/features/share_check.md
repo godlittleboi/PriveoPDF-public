@@ -22,19 +22,19 @@ El informe indica dónde detecta texto invisible, muy claro o diminuto, anotacio
 
 **¿Texto bajo un rectángulo?** Esta fila señala las páginas donde un rectángulo relleno o una anotación sencilla parece tapar el inicio de una línea. Un nombre o número puede seguir apareciendo en las búsquedas aunque se haya integrado la máscara blanca en la página. El informe solo indica los números de página. Las imágenes, las formas complejas y las máscaras en mitad de una línea pueden pasar inadvertidas. Revise cada zona y use [Censurar PDF](redact_pdf.md) para eliminar los datos confidenciales de una copia. La limpieza puede quitar una anotación y dejar el texto a la vista.
 
-**Fotos JPEG.** Solo la limpieza profunda elimina las etiquetas APP1 (EXIF, XMP), APP13 y los comentarios detectados en las cabeceras de imágenes JPEG independientes. Conserva el perfil de color ICC y comprueba los píxeles decodificados. Pueden quedar otros datos, por ejemplo en imágenes integradas directamente en las instrucciones de la página. Se revisan hasta 500 páginas y 64 MiB de imágenes JPEG con un solo filtro. Las fotos con etiquetas se limitan a 20 millones de píxeles por imagen y 50 millones en total. Si se combinan filtros JPEG o se supera un límite, el informe queda incompleto y se bloquea la limpieza profunda.
+**Fotos JPEG.** Solo la limpieza profunda elimina las etiquetas APP1 (EXIF, XMP), APP13 y los comentarios detectados en las cabeceras de imágenes JPEG independientes. También quita la segunda imagen o el vídeo que un teléfono guarda después de la foto mostrada; la imagen visible no cambia. Conserva el perfil de color ICC y comprueba los píxeles decodificados. Pueden quedar otros datos, por ejemplo en imágenes integradas directamente en las instrucciones de la página. Se revisan hasta 500 páginas y 64 MiB de imágenes JPEG con un solo filtro. Las fotos con etiquetas se limitan a 20 millones de píxeles por imagen y 50 millones en total. Si se combinan filtros JPEG o se supera un límite, el informe queda incompleto y se bloquea la limpieza profunda.
 
 ### Limpieza profunda
 
 Revise la columna **Antes**. Confirme que desea eliminar en una copia los metadatos globales, anotaciones, enlaces, formularios y respuestas, acciones, marcadores y etiquetas de accesibilidad. Si hay adjuntos, se indica su cantidad y se pide una segunda confirmación para quitarlos. No se abren los adjuntos.
 
-La columna **Después** muestra páginas, estado de Info y XMP y resultados de las categorías revisadas. Un guion indica un dato no disponible. Una revisión incompleta, cambios en el original, cifrado, capas, censuras pendientes o elementos residuales detectados impiden crear la copia. La comprobación examina hasta 50 000 elementos y compara hasta 64 MiB de instrucciones de dibujo.
+La columna **Después** muestra páginas, estado de Info y XMP y resultados de las categorías revisadas. Un guion indica un dato no disponible. Una revisión incompleta, cambios en el original, una contraseña de apertura, capas, censuras pendientes o elementos residuales detectados impiden crear la copia. La comprobación examina hasta 50 000 elementos y compara hasta 64 MiB de instrucciones de dibujo.
 
 **Revise las páginas.** Quitar una anotación puede revelar lo que ocultaba. El texto invisible, incluido el OCR, las imágenes y sus datos incrustados pueden permanecer. La limpieza profunda no censura páginas ni garantiza el anonimato. Revise también el nombre del archivo.
 
 ### Fotocopiar PDF — solo imágenes
 
-Lea la advertencia, prepare la vista previa y amplíe el texto pequeño para comprobarlo. La vista previa usa los mismos ajustes que la exportación. El botón se activa al terminar la vista previa. Revise el destino y pulse **Crear fotocopia**. Puede cancelar durante el procesamiento o la verificación. Si el archivo cambia, vuelva a preparar la vista previa. Se rechazan las apariencias de formulario incompatibles.
+Lea la advertencia, prepare la vista previa y amplíe el texto pequeño para comprobarlo. La vista previa usa los mismos ajustes que la exportación. El botón se activa al terminar la vista previa. Revise el destino y pulse **Crear fotocopia**. Puede cancelar durante el procesamiento o la verificación. Si el archivo cambia, vuelva a preparar la vista previa. Se rechaza un formulario rellenado: cree primero una copia aplanada con [Formularios PDF](pdf_forms.md) o, si lo rechaza, imprímalo como PDF desde su lector habitual.
 
 Solo la eliminación global de metadatos y la fotocopia permiten **Reemplazar este PDF** con confirmación. En ese caso se pierde la versión anterior.
 
@@ -48,4 +48,4 @@ La fotocopia en color a 200 ppp usa compresión sin pérdida. El archivo puede c
 
 Se requieren Linux 6.5 o posterior, systemd de usuario 255 o posterior, libsystemd0, cgroups v2, bubblewrap y las protecciones Landlock y seccomp del lanzador. La validación en Linux Mint sigue pendiente. Windows no está validado.
 
-Las firmas digitales impiden las transformaciones, pero permiten la revisión. Desbloquee los PDF cifrados. No se certifican la seguridad, el anonimato ni la conformidad con PDF/A o PDF/UA. Se limpian los archivos temporales privados sin garantizar su borrado físico del disco o de las copias de seguridad.
+Las firmas digitales impiden las transformaciones, pero permiten la revisión. Desbloquee antes los PDF protegidos con contraseña. No se certifican la seguridad, el anonimato ni la conformidad con PDF/A o PDF/UA. Se limpian los archivos temporales privados sin garantizar su borrado físico del disco o de las copias de seguridad.

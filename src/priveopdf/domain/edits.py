@@ -29,6 +29,7 @@ PAPER = (255, 241, 164)
 MAX_STROKE = 1024
 MAX_POINTS = 10000
 MAX_MARKS = MAX_POINTS // 2  # two points minimum per mark
+MAX_WEIGHT = 990_000
 MAX_REPLACEMENT = 160_000
 MAX_CORRECTIONS = 512
 FAMILIES = ("Helvetica", "Times", "Courier")
@@ -141,7 +142,8 @@ def _validate_paragraphs(paragraphs: list, last: int) -> None:
             or not _int(para[0], last, block + 1)
             or para[1] not in ("left", "right", "center", "justify")
             or not _int(para[2], 300, 100)
-            or type(para[3]) is not bool
+            # The rest of an item begun on the previous page has no marker.
+            or not (type(para[3]) is bool or para[3] == "continued")
         ):
             raise ValueError("invalid paragraph")
         block = para[0]
@@ -561,6 +563,19 @@ class Mark:
         return start, end, wing(angle + 0.5), end, wing(angle - 0.5)
 
 
+def mark_weight(mark: Mark) -> int:
+    """Upper bound of the space taken by a mark in a worker request, without its pixels."""
+    return (
+        len(mark.points) * 40
+        + len(mark.text.encode("utf-16-le")) * 3
+        + len(mark.rich.encode("utf-8")) * 2
+        + len(mark.font) * 6
+        + (len(mark.link) if isinstance(mark.link, str) else 0)
+        + 224
+        + (16 if mark.artwork else 0)
+    )
+
+
 def check_marks(marks: object) -> tuple[Mark, ...]:
     if (
         not isinstance(marks, tuple)
@@ -569,17 +584,7 @@ def check_marks(marks: object) -> tuple[Mark, ...]:
         or sum(len(m.points) for m in marks) > MAX_POINTS
         or sum(len(m.artwork.rgba) for m in marks if m.artwork) > ART_MAX_BYTES
         or sum(m.kind == "logo" for m in marks) > 1
-        or sum(
-            len(m.points) * 40
-            + len(m.text.encode("utf-16-le")) * 3
-            + len(m.rich.encode("utf-8")) * 2
-            + len(m.font) * 6
-            + (len(m.link) if isinstance(m.link, str) else 0)
-            + 224
-            + (16 if m.artwork else 0)
-            for m in marks
-        )
-        > 990000
+        or sum(map(mark_weight, marks)) > MAX_WEIGHT
     ):
         raise ValueError("invalid annotation list")
     origins = [(m.page, m.origin) for m in marks if m.origin is not None]

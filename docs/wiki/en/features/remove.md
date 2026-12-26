@@ -6,7 +6,8 @@ Create a copy of a PDF without selected pages.
 
 ## How to use it
 
-Select pages to remove from the thumbnails or enter advanced ranges.
+Select pages to remove from the thumbnails or enter advanced ranges:
+both always show the same selection.
 A destination is proposed in the PDF’s folder; **CHANGE…** lets you choose another one.
 
 ## Result

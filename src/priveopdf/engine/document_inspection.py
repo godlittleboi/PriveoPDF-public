@@ -13,7 +13,8 @@ from priveopdf.domain.document_inspection import (
     ScanLikelihood,
     unavailable_inspection,
 )
-from priveopdf.engine.pdf_compression import has_digital_signature
+from priveopdf.domain.errors import InvalidPdfError
+from priveopdf.engine.pdf_compression import has_digital_signature, refuse_lost_content
 
 MAX_SAMPLE_PAGES = 3
 MAX_CONTENT_SAMPLE_BYTES = 256 * 1024
@@ -65,6 +66,7 @@ class DocumentInspectionService:
 
         try:
             with pikepdf.open(path) as pdf:
+                refuse_lost_content(pdf)
                 page_count = len(pdf.pages)
                 is_encrypted = bool(getattr(pdf, "is_encrypted", False))
                 signed = has_digital_signature(pdf)
@@ -80,7 +82,14 @@ class DocumentInspectionService:
                 ocr_recommended=False,
                 warnings=("encrypted",),
             )
-        except (pikepdf.PdfError, OSError, ValueError, TypeError):
+        except (
+            InvalidPdfError,
+            pikepdf.PdfError,
+            pikepdf.QpdfRuntimeError,
+            OSError,
+            ValueError,
+            TypeError,
+        ):
             return unavailable_inspection(size_bytes, "analysis_failed")
 
         scan_likelihood = _scan_likelihood(sample)

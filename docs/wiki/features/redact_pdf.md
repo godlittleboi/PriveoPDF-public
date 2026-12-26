@@ -35,23 +35,27 @@ noircies comprises, à 200 points par pouce. Le texte n'est donc plus
 sélectionnable ni recherchable : pour le rendre recherchable, utilisez
 [Reconnaître le texte (OCR)](ocr_pdf.md) sur le fichier produit ; rien ne
 sera reconnu sous les zones noires. Les métadonnées, liens, formulaires,
-pièces jointes et calques de l'original ne sont pas repris ; un tampon ou un
-champ rempli reste visible, comme sur une photocopie, et se noircit comme le
-reste de la page.
+pièces jointes et calques de l'original ne sont pas repris ; un tampon reste
+visible, comme sur une photocopie, et se noircit comme le reste de la page.
 
 ## Limites
 
 Le PDF produit est plus lourd qu'un PDF textuel et son texte n'est plus
 sélectionnable. Les zones sont des rectangles ; tracez-en plusieurs pour une
 forme complexe. Le caviardage refuse un PDF protégé ou endommagé, un
-formulaire interactif et un document au-delà de 500 pages ou d'environ
-20 millions de pixels par page. Au plus 500 zones par document.
+formulaire rempli et un document au-delà de 500 pages, d'environ
+20 millions de pixels par page ou d'une copie de 256 Mio, ce qu'un long
+document de photos peut atteindre. Au plus 500 zones par document. Pour un
+formulaire rempli, créez d'abord une copie aplatie avec
+[Formulaires PDF](pdf_forms.md) ou, s'il le refuse, imprimez-le en PDF depuis
+votre lecteur habituel : ses réponses font alors partie de la page.
 
 Un PDF qui porte une signature numérique est signalé dès son chargement : le
 caviardage la rendrait invalide. Cochez **Produire une copie sans signature**
 pour continuer ; la copie ne contient plus la signature numérique, l'original
-n'est pas modifié et une signature visible reste une simple image. La case est
-décochée à chaque nouveau fichier.
+n'est pas modifié. Une signature visible créée par PriveoPDF reste une simple
+image, à noircir si besoin ; celle d'un autre logiciel n'apparaît ni dans
+l'aperçu ni dans la copie. La case est décochée à chaque nouveau fichier.
 
 Vérifiez vous-même le fichier produit avant de le partager : la vérification
 contrôle que les zones tracées sont noires et qu'aucun texte ne subsiste, pas

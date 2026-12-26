@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import struct
 import time
 from dataclasses import dataclass, field, replace
@@ -12,6 +13,8 @@ from math import floor, hypot, isclose
 
 import pikepdf
 from PIL import Image, JpegImagePlugin
+
+from priveopdf.engine.pdf_compression import page_boxes
 
 _STAMP_OPS = frozenset(
     ["q", "Q", "cm", "rg", "RG", "g", "G", "k", "K", "w", "J", "j", "re", "f", "F", "f*"]
@@ -282,13 +285,14 @@ class _Scan:
             )
 
 
-def _page_markers(page, box, findings, scan):
-    media = tuple(map(float, page.mediabox))
+def _page_markers(page, media, box, findings, scan):
     if box[0] > media[0] or box[1] > media[1] or box[2] < media[2] or box[3] < media[3]:
         findings.add("cropped")
     if "/Thumb" in page.obj:
         findings.add("thumbnail")
     for annot in page.obj.get("/Annots", []):
+        if annot is None:  # A deleted object: nothing left to hide.
+            continue
         hidden = int(annot.get("/F", 0)) & (1 | 2 | 32)
         if hidden:
             findings.add("hidden_note")
@@ -318,11 +322,11 @@ def page_signals(pdf: pikepdf.Pdf, *, deadline: float | None = None) -> dict[str
     scan = _Scan(deadline=deadline)
     for n, page in enumerate(pdf.pages, 1):
         findings: set[str] = set()
-        box = tuple(map(float, page.cropbox))
+        media, box = page_boxes(page)
         scan.starts.clear()
         scan.walk(page, page.resources, _Graphics(), box, findings)
         # Annotations are painted after the page content.
-        _page_markers(page, box, findings, scan)
+        _page_markers(page, media, box, findings, scan)
         for key in sorted(findings):
             signals.setdefault(key, []).append(n)
     return signals
@@ -353,15 +357,17 @@ class PhotoMetadata:
             raise ValueError("invalid JPEG size")
         try:
             with BytesIO(data) as source, JpegImagePlugin.JpegImageFile(source) as photo:
-                removable = {"APP1", "APP13", "COM"}
-                if not any(kind in removable for kind, _ in photo.applist):
+                last = _jpeg_end(data)
+                if not data[last:].strip(b"\0\t\n\f\r \xff"):
+                    last = size  # Plain padding.
+                if last == size and not any(_private_tag(*tag) for tag in photo.applist):
                     return False
                 pixels = photo.width * photo.height
                 if not 0 < pixels <= min(self.pixels, 20_000_000):
                     raise ValueError("image limit")
                 self.pixels -= pixels
                 if remove:
-                    clean = _without_photo_tags(photo, data, source.tell(), removable)
+                    clean = _without_photo_tags(photo, data, source.tell(), last)
                     params = obj.get("/DecodeParms")
                     if params is not None and not isinstance(
                         params, (pikepdf.Dictionary, pikepdf.Array)
@@ -381,8 +387,29 @@ class PhotoMetadata:
             raise ValueError("unreadable JPEG") from exc
 
 
+# Every marker except the ones without a length: restarts, start of image, temporary.
+_JPEG_MARKER = re.compile(rb"\xff([^\x00\x01\xd0-\xd8\xff])")
+
+
+def _jpeg_end(data: bytes) -> int:
+    """End of the image that is shown. A phone can store another one, or a video, after it."""
+    position = 0
+    while marker := _JPEG_MARKER.search(data, position):
+        position = marker.end()
+        if marker[1] == b"\xd9":
+            return position
+        # Skip the whole segment: a thumbnail inside has an end marker of its own.
+        position += int.from_bytes(data[position : position + 2], "big")
+    return len(data)
+
+
+def _private_tag(kind: str, payload: bytes) -> bool:
+    # MPF lists the images stored after the first one.
+    return kind in {"APP1", "APP13", "COM"} or (kind == "APP2" and payload.startswith(b"MPF\0"))
+
+
 def _without_photo_tags(
-    photo: JpegImagePlugin.JpegImageFile, data: bytes, end: int, tags: set[str]
+    photo: JpegImagePlugin.JpegImageFile, data: bytes, end: int, last: int
 ) -> bytes:
     """Keep the compressed scan and colour profile. Verify the decoded pixels as well."""
     result = bytearray()
@@ -395,12 +422,12 @@ def _without_photo_tags(
         if start < 0:
             raise ValueError("ambiguous marker")
         offset = start + len(block)
-        if kind in tags:
+        if _private_tag(kind, payload):
             result.extend(data[keep:start])
             keep = offset
         else:
             retained.append((kind, payload))
-    result.extend(data[keep:])
+    result.extend(data[keep:last])
     clean = bytes(result)
     with JpegImagePlugin.JpegImageFile(BytesIO(clean)) as checked:
         if (

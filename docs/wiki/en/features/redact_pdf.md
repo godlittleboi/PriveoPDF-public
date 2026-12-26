@@ -35,21 +35,25 @@ included, at 200 dots per inch. Text is therefore no longer selectable nor
 searchable: to make it searchable, run [Recognize text (OCR)](ocr_pdf.md) on
 the output; nothing is recognized under the black areas. Metadata, links,
 forms, attachments and layers of the original are not carried over; a stamp
-or a filled field stays visible, as on a photocopy, and is blacked out like
-the rest of the page.
+stays visible, as on a photocopy, and is blacked out like the rest of the page.
 
 ## Limits
 
 The output is heavier than a text PDF and its text is no longer selectable.
 Areas are rectangles; draw several for a complex shape. Redaction refuses a
-protected or damaged PDF, an interactive form and a document beyond
-500 pages or about 20 million pixels per page. At most 500 areas per document.
+protected or damaged PDF, a filled form and a document beyond
+500 pages, about 20 million pixels per page or a 256 MiB copy, which a long
+document of photos can reach. At most 500 areas per document.
+For a filled form, first create a flattened copy with [PDF forms](pdf_forms.md)
+or, if it refuses the form, print it to PDF from your usual reader:
+its answers then belong to the page.
 
 A PDF carrying a digital signature is reported as soon as it is loaded:
 redaction would invalidate it. Tick **Produce a copy without the signature**
 to continue; the copy no longer carries the digital signature, the original is
-not modified and a visible signature remains a plain image. The box is
-unticked for every new file.
+not modified. A visible signature made with PriveoPDF remains a plain image,
+to be covered if needed; one made with other software appears neither in the
+preview nor in the copy. The box is unticked for every new file.
 
 Check the output yourself before sharing it: the verification establishes
 that the drawn areas are black and that no text remains, not that you drew

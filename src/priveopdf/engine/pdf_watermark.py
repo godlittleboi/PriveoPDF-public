@@ -30,7 +30,7 @@ import pikepdf
 from priveopdf.domain.errors import PdfModError
 from priveopdf.domain.jobs import NUMBER_POSITIONS, validate_watermark, validate_watermark_text
 from priveopdf.domain.watermark_layout import GRAY, OPACITIES, encode_text, page_label, placements
-from priveopdf.engine.pdf_compression import pdf_syntax_warnings
+from priveopdf.engine.pdf_compression import page_boxes, pdf_syntax_warnings
 from priveopdf.engine.pdf_photocopy import (
     MAX_PAGE_PIXELS,
     MAX_PAGES,
@@ -119,7 +119,7 @@ def _f(value: float) -> str:
 
 def page_box(page: pikepdf.Page) -> tuple[float, float, float, float]:
     """Visible box (CropBox within MediaBox) in user space: x0, y0, x1, y1."""
-    media, crop = tuple(map(float, page.mediabox)), tuple(map(float, page.cropbox))
+    media, crop = page_boxes(page)
     box = (
         max(media[0], crop[0]),
         max(media[1], crop[1]),
@@ -145,13 +145,14 @@ def _rotation(page: pikepdf.Page) -> int:
     return int(rotation) % 360
 
 
-def _balance(stream: pikepdf.Object | None) -> tuple[int, int, bool]:
+def _balance(stream: pikepdf.Object | pikepdf.Page | None) -> tuple[int, int, bool]:
     """(excess Q, unclosed q, text object left open) of a content stream, so the
     watermark is isolated whatever the source leaves behind (review of B6)."""
-    if not isinstance(stream, pikepdf.Stream):
+    if not isinstance(stream, (pikepdf.Stream, pikepdf.Page)):
         return 0, 0, False
     try:
-        operators = [str(op) for _operands, op in pikepdf.parse_content_stream(stream)]
+        # Only these: a map or a plan holds millions of drawing instructions.
+        operators = [str(op) for _operands, op in pikepdf.parse_content_stream(stream, "q Q BT ET")]
     except (pikepdf.PdfError, ValueError, TypeError):
         return 0, 0, False
     depth = excess = 0
@@ -169,6 +170,28 @@ def _balance(stream: pikepdf.Object | None) -> tuple[int, int, bool]:
         elif operator == "ET":
             in_text = False
     return excess, depth, in_text
+
+
+def balance_content(pdf: pikepdf.Pdf, page: pikepdf.Page) -> None:
+    """Close what the page leaves open before `add_overlay`, which adds a single q/Q.
+
+    A state still open keeps its matrix, so the overlay would land elsewhere.
+    A balanced page keeps its content streams untouched.
+    """
+    excess, unclosed, in_text = _balance(page)
+    if excess:
+        # Readers ignore a Q without its q. Inside the added q/Q, it would undo
+        # the scale of the drawing that follows it.
+        depth, kept = 0, []
+        for item in pikepdf.parse_content_stream(page):
+            operator = str(item.operator)
+            if operator == "Q" and not depth:
+                continue
+            depth += (operator == "q") - (operator == "Q")
+            kept.append(item)
+        page.obj.Contents = pdf.make_stream(pikepdf.unparse_content_stream(kept))
+    if unclosed or in_text:
+        page.contents_add((b"\nET" if in_text else b"") + b"\nQ" * unclosed)
 
 
 def _free_name(used: pikepdf.Dictionary, stem: str, resource: pikepdf.Object) -> str:

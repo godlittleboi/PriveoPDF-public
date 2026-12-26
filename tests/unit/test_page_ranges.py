@@ -28,6 +28,14 @@ def test_parse_allows_spaces() -> None:
     assert parse_page_ranges("1, 3 - 4") == [1, 3, 4]
 
 
+@pytest.mark.parametrize("parse", [parse_page_ranges, parse_page_range_groups, parse_page_order])
+@pytest.mark.parametrize("expression", ["1 2", "2 5 8", "1 2-3", "1-2 3", "1,2  3", "1 0"])
+def test_a_space_never_joins_two_page_numbers(parse, expression: str) -> None:
+    """ "1 2" was read as page 12: another page was removed or extracted without a word."""
+    with pytest.raises(ValueError):
+        parse(expression)
+
+
 def test_parse_preserves_duplicates() -> None:
     assert parse_page_ranges("1,1,2-3,2") == [1, 1, 2, 3, 2]
 

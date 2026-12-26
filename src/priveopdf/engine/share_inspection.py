@@ -10,7 +10,7 @@ from xml.parsers import expat
 
 import pikepdf
 
-from priveopdf.domain.errors import PdfStructureTooComplexError
+from priveopdf.domain.errors import InvalidPdfError, PdfStructureTooComplexError
 from priveopdf.domain.share_inspection import (
     CATEGORIES,
     MAX_SCAN_PAGES,
@@ -18,7 +18,7 @@ from priveopdf.domain.share_inspection import (
     ShareInspection,
 )
 from priveopdf.engine.hidden_content import PhotoMetadata, page_signals
-from priveopdf.engine.pdf_compression import reject_decompression_bombs
+from priveopdf.engine.pdf_compression import refuse_lost_content, reject_decompression_bombs
 
 MAX_METADATA_BYTES = 1024 * 1024
 MAX_PROPERTIES = 128
@@ -164,10 +164,18 @@ def inspect_share(path: Path, *, max_nodes: int = 50_000, timeout: float = 10.0)
     try:
         size = path.stat().st_size
         with pikepdf.open(path, suppress_warnings=True) as pdf:
+            refuse_lost_content(pdf)
             return inspect_open_share(pdf, size, max_nodes=max_nodes, timeout=timeout)
     except pikepdf.PasswordError:
         return ShareInspection(encrypted=True, warnings=("encrypted",))
-    except (OSError, ValueError, TypeError, pikepdf.PdfError):
+    except (
+        InvalidPdfError,
+        OSError,
+        ValueError,
+        TypeError,
+        pikepdf.PdfError,
+        pikepdf.QpdfRuntimeError,
+    ):
         return ShareInspection(warnings=("analysis_failed",))
 
 
@@ -221,6 +229,12 @@ def inspect_open_share(
                 if images.check(obj):
                     counts["jpeg_metadata"] += 1
                 subtype = str(obj.get("/Subtype", ""))
+                # Accessibility tag: its /A holds layout attributes, never an action.
+                tag = obj.get("/Type") == pikepdf.Name.StructElem or (
+                    not subtype and "/P" in obj and isinstance(obj.get("/S"), pikepdf.Name)
+                )
+                if tag and any(str(obj.get(key, "")).strip() for key in ("/Alt", "/ActualText")):
+                    counts["alternate_texts"] += 1
                 if obj.get("/Type") == pikepdf.Name.Annot or ("/Rect" in obj and subtype):
                     kind = (
                         "links"
@@ -296,7 +310,7 @@ def inspect_open_share(
                         "signature_value"
                         if key == "/V" and obj.get("/FT") == pikepdf.Name.Sig
                         else "action"
-                        if key in {"/A", "/OpenAction", "/Next"}
+                        if key in {"/OpenAction", "/Next"} or (key == "/A" and not tag)
                         else "additional_actions"
                         if key == "/AA"
                         else "action"

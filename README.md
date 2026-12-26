@@ -19,7 +19,7 @@ Open source · Works offline · English, French and Spanish · Linux Mint 22.x a
 2. Open it with your package manager and follow the prompts.
 3. Launch **PriveoPDF** from the applications menu.
 
-Upgrading from 0.1.0? Install the new `.deb` over your current version. More detail in the [installation help](docs/INSTALL_USER.md).
+Upgrading from an earlier version? Install the new `.deb` over your current version. More detail in the [installation help](docs/INSTALL_USER.md).
 
 ## How it works
 

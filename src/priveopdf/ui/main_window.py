@@ -24,7 +24,14 @@ from priveopdf.app.beta_diagnostics import (
     pending_abnormal_diagnostic,
 )
 from priveopdf.app.beta_integration import load_integration_manifest
-from priveopdf.app.editor_recovery import EditorInput, InputTask
+from priveopdf.app.editor_recovery import (
+    EditorInput,
+    InputTask,
+    claim_folder,
+    claim_input,
+    folder_name,
+    input_folder,
+)
 from priveopdf.app.settings import AppSettings, normalize_theme_preset
 from priveopdf.app.update_checker import UpdateCheckResult
 from priveopdf.domain.document_context import (
@@ -33,7 +40,11 @@ from priveopdf.domain.document_context import (
     ToolLaunchContext,
     ToolLaunchSource,
 )
-from priveopdf.domain.errors import EncryptedPdfError, InvalidPdfError
+from priveopdf.domain.errors import (
+    EncryptedPdfError,
+    InvalidPdfError,
+    UnsupportedEncryptionError,
+)
 from priveopdf.domain.jobs import CREATE_DOCUMENT_SUFFIXES, JobResult, OperationType
 from priveopdf.ui.about_dialog import AboutDialog
 from priveopdf.ui.beta_integration_panel import BetaIntegrationPanel
@@ -93,8 +104,13 @@ from priveopdf.ui.tool_pages.share_pdf_page import SharePdfPage
 from priveopdf.ui.tool_pages.visual_page_operation_page import VisualPageOperationPage
 from priveopdf.ui.tool_pages.watermark_pdf_page import WatermarkPdfPage
 from priveopdf.ui.tool_specs import TOOL_SPECS, TOOL_SPECS_BY_KEY, ToolSpec
-from priveopdf.ui.workspace_state import MAX_WORKSPACES, WorkspaceDocument
+from priveopdf.ui.workspace_state import (
+    MAX_DOCUMENTS_PER_WORKSPACE,
+    MAX_WORKSPACES,
+    WorkspaceDocument,
+)
 from priveopdf.workers import render_client
+from priveopdf.workers.document_metadata_cache import local_file_fingerprint
 from priveopdf.workers.job_runner import PageCountResult
 from priveopdf.workers.thread_shutdown import SHUTDOWN_WAIT_MS
 
@@ -103,7 +119,11 @@ MIN_WINDOW_HEIGHT = 700
 # A page count changes the open document's status only for a fault of the PDF
 # itself (protected, unreadable), never for a worker or isolation failure.
 _DOCUMENT_FAILURE_CODES = frozenset(
-    {EncryptedPdfError.technical_code, InvalidPdfError.technical_code}
+    {
+        EncryptedPdfError.technical_code,
+        InvalidPdfError.technical_code,
+        UnsupportedEncryptionError.technical_code,
+    }
 )
 
 
@@ -307,12 +327,7 @@ class MainWindow(QMainWindow):
         self._connect_tool_pages()
         self._startup_coordinator.start(initial_files)
         if not initial_files and self._settings.initial_setup_completed():
-            reference = self._settings.editor_input()
-            if reference:
-                self._resume_screen = self._stack.currentWidget()
-                InputTask(reference).start(self._input_ready)
-            else:
-                self._resume_verified_pdf()
+            self._resume_editing()
         if self._restored_missing_paths:
             show_status_message(
                 self,
@@ -325,11 +340,20 @@ class MainWindow(QMainWindow):
         if pending_abnormal_diagnostic() is not None:
             QTimer.singleShot(0, self._show_pending_diagnostic_notice)
 
+    def _resume_editing(self) -> None:
+        """Reopen the latest interrupted entry, except those of a window still running."""
+        if self._resume_verified_pdf():
+            return
+        reference = self._settings.editor_input(claim_input)
+        if reference:
+            self._resume_screen = self._stack.currentWidget()
+            InputTask(reference).start(self._input_ready)
+
     def _input_ready(self, task: InputTask, state: object) -> None:
         if (
             self._is_closing
             or self._stack.currentWidget() != self._resume_screen
-            or self._settings.editor_input() != task.target
+            or not self._settings.editor_input(lambda value: value == task.target)
         ):
             return
         if isinstance(state, EditorInput) and isinstance(task.target, str):
@@ -338,20 +362,34 @@ class MainWindow(QMainWindow):
             if isinstance(editor, EditPdfPage):
                 editor.resume_input(state, task.target)
         else:
-            self._settings.set_editor_input("")
-            self._resume_verified_pdf()
+            reference = str(task.target)
+            self._settings.set_editor_input("", reference)
+            if folder := folder_name(reference):
+                lost = tr("edit.auto.lost", self._locale, folder=folder)
+                show_status_message(self, lost, 15000)
+            self._resume_editing()
 
-    def _resume_verified_pdf(self) -> None:
+    def _resume_verified_pdf(self) -> bool:
+        """Reopen the verified draft whose entry is gone, before any older work.
+
+        Only one is remembered: the drafts of the older work would replace it.
+        """
         draft = self._settings.editor_draft()
-        if draft is not None:
-            path, identity, number = draft
-            self._open_tool_on(path, "edit_pdf", source_kind="workspace")
-            editor = self._stack.currentWidget()
-            if isinstance(editor, EditPdfPage):
-                if editor._loaded_identity == identity:
-                    editor.begin_annotation(number)
-                    show_status_message(self, tr("edit.auto.recovered", self._locale))
-                self._settings.forget_editor_draft()
+        if (
+            draft is None
+            or self._settings.editor_input(lambda value: input_folder(value) == draft[0].parent)
+            or not claim_folder(draft[0].parent)
+        ):
+            return False
+        path, identity, number = draft
+        self._open_tool_on(path, "edit_pdf", source_kind="workspace")
+        editor = self._stack.currentWidget()
+        if isinstance(editor, EditPdfPage):
+            if editor._loaded_identity == identity:
+                editor.begin_annotation(number)
+                show_status_message(self, tr("edit.auto.recovered", self._locale))
+            self._settings.forget_editor_draft()
+        return True
 
     def _show_pending_diagnostic_notice(self) -> None:
         session = pending_abnormal_diagnostic()
@@ -511,6 +549,8 @@ class MainWindow(QMainWindow):
 
     def _register_page_capabilities(self) -> None:
         self._workspace_document_pages: dict[QWidget, WorkspaceDocumentPage] = {}
+        # PDF of the shown tool that the full session could not take.
+        self._unlisted_source: Path | None = None
         self._workspace_documents_pages: dict[QWidget, WorkspaceDocumentsPage] = {
             self._dashboard: cast(WorkspaceDocumentsPage, self._dashboard)
         }
@@ -552,6 +592,10 @@ class MainWindow(QMainWindow):
             if isinstance(page, EditPdfPage):
                 page.objects_requested.connect(self._show_objects)
                 page.annotation_next.connect(self._annotation_next)
+                # Queued: the page is still loading the original of the refused entry.
+                page.resume_refused.connect(
+                    self._resume_verified_pdf, Qt.ConnectionType.QueuedConnection
+                )
             if isinstance(page, InsertPdfPagesPage):
                 self._workspace_documents_pages[page] = page
 
@@ -670,8 +714,7 @@ class MainWindow(QMainWindow):
         """L4: `Unlock PDF` under a protected source opens Unlock on that file."""
 
         source = path if isinstance(path, Path) else Path(str(path))
-        known = self._active_document(source) is not None
-        self._open_tool_on(source, "unlock_pdf", source_kind=None if known else "drop")
+        self._open_tool_on(source, "unlock_pdf")
 
     def _active_document(self, path: Path) -> WorkspaceDocument | None:
         """The document of `path` in the active session, the only one selectable."""
@@ -688,19 +731,19 @@ class MainWindow(QMainWindow):
         source_kind: DocumentSourceKind | None = None,
         last_output_path: Path | None = None,
     ) -> None:
-        """Select `path` in the open documents, adding it with `source_kind`, then open `key`."""
+        """Select `path` in the open documents, added if needed, then open `key`."""
 
         if path.suffix.lower() != ".pdf" or key not in self._pages:
             return
-        if source_kind is not None:
+        if source_kind is not None or self._active_document(path) is None:
             self._add_documents_to_workspace(
                 [path],
-                source_kind=source_kind,
+                source_kind=source_kind or "drop",
                 last_output_path=last_output_path,
             )
         document = self._active_document(path)
         if document is None or not self._store.select_document(document.document_id):
-            show_status_message(self, tr("workspace.document_not_added", self._locale))
+            self._tell_not_added([path])
             return
         self._autosave_workspace_session()
         # The target tool opens before the views refresh: refreshing while the
@@ -729,6 +772,12 @@ class MainWindow(QMainWindow):
         if key == "view":
             self._open_document_workspace()
             return
+        self._unlisted_source = None
+        if key == "merge" and launch_context is None:
+            # L5 from Home too: Merge must know which open documents stay out.
+            launch_context = self._build_tool_launch_context(
+                key, source="dashboard", return_to_document=False
+            )
         self._navigation_controller.show(key, launch_context)
 
     @property
@@ -858,13 +907,12 @@ class MainWindow(QMainWindow):
             )
             batch.open()
             return
-        doc = self._store.selected_document()
         dialog = LocalDialog(
             self,
             self._locale,
             self._settings,
             key,
-            doc.path if doc else None,
+            self._selected_document_path(),
             self._continue_entries(),
         )
         dialog.open_pdf_requested.connect(self._open_generated_pdf)
@@ -1018,6 +1066,35 @@ class MainWindow(QMainWindow):
         self._autosave_workspace_session()
         show_status_message(self, tr("workspace.removed", self._locale))
 
+    def _left_out(self, paths: Sequence[Path]) -> list[Path]:
+        """The PDFs missing from the active session: it is full, or they are out of reach."""
+
+        return [
+            path
+            for path in map(Path, paths)
+            if path.suffix.lower() == ".pdf" and self._active_document(path) is None
+        ]
+
+    def _refused_when_full(self, paths: Sequence[Path]) -> list[Path]:
+        """The PDFs left out of the active session because it holds its maximum."""
+
+        if len(self._store.documents()) < MAX_DOCUMENTS_PER_WORKSPACE:
+            return []
+        return [path for path in self._left_out(paths) if local_file_fingerprint(path)]
+
+    def _tell_not_added(self, paths: Sequence[Path]) -> None:
+        refused = self._refused_when_full(paths)
+        if refused:
+            text = tr(
+                "workspace.full",
+                self._locale,
+                limit=MAX_DOCUMENTS_PER_WORKSPACE,
+                count=len(refused),
+            )
+        else:
+            text = tr("workspace.document_not_added", self._locale)
+        show_status_message(self, text)
+
     def _add_workspace_files(self, paths: list[Path], select_added: bool = True) -> None:
         added = self._add_documents_to_workspace(paths, source_kind="drop")
         if select_added:
@@ -1032,7 +1109,13 @@ class MainWindow(QMainWindow):
             target = chosen or (added[0] if added else None)
             if target is not None:
                 self._store.select_document(target.document_id)
+            # E2: a file left out must not send the session's selection back to the tool.
+            in_tool = self._stack.currentWidget() in self._tool_launch_pages.values()
+            left_out = self._left_out(paths) if in_tool and target is None else []
+            self._unlisted_source = left_out[0] if left_out else None
         self._refresh_workspace_views()
+        if self._stack.currentWidget() is self._document_workspace:
+            self._document_workspace.read_again_if_needed()
         self._autosave_workspace_session()
 
     def _add_documents_to_workspace(
@@ -1042,21 +1125,24 @@ class MainWindow(QMainWindow):
         source_kind: DocumentSourceKind,
         last_output_path: Path | None = None,
     ) -> tuple[WorkspaceDocument, ...]:
-        return self._workspace_controller.add_documents(
+        added = self._workspace_controller.add_documents(
             paths,
             source_kind=source_kind,
             last_output_path=last_output_path,
         )
+        if self._left_out(paths):
+            self._tell_not_added(paths)
+        return added
 
     def _open_recent_pdf(self, path: Path) -> None:
         if path not in self._settings.recent_pdfs():
             return
-        if not path.is_file():
+        if local_file_fingerprint(path) is None:  # Path.is_file raises on a lost share.
             show_status_message(self, tr("dashboard.recent.missing", self._locale))
             return
         self._add_workspace_files([path])
         if self._active_document(path) is None:
-            show_status_message(self, tr("workspace.document_not_added", self._locale))
+            self._tell_not_added([path])
             return
         self._open_document_workspace(selected_path=path)
 
@@ -1075,12 +1161,16 @@ class MainWindow(QMainWindow):
         )
         if selected_path is None and added:
             selected_path = added[0].path
-        if selected_path is not None:
-            document = self._store.document_by_path(selected_path)
-            if document is not None:
-                self._store.select_document(document.document_id)
+        document = self._active_document(selected_path) if selected_path is not None else None
+        if document is not None:
+            self._store.select_document(document.document_id)
         self._refresh_workspace_views()
-        self._show_page("document")
+        if document is None and selected_path is not None:
+            # E2: never show another document in place of the requested one.
+            self._tell_not_added(paths or [selected_path])
+        else:
+            self._show_page("document")
+            self._document_workspace.read_again_if_needed()
         self._autosave_workspace_session()
 
     def _workspace_page_count_ready(self, path: Path, page_count: int) -> None:
@@ -1134,7 +1224,7 @@ class MainWindow(QMainWindow):
         if documents_page is not None:
             documents_page.set_workspace_documents(self._store.documents())
         document_page = self._workspace_document_pages.get(page)
-        if document_page is not None:
+        if document_page is not None and self._unlisted_source is None:
             # E2/L1: a tool keeps the file it is processing. A sidebar selection
             # during a job applies once the job has finished (next sync).
             busy = getattr(document_page, "busy_document_paths", None)
@@ -1154,6 +1244,8 @@ class MainWindow(QMainWindow):
         )
 
     def _selected_document_path(self) -> Path | None:
+        if self._unlisted_source is not None:
+            return self._unlisted_source
         selected = self._store.selected_document()
         return selected.path if selected is not None else None
 
@@ -1161,19 +1253,22 @@ class MainWindow(QMainWindow):
         self,
         paths: tuple[Path, ...],
         selected_path: Path,
-    ) -> None:
+    ) -> bool:
+        """False when the full session left files out, which is then announced."""
+
         # File classification is asynchronous. Keep the user's newer tool
         # and selection. An empty workspace selects its first addition.
         if paths and self._current_key() != "dashboard":
             self._add_documents_to_workspace(paths, source_kind="launcher")
             self._refresh_workspace_views()
             self._autosave_workspace_session()
-            return
-        self._open_document_workspace(
-            paths,
-            source_kind="launcher" if paths else "workspace",
-            selected_path=selected_path,
-        )
+        else:
+            self._open_document_workspace(
+                paths,
+                source_kind="launcher" if paths else "workspace",
+                selected_path=selected_path,
+            )
+        return not self._refused_when_full(paths)
 
     def _document_context_for_document(
         self,

@@ -7,7 +7,7 @@ Créer une copie d’un PDF sans certaines pages.
 ## Comment faire
 
 Choisissez les pages à retirer dans les miniatures ou indiquez des plages
-avancées. La destination est proposée d’office dans le dossier du PDF ; **CHANGER…** permet d’en choisir une autre.
+avancées : les deux montrent toujours la même sélection. La destination est proposée d’office dans le dossier du PDF ; **CHANGER…** permet d’en choisir une autre.
 
 ## Résultat
 
