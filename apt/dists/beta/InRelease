@@ -5,17 +5,17 @@ Origin: PriveoPDF
 Label: PriveoPDF
 Suite: beta
 Codename: beta
-Date: Sat, 19 Dec 2026 12:44:53 GMT
+Date: Sat, 26 Dec 2026 20:37:03 GMT
 Architectures: amd64
 Components: main
 Description: PriveoPDF beta packages
 SHA256:
- 1f68f24be6a42b312875f9e6c1467acb2e5292a891fb384faecfa871499e9ca7 1170 main/binary-amd64/Packages
- ee3b65a7b2c70fad5a252f231edb8fa64f399245ef26e29ac70a89713413263a 671 main/binary-amd64/Packages.gz
+ 58389989928eec9d92a917cf2af95f10253e21ac9f13f2b09e2c7f09b17208f5 2477 main/binary-amd64/Packages
+ 56307a1908e99f75798439102f0008b1e99723938561d60beb2da21c106788e5 824 main/binary-amd64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQQ0o264gfNciNphA5YChQcvdLOA8gUCayZ8RQAKCRAChQcvdLOA
-8hpzAP4lrQljoADXsZNcOUX+aq+eFfMbh5AE2Hk0aCXU0upZogD/dHQ7/JVJqJbB
-t/f6xE4fy3tTy88i3KoDOrojFrwJhwM=
-=Xo2U
+iHUEARYKAB0WIQQ0o264gfNciNphA5YChQcvdLOA8gUCazAlbwAKCRAChQcvdLOA
+8pw0AQDGj61NyXEpWqGvDApjq+L1wynebMn2/cEGqvNzkSmeEAD+MnSi/J2NGqYz
+ND040UO2pg5bKpsgo2PCGu6r8d4bdQk=
+=YS2m
 -----END PGP SIGNATURE-----
