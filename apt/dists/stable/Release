@@ -2,10 +2,10 @@ Origin: PriveoPDF
 Label: PriveoPDF
 Suite: stable
 Codename: stable
-Date: Sat, 26 Dec 2026 20:37:03 GMT
+Date: Sun, 27 Dec 2026 01:37:59 GMT
 Architectures: amd64
 Components: main
 Description: PriveoPDF stable packages
 SHA256:
- 58389989928eec9d92a917cf2af95f10253e21ac9f13f2b09e2c7f09b17208f5 2477 main/binary-amd64/Packages
- 56307a1908e99f75798439102f0008b1e99723938561d60beb2da21c106788e5 824 main/binary-amd64/Packages.gz
+ 6cb5a28f869acdec0fd731c570837605abf0c1e209fb64c47b12b5f4d330c4ef 3784 main/binary-amd64/Packages
+ f27281608a16eb52a7e748b3521c96f9c31fccde2d67147bdec83bc11a5be801 896 main/binary-amd64/Packages.gz
