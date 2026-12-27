@@ -110,17 +110,19 @@ class PageOperationPage(PageToolMixin, QWidget):
         self._ranges_input.textChanged.connect(self._plan_changed)
         self._advanced_button = SecondaryButton()
         self._advanced_button.clicked.connect(self._toggle_advanced)
-        self._advanced_button.setVisible(self._spec.input_mode == "complete_order")
-        if self._spec.input_mode == "complete_order":
+        complete_order = self._spec.input_mode == "complete_order"
+        # Only hide here: a widget shown before it has a parent opens as a window.
+        if complete_order:
             self._ranges_label.setVisible(False)
             self._ranges_input.setVisible(False)
+        else:
+            self._advanced_button.hide()
 
         self._help_label = QLabel()
         self._help_label.setObjectName("HelpText")
         self._help_label.setWordWrap(True)
-        self._help_label.setVisible(bool(self._help_text()))
-        if self._spec.input_mode == "complete_order":
-            self._help_label.setVisible(False)
+        if complete_order or not self._help_text():
+            self._help_label.hide()
 
         self._angle_input = QComboBox()
         self._angle_input.addItem("90", 90)
@@ -138,9 +140,10 @@ class PageOperationPage(PageToolMixin, QWidget):
         self._move_page_down_button.clicked.connect(lambda: self._move_selected_thumbnail(1))
         self._duplicate_page_button = SecondaryButton()
         self._duplicate_page_button.clicked.connect(self._duplicate_selected_thumbnail)
-        self._move_page_up_button.setVisible(self._spec.input_mode == "complete_order")
-        self._move_page_down_button.setVisible(self._spec.input_mode == "complete_order")
-        self._duplicate_page_button.setVisible(self._spec.input_mode == "complete_order")
+        if not complete_order:
+            self._move_page_up_button.hide()
+            self._move_page_down_button.hide()
+            self._duplicate_page_button.hide()
 
         self._output = OutputTargetField(
             self._spec.output_mode, locale, neutral_names=self._settings.neutral_output_names()

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import re
 import signal
@@ -63,6 +62,7 @@ _RESULT_KEYS = {
     "release_notes",
     "release_url",
     "repo_full_name",
+    "retry_at",
     "signing_key_id",
     "source",
     "status",
@@ -340,7 +340,9 @@ def _queue_source_helper(
 
 
 def _verified_release_url(result: UpdateCheckResult) -> str:
-    if result.status != "update_available" or not result.release_url:
+    if result.status != "update_available" and result.error_code != "rate_limited":
+        return ""
+    if not result.release_url:
         return ""
     try:
         validate_https_url(result.release_url, allowed_hosts=DEFAULT_ALLOWED_UPDATE_HOSTS)
@@ -393,6 +395,7 @@ def _result_payload(result: UpdateCheckResult) -> dict[str, Any]:
         "release_notes": result.release_notes[:MAX_NOTES_CHARS],
         "release_url": result.release_url,
         "repo_full_name": result.repo_full_name,
+        "retry_at": result.retry_at,
         "signing_key_id": result.signing_key_id,
         "source": result.source,
         "status": result.status,
@@ -432,19 +435,13 @@ def _decode_check_response(response: Mapping[str, Any], request_id: str) -> Upda
     channel = _bounded_string(payload["channel"], 16)
     if channel not in {"beta", "stable"}:
         raise BrokerProtocolError("invalid result channel")
-    checked_at = payload["checked_at"]
-    if (
-        not isinstance(checked_at, (int, float))
-        or isinstance(checked_at, bool)
-        or not math.isfinite(checked_at)
-    ):
-        raise BrokerProtocolError("invalid result timestamp")
+    checked_at, retry_at = (_timestamp(payload[key]) for key in ("checked_at", "retry_at"))
     values = {
         key: _bounded_string(
             payload[key],
             MAX_NOTES_CHARS if key == "release_notes" else MAX_URL_CHARS,
         )
-        for key in _RESULT_KEYS - {"checked_at"}
+        for key in _RESULT_KEYS - {"checked_at", "retry_at"}
     }
     error_code = values["error_code"]
     if error_code not in _ERROR_CODES:
@@ -458,7 +455,8 @@ def _decode_check_response(response: Mapping[str, Any], request_id: str) -> Upda
         "download_url": values["download_url"],
         "artifact_sha256": values["artifact_sha256"],
         "signing_key_id": values["signing_key_id"],
-        "checked_at": float(checked_at),
+        "checked_at": checked_at,
+        "retry_at": retry_at,
         "error_code": error_code,
         "repo_full_name": values["repo_full_name"],
         "source": values["source"],
@@ -510,7 +508,7 @@ def _encode_message(payload: Mapping[str, Any]) -> bytes:
 def _decode_message(data: bytes) -> dict[str, Any]:
     try:
         payload = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as error:
+    except (ValueError, RecursionError) as error:
         raise BrokerProtocolError("invalid JSON") from error
     if not isinstance(payload, dict):
         raise BrokerProtocolError("message must be an object")
@@ -565,6 +563,13 @@ def _configured_socket_path() -> Path | None:
     if not value or "\x00" in value or len(value) > 4096:
         return None
     return Path(value)
+
+
+def _timestamp(value: object) -> float:
+    # The comparison also refuses NaN, infinities and integers too large for a float.
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not abs(value) < 1e12:
+        raise BrokerProtocolError("invalid result timestamp")
+    return float(value)
 
 
 def _bounded_string(value: object, maximum: int) -> str:

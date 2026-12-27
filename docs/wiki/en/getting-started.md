@@ -24,7 +24,7 @@ For a public source snapshot, follow the installation guide included in its
 `bash tools/launch_priveopdf.sh` after installing dependencies. Private DEV
 shortcut installers and internal beta tools are not part of that snapshot.
 
-After installing a validated package, **PriveoPDF** appears in the application menu. In a `.deb` installation, **Check for updates** queries only the public `PriveoPDF-public` Releases after your confirmation. When a newer version is detected, PriveoPDF shows its notes and lets you open that exact Release page; you then install the new `.deb` over the existing package with the system package manager. The private development Git updater is never used by the public package.
+After installing a validated package, **PriveoPDF** appears in the application menu. In a `.deb` installation, **Check for updates** queries only the public `PriveoPDF-public` Releases after your confirmation. When a newer version is detected, PriveoPDF shows its notes and lets you open that exact Release page; you then install the new `.deb` over the existing package with the system package manager. If too many requests come from your internet address, for example with a VPN, the version may be announced without its notes, or the message says when to try again and offers to open the download page. The private development Git updater is never used by the public package.
 
 Removing the package preserves your documents and preferences. Launch is refused when mandatory network isolation is unavailable.
 

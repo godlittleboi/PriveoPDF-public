@@ -1180,12 +1180,8 @@ class ProcessSupervisor:
     def _terminate_process_group(self, process: subprocess.Popen[bytes]) -> None:
         if process.poll() is not None:
             return
-        _signal_process_group(process, signal.SIGTERM)
-        try:
-            process.wait(timeout=self._termination_grace_seconds)
-            return
-        except subprocess.TimeoutExpired:
-            pass
+        # Never SIGTERM first: the second bwrap process, init of its own namespace,
+        # ignores it and, orphaned while the sandbox starts, waits for its parent forever.
         if os.name == "posix":
             _signal_process_group(process, signal.SIGKILL)
         else:

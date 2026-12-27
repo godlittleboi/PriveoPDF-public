@@ -946,6 +946,7 @@ class MainWindow(QMainWindow):
         dialog.manual_update_check_requested.connect(
             lambda: self._start_manual_update_check(dialog)
         )
+        dialog.release_page_requested.connect(self._update_controller.open_release_page)
         result = dialog.exec()
         self._dashboard.refresh_history_controls()
         language_changed = self._settings.language() != previous_locale
@@ -1170,6 +1171,9 @@ class MainWindow(QMainWindow):
             self._tell_not_added(paths or [selected_path])
         else:
             self._show_page("document")
+            # Opened from the file manager or the side list, the PDF has no focus yet:
+            # Page Down, Ctrl+F or Ctrl+P would do nothing until a click on the page.
+            self._document_workspace.pdf_view().setFocus()
             self._document_workspace.read_again_if_needed()
         self._autosave_workspace_session()
 

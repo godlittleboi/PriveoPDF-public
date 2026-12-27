@@ -1997,6 +1997,7 @@ SPANISH: dict[str, str] = {
     "update.progress.message": "Comprobando la última versión de forma segura…",
     "update.result.up_to_date.title": "PriveoPDF está actualizado",
     "update.result.failed.title": "No se pudo comprobar",
+    "update.result.open_page": "ABRIR LA PÁGINA DE DESCARGA",
     "update.state.checking": "Buscando actualizaciones.",
     "update.state.up_to_date": "No hay actualizaciones disponibles.",
     "update.state.update_available": "Hay una actualización disponible.",
@@ -2006,7 +2007,15 @@ SPANISH: dict[str, str] = {
     "update.state.offline": "No se pueden buscar actualizaciones sin conexión.",
     "update.state.private_or_not_found": "El origen de la actualización no existe o es privado.",
     "update.state.no_release": "No se encontró una versión compatible.",
-    "update.state.rate_limited": "Se alcanzó el límite temporal de consultas de actualización.",
+    "update.state.rate_limited": (
+        "El servicio de actualización recibe demasiadas solicitudes desde su dirección de "
+        "internet. Con una VPN, otras personas comparten esta dirección. Inténtelo más tarde."
+    ),
+    "update.state.rate_limited_minutes": (
+        "El servicio de actualización recibe demasiadas solicitudes desde su dirección de "
+        "internet. Con una VPN, otras personas comparten esta dirección. "
+        "Inténtelo de nuevo en {minutes} min."
+    ),
     "update.state.invalid_payload": "Respuesta de actualización no válida.",
     "update.state.https_required": "Origen de actualización rechazado. Se requiere HTTPS.",
     "update.state.host_not_allowed": "El servidor de actualización no está autorizado.",
@@ -2098,8 +2107,7 @@ SPANISH: dict[str, str] = {
     "update.install.launch_failed": "No se inició el proceso de actualización segura.",
     "update.open_release.failed.title": "No se abrió la página",
     "update.open_release.failed": (
-        "El navegador no pudo abrir la página de la nueva versión. Pegue esta dirección en su "
-        "navegador."
+        "El navegador no pudo abrir la página de descarga. Pegue esta dirección en su navegador."
     ),
     "update.open_release.copy": "Copiar dirección",
     "update.install.restart_failed": (

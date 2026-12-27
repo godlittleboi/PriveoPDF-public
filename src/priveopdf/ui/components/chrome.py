@@ -545,8 +545,8 @@ class Sidebar(QFrame):
         self._update_button = UpdateStatusButton()
         self._update_icon = self._update_button._compact_icon
         self._update_button.clicked.connect(self.update_check_requested.emit)
-        self._update_button.setVisible(not self._beta_runtime)
         self._layout.addWidget(self._update_button)
+        self._update_button.setVisible(not self._beta_runtime)
         self._layout.addLayout(meta_row)
 
         self._local_compact_panel = SurfacePanel(soft=True, role="success")
@@ -820,6 +820,9 @@ class Sidebar(QFrame):
             item = self._workspace_cards_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                # The layout shows a new card later on: replaced before that, the card
+                # would open as a small window of its own and take the keyboard.
+                widget.hide()
                 widget.setParent(None)
                 widget.deleteLater()
 

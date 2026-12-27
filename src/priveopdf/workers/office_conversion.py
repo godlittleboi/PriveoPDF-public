@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 import stat
 import subprocess  # nosec B404
 import tempfile
@@ -17,7 +18,7 @@ from typing import Literal
 
 from priveopdf.domain.jobs import JobRequest, JobResult, OperationType, RemoveMetadataOptions
 from priveopdf.domain.links import plain_line
-from priveopdf.workers.process_supervisor import ProcessSupervisor
+from priveopdf.workers.process_supervisor import ProcessSupervisor, _signal_process_group
 
 type OfficeKind = Literal["word", "excel", "powerpoint"]
 OFFICE_SUFFIXES: dict[OfficeKind, tuple[str, ...]] = {
@@ -191,8 +192,8 @@ class OfficeConversion:
                 if process.returncode != 0:
                     raise OfficeError("failed" if process.returncode == 65 else "unavailable")
             finally:
-                if process.poll() is None:
-                    process.kill()
+                # The whole group: a sandbox still starting does not watch its parent yet.
+                _signal_process_group(process, signal.SIGKILL)
 
     def run(self, request: OfficeRequest) -> JobResult | SheetInventory:
         selection = _selection(request)

@@ -1,7 +1,19 @@
-# PriveoPDF 0.2.1
+# PriveoPDF 0.2.2
 
-Changes since 0.2.0. See
+Changes since 0.2.1. See
 [the source manifest](PUBLIC_SOURCE_MANIFEST.json) for the exact revision.
+
+- The update check still finds the latest version when GitHub refuses requests from your internet address, which often happens with a shared VPN. If the download page fails too, the message says when to try again.
+- Text recognition reads bordered tables in a scan, such as the lines of an invoice. They could be skipped without a message.
+- Conversions to Word, Excel and PowerPoint keep the columns of a page with a lone colon, dash or blank line to fill in.
+- A digit or sign that the PDF encodes badly no longer disappears in silence during a conversion.
+- A PDF with a truly empty page is no longer refused as damaged.
+- Small windows no longer flash when a tool or a PDF opens, and keyboard shortcuts work as soon as a PDF is open.
+- Canceling a task or closing PriveoPDF at the wrong moment no longer leaves an idle process behind.
+
+## 0.2.1
+
+Changes since 0.2.0.
 
 - Damaged or incomplete PDF files are reported as soon as they load. Page tools no longer save copies with blank or missing pages.
 - Create PDF keeps tracked insertions, content controls, dates, sections and grouped slide text. It stops with a reason when text cannot be placed.

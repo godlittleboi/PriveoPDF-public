@@ -228,12 +228,10 @@ class OutputTargetField(QWidget):
         self._change = SecondaryButton()
         self._change.clicked.connect(self._choose)
         self._replace = QCheckBox()
-        self._replace.setVisible(allow_replace)
         self._replace.toggled.connect(self._replace_toggled)
         self._replace_help = QLabel()
         self._replace_help.setObjectName("HelpText")
         self._replace_help.setWordWrap(True)
-        self._replace_help.setVisible(allow_replace)
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(SPACING["sm"])
@@ -246,6 +244,9 @@ class OutputTargetField(QWidget):
         layout.addLayout(row)
         layout.addWidget(self._replace)
         layout.addWidget(self._replace_help)
+        # Shown before it has a parent, a widget opens as a window of its own.
+        self._replace.setVisible(allow_replace)
+        self._replace_help.setVisible(allow_replace)
         self.set_locale(locale)
 
     def set_compact(self) -> None:

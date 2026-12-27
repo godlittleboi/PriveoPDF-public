@@ -58,7 +58,7 @@ class PdfDropZone(PixelFrame):
             self._title_label.hide()
         self._title_label.setObjectName("SectionTitle")
         self._title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._subtitle_label = QLabel()
+        self._subtitle_label = QLabel(self)
         self._subtitle_label.setObjectName("HelpText")
         self._subtitle_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._browse_button = PrimaryButton()

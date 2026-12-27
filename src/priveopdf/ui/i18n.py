@@ -1539,6 +1539,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "update.progress.message": "Vérification sécurisée de la dernière version…",
         "update.result.up_to_date.title": "PriveoPDF est à jour",
         "update.result.failed.title": "Recherche impossible",
+        "update.result.open_page": "OUVRIR LA PAGE DE TÉLÉCHARGEMENT",
         "update.state.checking": "Vérification des mises à jour en cours.",
         "update.state.up_to_date": "Aucune mise à jour disponible.",
         "update.state.update_available": "Mise à jour disponible.",
@@ -1548,7 +1549,14 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "update.state.offline": "Vérification des mises à jour indisponible hors ligne.",
         "update.state.private_or_not_found": "Source de mise à jour introuvable ou privée.",
         "update.state.no_release": "Aucune version compatible trouvée.",
-        "update.state.rate_limited": "Vérification temporairement limitée.",
+        "update.state.rate_limited": (
+            "Le service de mise à jour reçoit trop de demandes depuis votre adresse internet. "
+            "Avec un VPN, d'autres personnes partagent cette adresse. Réessayez plus tard."
+        ),
+        "update.state.rate_limited_minutes": (
+            "Le service de mise à jour reçoit trop de demandes depuis votre adresse internet. "
+            "Avec un VPN, d'autres personnes partagent cette adresse. Réessayez dans {minutes} min."
+        ),
         "update.state.invalid_payload": "Réponse de mise à jour invalide.",
         "update.state.https_required": "Source refusée : HTTPS est obligatoire.",
         "update.state.host_not_allowed": "Hôte de mise à jour non autorisé.",
@@ -1645,7 +1653,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "update.install.launch_failed": "Le processus sécurisé de mise à jour n'a pas démarré.",
         "update.open_release.failed.title": "Page non ouverte",
         "update.open_release.failed": (
-            "Votre navigateur n'a pas pu ouvrir la page de la nouvelle version. "
+            "Votre navigateur n'a pas pu ouvrir la page de téléchargement. "
             "Copiez cette adresse dans votre navigateur :"
         ),
         "update.open_release.copy": "Copier l'adresse",
@@ -3126,6 +3134,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "update.progress.message": "Securely checking the latest version…",
         "update.result.up_to_date.title": "PriveoPDF is up to date",
         "update.result.failed.title": "Unable to check",
+        "update.result.open_page": "OPEN THE DOWNLOAD PAGE",
         "update.state.checking": "Checking for updates.",
         "update.state.up_to_date": "No update available.",
         "update.state.update_available": "Update available.",
@@ -3135,7 +3144,14 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "update.state.offline": "Update checks unavailable offline.",
         "update.state.private_or_not_found": "Update source not found or private.",
         "update.state.no_release": "No compatible release found.",
-        "update.state.rate_limited": "Update check temporarily rate limited.",
+        "update.state.rate_limited": (
+            "The update service is receiving too many requests from your internet address. "
+            "With a VPN, other people share this address. Try again later."
+        ),
+        "update.state.rate_limited_minutes": (
+            "The update service is receiving too many requests from your internet address. "
+            "With a VPN, other people share this address. Try again in {minutes} min."
+        ),
         "update.state.invalid_payload": "Invalid update response.",
         "update.state.https_required": "Update source refused: HTTPS is required.",
         "update.state.host_not_allowed": "Update host is not allowed.",
@@ -3229,8 +3245,7 @@ TRANSLATIONS: dict[Locale, dict[str, str]] = {
         "update.install.launch_failed": "The secure update process did not start.",
         "update.open_release.failed.title": "Page not opened",
         "update.open_release.failed": (
-            "Your browser could not open the new version's page. "
-            "Paste this address into your browser:"
+            "Your browser could not open the download page. Paste this address into your browser:"
         ),
         "update.open_release.copy": "Copy address",
         "update.install.restart_failed": (

@@ -194,13 +194,13 @@ class VisualPageOperationPage(PageToolMixin, QWidget):
         self._split_announcement = QLabel()
         self._split_announcement.setObjectName("HelpText")
         self._split_announcement.setWordWrap(True)
-        is_split = self._operation is OperationType.SPLIT_BY_RANGES
-        for widget in (
-            self._split_mode_label,
-            self._split_mode,
-            self._split_announcement,
-        ):
-            widget.setVisible(is_split)
+        if self._operation is not OperationType.SPLIT_BY_RANGES:
+            for widget in (
+                self._split_mode_label,
+                self._split_mode,
+                self._split_announcement,
+            ):
+                widget.hide()
         self._advanced_button = SecondaryButton()
         self._advanced_button.clicked.connect(self._toggle_advanced)
         self._ranges_label = QLabel()

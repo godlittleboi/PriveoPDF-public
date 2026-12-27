@@ -33,6 +33,71 @@ def _units(text: str) -> int:
     return len(text) + sum(c > "\uffff" for c in text)
 
 
+def _left_out(renderer: QPdfDocument, page: int, text: str, end: int) -> list[tuple[int, int]]:
+    """Offset in the text and number of the drawn characters that PDFium leaves out of it.
+
+    It counts U+FFFE and some control characters but drops them, even when the font
+    gives such a value to a digit. A blank one is a space: no visible text is lost.
+    """
+    units = _units(text)
+    drawn: list[tuple[int, int]] = []
+    unsure: list[tuple[int, int]] = []
+    # Halve the page until each range is only made of such characters. Each check reads
+    # the page again: a font that gives such a value to its space must not cost minutes.
+    checks = max(40, 500_000 // end)
+    ranges = [(0, end, units, 0)]
+    while ranges:
+        low, high, before, after = ranges.pop()  # Lengths of the text from both ends.
+        count = high - low - (before - after)
+        if not count:
+            continue
+        found = units - before, count
+        if count < high - low:
+            if checks <= 0:
+                unsure.append(found)
+                continue
+            checks -= 1
+            middle = (low + high) // 2
+            rest = renderer.getSelectionAtIndex(page, middle, end - middle).text()
+            # QString drops a first U+FFFE, as in read_page.
+            kept = _units(rest) + (not text.endswith(rest))
+            ranges += [(middle, high, kept, after), (low, middle, before, kept)]
+            continue
+        if before:
+            boxes = renderer.getSelectionAtIndex(page, low, count).bounds()
+            visible = any(b.boundingRect().normalized().isValid() for b in boxes)
+        else:
+            found, ranges = (units, end - low), []
+            blank = len(text) - len(text.rstrip())  # PDFium adds spaces that have no box.
+            visible = _ink_at_end(renderer, page, max(0, low - 1 - blank))
+        if visible:
+            checks += 0 if drawn else 5_000_000 // end
+            drawn.append(found)
+    return sorted(drawn + unsure) if drawn else []
+
+
+def _ink_at_end(renderer: QPdfDocument, page: int, last: int) -> bool:
+    """Whether the last line goes on after `last`: Qt gives no box for what follows the text."""
+    lines = renderer.getAllText(page).bounds()
+    if not lines:
+        return False
+    line = lines[-1].boundingRect()
+    box = renderer.getSelectionAtIndex(page, last, 1).boundingRectangle()
+    same = line.adjusted(-1, -1, 1, 1).contains(box.center())
+    left = box.right() + 1 if same else line.left()
+    if left >= line.right() or line.height() <= 0:
+        return False
+    size = renderer.pagePointSize(page)
+    try:
+        pixels = render_pixels(renderer, page, (size.width(), size.height()), 144)
+    except PhotocopyError:
+        return False
+    with Image.frombytes("RGB", (pixels.width, pixels.height), pixels.pixels) as image:
+        area = 2 * left, 2 * line.top(), 2 * line.right(), 2 * line.bottom()
+        colours = image.crop(area).convert("L").getcolors(1)
+        return colours is None  # More than one shade: something is drawn there.
+
+
 def read_page(renderer: QPdfDocument, page: int) -> str:
     """Page text at Qt's offsets: U+FFFE is a hyphen at a line end, U+FFFF an unreadable glyph.
 
@@ -41,9 +106,21 @@ def read_page(renderer: QPdfDocument, page: int) -> str:
     """
     whole = renderer.getAllText(page)
     text = whole.text()
-    # PDFium counts some control characters that it leaves out of the text.
-    end, units = whole.endIndex(), _units(text)
+    end = whole.endIndex()
+    if (
+        text
+        and end > _units(text)
+        and not renderer.getSelectionAtIndex(page, 0, 1).text()
+        and renderer.getSelectionAtIndex(page, 1, end - 1).text() != text
+    ):
+        # QString takes a first U+FFFE for a byte order mark: it drops it and swaps the
+        # bytes of the whole page. Any U+FFFE that follows then reads U+FEFF.
+        first = 1 + len(text) - len(text.lstrip("\ufeff"))
+        text = "\ufffe" * first + renderer.getSelectionAtIndex(page, first, end - first).text()
+    # PDFium counts some characters that it leaves out of the text.
+    units = _units(text)
     missing = end - units
+    lost = _left_out(renderer, page, text, end) if text and missing else []
     hyphens = set()
     start = before = 0
     # Each check reads the page again: bound their number by its length.
@@ -69,7 +146,13 @@ def read_page(renderer: QPdfDocument, page: int) -> str:
             boxes[0].height(), boxes[-1].height()
         ):
             hyphens.add(match.start())
-    return re.sub("\ufffe", lambda m: m[0] if m.start() in hyphens else "\uffff", text)
+    text = re.sub("\ufffe", lambda m: m[0] if m.start() in hyphens else "\uffff", text)
+    if lost:
+        data = bytearray(text.encode("utf-16-le", "surrogatepass"))
+        for offset, count in reversed(lost):
+            data[2 * offset : 2 * offset] = b"\xff\xff" * count
+        text = data.decode("utf-16-le", "surrogatepass")
+    return text
 
 
 def page_text(text: str) -> str:
@@ -97,12 +180,13 @@ def _words(renderer: QPdfDocument, page: int, text: str) -> list[TextBox]:
         head = match[0].split("\ufffe", 1)[0] or match[0]
         selected = renderer.getSelectionAtIndex(page, offset, _units(head))
         rect = selected.boundingRectangle()
-        if not rect.isValid():  # Negative width or height on a turned page.
+        if min(rect.width(), rect.height()) < 0:  # On a turned page.
             turned, rect = True, rect.normalized()
-        bounds = rect.x(), rect.y(), rect.width(), rect.height()
+        # Qt rounds to whole points: a lone colon or dash often has no width or height.
+        bounds = rect.x(), rect.y(), max(1.0, rect.width()), max(1.0, rect.height())
         if (
             selected.text() != head
-            or not rect.isValid()
+            or rect.isNull()
             or not all(math.isfinite(v) and abs(v) <= 14400 for v in bounds)
         ):
             return []
@@ -135,7 +219,10 @@ def _group(words: list[TextBox]) -> TextRows:
             continue
         anchor = rows[-1][0]
         offset = (word.y + word.height / 2) - (anchor.y + anchor.height / 2)
-        if offset > 0.55 * max(word.height, anchor.height):
+        # A blank to fill in is drawn just under the other words of its line.
+        gap = word.y - (anchor.y + anchor.height)
+        blank = not word.text.strip("._") and gap <= max(3, 0.8 * anchor.height)
+        if offset > 0.55 * max(word.height, anchor.height) and not blank:
             rows.append([word])
         else:
             rows[-1].append(word)

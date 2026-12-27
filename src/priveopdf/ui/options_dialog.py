@@ -54,6 +54,7 @@ OPTIONS_DIALOG_HEIGHT = 700
 class OptionsDialog(QDialog):
     preferences_changed = Signal(str, str, bool, bool, str, bool)
     manual_update_check_requested = Signal()
+    release_page_requested = Signal()
 
     def __init__(
         self,
@@ -106,6 +107,8 @@ class OptionsDialog(QDialog):
         button_row.addWidget(close_button)
         button_row.addWidget(apply_button)
         layout.addLayout(button_row)
+        # Enter in a list must not reach the page button, which comes first and opens the browser.
+        self._manual_update_check_button.setDefault(True)
 
     def _build_general_panel(self) -> SurfacePanel:
         panel = SurfacePanel(role="primary")
@@ -147,6 +150,11 @@ class OptionsDialog(QDialog):
         self._update_status_label.setObjectName("HelpText")
         self._update_status_label.setWordWrap(True)
         layout.addWidget(self._update_status_label)
+        self._release_page_button = SecondaryButton(tr("update.result.open_page", self._locale))
+        self._release_page_button.clicked.connect(self.release_page_requested.emit)
+        self._release_page_button.setVisible(False)
+        self._release_page_offered = False
+        layout.addWidget(self._release_page_button)
         self._manual_update_check_button = SecondaryButton(
             tr("options.check_updates_now", self._locale)
         )
@@ -564,9 +572,9 @@ class OptionsDialog(QDialog):
         checks = self._update_checks_checkbox.isChecked()
         # Do not show the previous saved state beside a pending change.
         if self._manual_update_check_button.isEnabled():
-            self._update_status_label.setVisible(
-                not is_beta_runtime() and checks == self._settings.automatic_update_checks()
-            )
+            shown = not is_beta_runtime() and checks == self._settings.automatic_update_checks()
+            self._update_status_label.setVisible(shown)
+            self._release_page_button.setVisible(shown and self._release_page_offered)
         enabled = ready and checks
         self._package_download_checkbox.setEnabled(enabled)
         if not enabled:
@@ -615,10 +623,12 @@ class OptionsDialog(QDialog):
         )
         self.accept()
 
-    def set_update_status(self, text: str, *, checking: bool = False) -> None:
+    def set_update_status(self, text: str, *, checking: bool = False, page: bool = False) -> None:
         self._update_status_label.setVisible(not is_beta_runtime())
         self._update_status_label.setText(text)
         self._update_status_label.setTextFormat(Qt.TextFormat.PlainText)
+        self._release_page_offered = page
+        self._release_page_button.setVisible(page)
         self._manual_update_check_button.setEnabled(not checking)
 
     def _remember_documents_toggled(self, enabled: bool) -> None:

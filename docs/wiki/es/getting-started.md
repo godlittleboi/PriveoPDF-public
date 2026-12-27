@@ -12,7 +12,7 @@ Consulte las [versiones oficiales](https://github.com/godlittleboi/PriveoPDF-pub
 
 Si utiliza una copia del código fuente público, siga la guía que incluye en `docs/INSTALL_DEV.md`. Una vez instaladas las dependencias, ejecute `bash tools/launch_priveopdf.sh` desde la raíz del proyecto. Los accesos directos privados de desarrollo y la beta interna se distribuyen por separado.
 
-En una instalación con paquete `.deb`, **Buscar actualizaciones** consulta las versiones públicas tras su confirmación. Cuando hay una versión nueva, puede leer las novedades y abrir la página correspondiente. Use el gestor de paquetes del sistema para instalar el nuevo `.deb` sobre el anterior. El paquete público prescinde del sistema privado de actualización de desarrollo.
+En una instalación con paquete `.deb`, **Buscar actualizaciones** consulta las versiones públicas tras su confirmación. Cuando hay una versión nueva, puede leer las novedades y abrir la página correspondiente. Use el gestor de paquetes del sistema para instalar el nuevo `.deb` sobre el anterior. Si llegan demasiadas solicitudes desde su dirección de internet, por ejemplo con una VPN, la versión puede anunciarse sin sus novedades, o el mensaje indica cuándo volver a intentarlo y propone abrir la página de descarga. El paquete público prescinde del sistema privado de actualización de desarrollo.
 
 Al desinstalar se conservan los documentos y preferencias. La aplicación no se inicia si falta el aislamiento de red obligatorio.
 

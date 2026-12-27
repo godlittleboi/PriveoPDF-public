@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
+from email.utils import parsedate_to_datetime
 from importlib import import_module
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -60,13 +61,15 @@ MAX_JSON_DEPTH = 12
 MAX_JSON_NODES = 4096  # five GitHub releases with assets and reactions fit
 MAX_JSON_COLLECTION_ITEMS = 100
 MAX_JSON_STRING_CHARS = 8192
+MAX_RETRY_SECONDS = 60 * 60  # GitHub counts its quota by the hour
 SHA256_RE = re.compile(r"[0-9a-fA-F]{64}\Z")
 
 
 class UpdateCheckError(Exception):
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, retry_at: float = 0.0) -> None:
         super().__init__(code)
         self.code = code
+        self.retry_at = retry_at
 
 
 @dataclass(frozen=True)
@@ -117,6 +120,7 @@ class UpdateCheckResult:
     repo_full_name: str = ""
     source: str = ""
     channel: ProductChannel = "beta"
+    retry_at: float = 0.0
 
 
 MAX_PACKAGE_BYTES = 512 * 1024 * 1024
@@ -548,9 +552,9 @@ def fetch_json_url(
         if error.code in {401, 404}:
             raise UpdateCheckError("private_or_not_found") from error
         if error.code in {403, 429}:
-            raise UpdateCheckError("rate_limited") from error
+            raise UpdateCheckError("rate_limited", retry_at=_retry_time(error.headers)) from error
         raise UpdateCheckError("offline") from error
-    except (OSError, urllib.error.URLError) as error:
+    except Exception as error:  # a malformed HTTP answer is not an OSError
         raise UpdateCheckError("offline") from error
     return decode_manifest_json(payload)
 
@@ -579,6 +583,70 @@ class _RejectRedirects(urllib.request.HTTPRedirectHandler):
         raise UpdateCheckError("redirect_not_allowed")
 
 
+class _KeepRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow nothing: the redirect comes back as an HTTPError with its headers."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        del req, fp, code, msg, headers, newurl
+
+
+def _retry_time(headers: Any) -> float:
+    """When GitHub answers again, or 0 when it gives no plausible delay.
+
+    The delay is measured on GitHub's own clock: this computer's may be wrong.
+    """
+    try:
+        if headers.get("Retry-After"):
+            seconds = int(headers.get("Retry-After"))
+        else:
+            sent = parsedate_to_datetime(headers.get("Date")).timestamp()
+            seconds = int(headers.get("X-RateLimit-Reset")) - sent
+    except (OverflowError, TypeError, ValueError):
+        return 0.0
+    return time.time() + seconds if 0 < seconds <= MAX_RETRY_SECONDS else 0.0
+
+
+def _fetch_github_releases(
+    repository: GitHubRepository, channel: ProductChannel, allowed_hosts: Collection[str]
+) -> Any:
+    try:
+        return fetch_json_url(repository.releases_api_url, allowed_hosts=allowed_hosts)
+    except UpdateCheckError as error:
+        # GitHub allows 60 anonymous API calls an hour per public address, which a
+        # VPN shares between its users. The download page has no such quota, but it
+        # only names the latest stable version and gives no notes.
+        if error.code != "rate_limited" or channel != "stable":
+            raise
+        tag = _latest_release_tag(repository, allowed_hosts)
+        if not tag:
+            raise
+        return {"tag_name": tag, "html_url": f"{repository.releases_url}/tag/{tag}"}
+
+
+def _latest_release_tag(repository: GitHubRepository, allowed_hosts: Collection[str]) -> str:
+    """The version GitHub's download page redirects to, or "" when it names none.
+
+    The target is read as text and never followed. Only a release page of this
+    repository counts (S2).
+    """
+    url = f"{repository.releases_url}/latest"
+    try:
+        validate_https_url(url, allowed_hosts=allowed_hosts, resolve_dns=True)
+        request = urllib.request.Request(  # noqa: S310
+            url, headers={"User-Agent": "PriveoPDF-update-check"}, method="HEAD"
+        )
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _KeepRedirects())
+        with opener.open(request, timeout=3.0):
+            return ""
+    except urllib.error.HTTPError as error:
+        target = (error.headers.get("Location") or "") if error.code == 302 else ""
+    except Exception:  # whatever happens here, the caller keeps GitHub's first answer
+        return ""
+    prefix = f"{repository.releases_url}/tag/"
+    tag = target.removeprefix(prefix)
+    return tag if tag != target and re.fullmatch(r"[A-Za-z0-9._-]{1,64}", tag) else ""
+
+
 def normalize_version_tag(tag: str) -> str:
     value = tag.strip()
     return value[1:] if value.lower().startswith("v") else value
@@ -598,7 +666,7 @@ def _check_github_releases(
         payload = (
             fetcher(repository.releases_api_url)
             if fetcher is not None
-            else fetch_json_url(repository.releases_api_url, allowed_hosts=allowed_hosts)
+            else _fetch_github_releases(repository, channel, allowed_hosts)
         )
         _validate_json_limits(payload)
         release = _select_github_release(payload, channel)
@@ -610,6 +678,9 @@ def _check_github_releases(
             channel,
             repo_full_name=repository.full_name,
             source="github_releases",
+            # The user can still look for the new version in a browser.
+            release_url=repository.releases_url if error.code == "rate_limited" else "",
+            retry_at=error.retry_at,
         )
     except (OSError, ValueError, TypeError):
         return _not_verified(
@@ -739,11 +810,15 @@ def _not_verified(
     latest_version: str = "",
     repo_full_name: str = "",
     source: str = "",
+    release_url: str = "",
+    retry_at: float = 0.0,
 ) -> UpdateCheckResult:
     return UpdateCheckResult(
         status=status,
         installed_version=installed_version,
         latest_version=latest_version,
+        release_url=release_url,
+        retry_at=retry_at,
         checked_at=checked_at,
         error_code=error_code,
         repo_full_name=repo_full_name,

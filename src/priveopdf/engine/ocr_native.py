@@ -22,6 +22,8 @@ SYSTEM_TESSDATA = OCR_TESSDATA
 OSD_MODEL = "osd"
 _DPI = 200
 _PSM_OSD_ONLY = 0
+# The library default, one uniform block of text, skips tables drawn with borders.
+_PSM_SINGLE_COLUMN = 4
 # Simple cleanup of the image Tesseract reads, never of the page: Sauvola's
 # local thresholding (Tesseract 5) copes with shadows and uneven lighting.
 _SAUVOLA = b"2"
@@ -160,6 +162,7 @@ def _recognition(
     try:
         if tess.init(api, str(tessdata).encode(), "+".join(languages).encode("ascii")) != 0:
             raise OcrModelMissing()
+        tess.set_psm(api, _PSM_SINGLE_COLUMN)
         tess.set_variable(api, b"thresholding_method", _SAUVOLA)
         buffer = ctypes.create_string_buffer(pixels)
         width, height = size

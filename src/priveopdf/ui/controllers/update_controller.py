@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import math
 import os
+import time
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
@@ -135,7 +137,7 @@ class UpdateController:
             and cached_result.channel == get_app_channel()
             and cached_result.source != SOURCE_UPDATE_KIND
             and cached_result.status != "update_available"
-            and cached_result.error_code != "package_failed"
+            and cached_result.error_code not in {"package_failed", "rate_limited"}
         ):
             self._set_result(cached_result)
             return
@@ -242,16 +244,23 @@ class UpdateController:
             self._manual_dialog = None
             self._close_progress_dialog()
             if dialog is not None:
-                dialog.set_update_status(self.result_text(result), checking=False)
+                dialog.set_update_status(
+                    self.result_text(result),
+                    checking=False,
+                    page=result.error_code == "rate_limited" and bool(result.release_url),
+                )
             elif result.status == "update_available":
                 self.open_dialog()
             else:
-                _build_result_dialog(
+                dialog, page_button = _build_result_dialog(
                     result,
                     self._locale(),
                     self.result_text(result),
                     self._parent,
-                ).exec()
+                )
+                dialog.exec()
+                if page_button is not None and dialog.clickedButton() is page_button:
+                    self.open_release_page()
             return
         if self._settings.automatic_update_checks():
             self._set_result(result)
@@ -279,7 +288,11 @@ class UpdateController:
             )
             self._start_source_installation(target_revision)
             return
-        if not result.release_url:
+        self.open_release_page()
+
+    def open_release_page(self) -> None:
+        result = self._latest_result
+        if result is None or not result.release_url:
             return
         try:
             validate_https_url(
@@ -318,6 +331,11 @@ class UpdateController:
         if result.status == "not_verified" and result.error_code:
             if result.error_code == "package_failed":
                 return tr("extra.package_failed", locale)
+            if result.error_code == "rate_limited":
+                # A delay, not a clock time: the document sandbox has no time zone.
+                minutes = math.ceil((result.retry_at - time.time()) / 60)
+                if minutes > 0:
+                    return tr("update.state.rate_limited_minutes", locale, minutes=minutes)
             return tr(f"update.state.{result.error_code}", locale)
         return tr(f"update.state.{result.status}", locale)
 
@@ -355,7 +373,7 @@ def _build_result_dialog(
     locale: Locale,
     result_text: str,
     parent: QWidget | None = None,
-) -> QMessageBox:
+) -> tuple[QMessageBox, QPushButton | None]:
     dialog = QMessageBox(parent)
     up_to_date = result.status == "up_to_date"
     dialog.setIcon(QMessageBox.Icon.Information if up_to_date else QMessageBox.Icon.Warning)
@@ -367,9 +385,14 @@ def _build_result_dialog(
     )
     dialog.setText(result_text)
     dialog.setTextFormat(Qt.TextFormat.PlainText)
-    dialog.addButton(QMessageBox.StandardButton.Ok)
+    page_button = None
+    if result.error_code == "rate_limited" and result.release_url:
+        page_button = dialog.addButton(
+            tr("update.result.open_page", locale), QMessageBox.ButtonRole.ActionRole
+        )
+    dialog.setEscapeButton(dialog.addButton(QMessageBox.StandardButton.Ok))
     _strip_message_box_button_icons(dialog)
-    return dialog
+    return dialog, page_button
 
 
 def _build_update_available_dialog(
@@ -455,7 +478,7 @@ def _build_open_release_error(
     )
     copy.clicked.disconnect()  # copying must not close the dialog
     copy.clicked.connect(lambda: QApplication.clipboard().setText(url))
-    dialog.addButton(QMessageBox.StandardButton.Ok)
+    dialog.setEscapeButton(dialog.addButton(QMessageBox.StandardButton.Ok))
     _strip_message_box_button_icons(dialog)
     return dialog
 

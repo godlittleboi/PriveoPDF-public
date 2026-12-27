@@ -143,19 +143,22 @@ def refuse_lost_content(pdf: pikepdf.Pdf) -> None:
     missing = _misses_an_object(pdf)
     declared = _declared_page_count(pdf)
     pages = pdf.pages
-    contents = [page.obj.get("/Contents") for page in pages]
+    # `items` also lists an entry whose object is missing. A page without the entry never had
+    # any content: some programs write their blank pages this way.
+    entries = [dict(page.obj.items()) for page in pages]
+    contents = [entry["/Contents"] for entry in entries if "/Contents" in entry]
     parts = [part for c in contents for part in (c if isinstance(c, pikepdf.Array) else [c])]
     late = "\n".join(str(warning) for warning in pdf.get_warnings())
-    # A page may have no content, or a dictionary that never was one: only an object missing
+    # A content may be null, or a dictionary that never was one: only an object missing
     # elsewhere, an index that lists too few objects or one rebuilt after qpdf had read the
     # pages makes them suspect. A size below the highest number, as `pdfunite` writes it, does not.
+    rebuilt = "reconstruct cross-reference" in late or _SHORT_INDEX.search(text)
     suspect = (
         missing
-        or "reconstruct cross-reference" in late
-        or _SHORT_INDEX.search(text)
+        or rebuilt
         or any(int(size) > int(highest) + 1 for size, highest in _OBJECT_COUNT.findall(text))
     )
-    blank = any(
+    blank = (rebuilt and len(contents) < len(pages)) or any(
         not isinstance(part, pikepdf.Stream)
         and (
             suspect

@@ -25,7 +25,7 @@ sous `docs/INSTALL_DEV.md`. Depuis sa racine, lancez
 installateurs de raccourcis DEV et outils de bêta internes n'en font pas partie.
 
 Après installation d'un paquet validé, **PriveoPDF** apparaît dans le menu.
-Dans une installation `.deb`, **Rechercher les mises à jour** consulte uniquement les Releases publiques de `PriveoPDF-public` après votre confirmation. Une nouvelle version détectée affiche ses notes et permet d'ouvrir directement sa Release exacte ; vous installez ensuite le nouveau `.deb` par-dessus l'ancien avec le gestionnaire de paquets. L'updater Git de développement ne s'applique jamais au paquet public.
+Dans une installation `.deb`, **Rechercher les mises à jour** consulte uniquement les Releases publiques de `PriveoPDF-public` après votre confirmation. Une nouvelle version détectée affiche ses notes et permet d'ouvrir directement sa Release exacte ; vous installez ensuite le nouveau `.deb` par-dessus l'ancien avec le gestionnaire de paquets. Si trop de demandes viennent de votre adresse internet, par exemple avec un VPN, la version peut être annoncée sans ses notes, ou le message indique quand réessayer et propose d'ouvrir la page de téléchargement. L'updater Git de développement ne s'applique jamais au paquet public.
 
 La désinstallation du paquet conserve vos documents et préférences. Le lancement est refusé si l'isolation réseau obligatoire n'est pas disponible.
 
